@@ -37,6 +37,27 @@ def test_format_and_optional_float():
         w._optional_float("no", "x")
 
 
+def test_motion_slowdowns_cover_each_keyframe_interval(tmp_path):
+    motion_dir = tmp_path / "motion"
+    motion_dir.mkdir()
+    (motion_dir / "design.yaml").write_text(
+        "keyframes:\n- t: 0\n- t: 2\n- t: 6\n- t: 10\n"
+    )
+    (motion_dir / "motion.json").write_text(
+        json.dumps({"duration_s": 12, "design_duration_s": 10})
+    )
+    actual = w.motion_slowdowns("motion", 70, tmp_path, 0.5)
+    expected = ((0.86, 2.54), (3.62, 6.98), (8.42, 11.78))
+    assert len(actual) == len(expected)
+    for actual_window, expected_window in zip(actual, expected):
+        assert actual_window == pytest.approx(expected_window)
+
+
+def test_motion_slowdowns_reject_invalid_percent(tmp_path):
+    with pytest.raises(ValueError, match="between 0 and 100"):
+        w.motion_slowdowns("motion", 101, tmp_path)
+
+
 def test_settings_from_defaults_and_custom_paths():
     assert w.settings_from({}) == EditSettings()
     s = w.settings_from(

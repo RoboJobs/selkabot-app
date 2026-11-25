@@ -138,6 +138,8 @@ class Clip:
     watermarks: list[tuple[Path, tuple[str, ...]]]
     fadein_image: Path | None
     fadeout_image: Path | None
+    motion: str | None = None
+    motion_offset_s: float = 0.0
 
 
 class PostProcessor:
@@ -194,7 +196,10 @@ class PostProcessor:
                 clip.watermarked,
                 clip.watermarks,
                 shotcut_watermark.settings_for_recording(
-                    clip.fadein_image, clip.fadeout_image
+                    clip.fadein_image,
+                    clip.fadeout_image,
+                    clip.motion,
+                    clip.motion_offset_s,
                 ),
             )
             shared = Shared(video=clip.watermarked)
@@ -366,7 +371,11 @@ class GoProController:
         return new_files
 
     async def download(
-        self, camera_files: list[str], progress: Callable[[str], None]
+        self,
+        camera_files: list[str],
+        progress: Callable[[str], None],
+        motion: str | None = None,
+        motion_offset_s: float = 0.0,
     ) -> list[Clip]:
         """Download each camera file and return the clips to post-process.
 
@@ -399,6 +408,8 @@ class GoProController:
                     watermarks=self._watermarks,
                     fadein_image=self._fadein_image,
                     fadeout_image=self._fadeout_image,
+                    motion=motion,
+                    motion_offset_s=motion_offset_s,
                 )
             )
         return clips
@@ -1209,7 +1220,9 @@ class LivestreamApp:
             self.status.set(f"Watermarking {len(clips)} clip(s) in background…{link}")
 
         self._run(
-            self.controller.download(camera_files, progress),
+            self.controller.download(
+                camera_files, progress, self._motion, self.robot_settings.pre_roll_s
+            ),
             "Transferring video from camera…",
             done,
         )

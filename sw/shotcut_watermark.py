@@ -11,7 +11,8 @@ Settings (EditSettings in sw/shotcut_pipeline.py) are read from
 sw/livestream_config.json and can be overridden per run.
 
 Keys in livestream_config.json (all optional):
-    "slowdowns":    "8-12, 14-16"   slow-motion windows, seconds from the clip start
+    "slowdowns":    "8-12, 14-16"   manual slow-motion windows, seconds from clip start
+    "slow_motion_percent": 70       percentage of each motion interval to slow down
     "flash_windows": "3-5, 9-10"    camera-flash burst windows; empty disables flashes
     "flash_min_gap": 0.045          minimum gap between flashes, seconds
     "flash_max_gap": 0.18           maximum gap between flashes, seconds
@@ -46,6 +47,8 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
+
+import yaml
 
 from sw.shotcut_pipeline import (
     DEFAULT_CHUNKS,
@@ -217,8 +220,50 @@ def save_config(values: dict[str, Any], config_file: Path = CONFIG_FILE) -> None
         logger.exception("Could not save the config file %s", config_file)
 
 
+def motion_slowdowns(
+    motion: str,
+    percent: float,
+    motions_dir: Path,
+    offset_s: float = 0.0,
+) -> tuple[tuple[float, float], ...]:
+    """Return centered slowdown windows for each compiled motion interval."""
+    if not 0 <= percent <= 100:
+        raise ValueError("slow_motion_percent must be between 0 and 100")
+    motion_dir = motions_dir / motion
+    design = yaml.safe_load((motion_dir / "design.yaml").read_text(encoding="utf-8"))
+    keyframes = design.get("keyframes") if isinstance(design, dict) else None
+    if not isinstance(keyframes, list) or len(keyframes) < 2:
+        raise ValueError(f"motion {motion!r} must have at least two keyframes")
+    times = [float(keyframe["t"]) for keyframe in keyframes]
+    design_duration = times[-1]
+    compiled_duration = design_duration
+    try:
+        metadata = json.loads((motion_dir / "motion.json").read_text(encoding="utf-8"))
+        compiled_duration = float(metadata.get("duration_s", design_duration))
+        design_duration = float(metadata.get("design_duration_s", design_duration))
+    except (FileNotFoundError, OSError, ValueError, TypeError, json.JSONDecodeError):
+        pass
+    if design_duration <= 0 or compiled_duration <= 0:
+        raise ValueError(f"motion {motion!r} has an invalid duration")
+    scale = compiled_duration / design_duration
+    fraction = percent / 100.0
+    margin = (1.0 - fraction) / 2.0
+    return tuple(
+        (
+            offset_s + start * scale + (end - start) * scale * margin,
+            offset_s + end * scale - (end - start) * scale * margin,
+        )
+        for start, end in zip(times, times[1:])
+        if end > start and fraction > 0
+    )
+
+
 def settings_for_recording(
-    fadein_image: Path | None, fadeout_image: Path | None
+    fadein_image: Path | None,
+    fadeout_image: Path | None,
+    motion: str | None = None,
+    motion_offset_s: float = 0.0,
+    motions_dir: Path | None = None,
 ) -> EditSettings:
     """Return stored edit settings plus the livestream fade stills."""
     try:
@@ -228,6 +273,22 @@ def settings_for_recording(
             "Ignoring the edit settings in %s; using the defaults", CONFIG_FILE
         )
         settings = EditSettings()
+    if motion:
+        values = load_config()
+        percent = _optional_float(
+            values.get("slow_motion_percent", 70), "slow_motion_percent"
+        )
+        try:
+            slowdowns = motion_slowdowns(
+                motion,
+                percent if percent is not None else 70,
+                motions_dir or Path(__file__).resolve().parent / "robot" / "motions",
+                motion_offset_s,
+            )
+        except (OSError, TypeError, ValueError, yaml.YAMLError):
+            logger.exception("Ignoring trajectory slowdowns for motion %r", motion)
+        else:
+            settings = replace(settings, slowdowns=slowdowns)
     return replace(settings, fadein_image=fadein_image, fadeout_image=fadeout_image)
 
 

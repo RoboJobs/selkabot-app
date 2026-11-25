@@ -37,6 +37,12 @@ level) while `sw/livestream.py` records. The app never creates or edits a
 trajectory: it only plays motions that were published beforehand. The full
 design is in `docs/design/feature/fairino-python-basic-control.md`.
 
+When a motion is selected, watermarking derives slow-motion windows from its
+published trajectory instead of using the manual `slowdowns` ranges. Set
+`slow_motion_percent` in `sw/livestream_config.json` (for example, `70`) to
+slow the centered 70% of every interval between consecutive keyframes. The
+compiled duration and the robot pre-roll are accounted for automatically.
+
 ### Making a motion (`motionctl`)
 
 ```bash
