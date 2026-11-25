@@ -2,10 +2,10 @@
   "name": "up_down_portrait",
   "backend": "lua",
   "controller_file": "/fruser/motion_up_down_portrait.lua",
-  "md5": "5cc79af795a8ad37fd516b3ce9ec208b",
-  "num_points": 189,
+  "md5": "23c2777bba38b600c9ac5657c4237055",
+  "num_points": 210,
   "sample_period_ms": 8,
-  "duration_s": 1.504,
+  "duration_s": 1.672,
   "design_duration_s": 1.5,
   "start_joints": [
     89.7094,
@@ -32,8 +32,8 @@
     85.33519744873047
   ],
   "tool_id": 1,
-  "approved_ovl": 100,
+  "approved_ovl": 90,
   "design_sha256": "efc697d512c9bcd1a7c650caf2cc3454fe5ffea417baaeea224a1fa738b51321",
-  "published_at": "2026-11-25T15:37:11",
+  "published_at": "2026-11-25T17:41:12",
   "format": "portrait"
 }

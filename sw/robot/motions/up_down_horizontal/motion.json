@@ -2,10 +2,10 @@
   "name": "up_down_horizontal",
   "backend": "lua",
   "controller_file": "/fruser/motion_up_down_horizontal.lua",
-  "md5": "f6d036e41d50f932a2435bda6abedd25",
-  "num_points": 214,
+  "md5": "40a9091e93c0dc8e091cab24a1985d07",
+  "num_points": 238,
   "sample_period_ms": 8,
-  "duration_s": 1.704,
+  "duration_s": 1.896,
   "design_duration_s": 1.7,
   "start_joints": [
     89.7181,
@@ -32,8 +32,8 @@
     178.8350982666015
   ],
   "tool_id": 1,
-  "approved_ovl": 100,
+  "approved_ovl": 90,
   "design_sha256": "337e0813ca638399e5bd933e3931d57d47113962593b880bf030638bbe8703ed",
-  "published_at": "2026-11-25T15:36:59",
+  "published_at": "2026-11-25T17:41:01",
   "format": "landscape"
 }
