@@ -23,6 +23,8 @@ from sw.robot.motion_runner import MotionError, MotionStopped, RunnerState
 from sw.robot.schema import RobotSettings, motion_config_from_dict
 from sw.robot.ui_state import UiState
 
+pytestmark = pytest.mark.gui
+
 # A motion.json published for MoveTPD, before Lua playback.
 TPD_MOTION_RAW = {
     "name": "old",

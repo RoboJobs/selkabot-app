@@ -18,6 +18,8 @@ from sw.camera import hero10_table as table
 from sw.camera.mode_picker import ModePicker
 from sw.camera.modes import VideoMode
 
+pytestmark = pytest.mark.gui
+
 
 @pytest.fixture
 def root():
