@@ -11,7 +11,6 @@ Settings (EditSettings in sw/shotcut_pipeline.py) are read from
 sw/livestream_config.json and can be overridden per run.
 
 Keys in livestream_config.json (all optional):
-    "slowdowns":    "8-12, 14-16"   manual slow-motion windows, seconds from clip start
     "slow_motion_percent": 70       percentage of each motion interval to slow down
     "flash_windows": "3-5, 9-10"    camera-flash burst windows; empty disables flashes
     "flash_min_gap": 0.045          minimum gap between flashes, seconds
@@ -31,7 +30,7 @@ Keys in livestream_config.json (all optional):
     "soundtrack_start": 0           soundtrack offset in seconds
 
 Usage:
-    uv run python -m sw.shotcut_watermark VIDEO [OUTPUT] [--slowdowns "8-12,14-16"] ...
+    uv run python -m sw.shotcut_watermark VIDEO [OUTPUT] ...
     uv run python -m sw.shotcut_watermark --folder videos/likegym20261108
     uv run python -m sw.shotcut_watermark --gui
 """
@@ -70,8 +69,7 @@ ORIGINAL_SUFFIX = "_original.mp4"
 WATERMARKED_SUFFIX = "_watermarked.mp4"
 
 
-def parse_slowdowns(text: str) -> tuple[tuple[float, float], ...]:
-    """Parse slowdown windows; empty text means no slowdowns."""
+def _parse_windows(text: str, label: str) -> tuple[tuple[float, float], ...]:
     windows = []
     for part in text.replace(";", ",").split(","):
         part = part.strip()
@@ -80,34 +78,27 @@ def parse_slowdowns(text: str) -> tuple[tuple[float, float], ...]:
         start_text, sep, end_text = part.partition("-")
         if not sep:
             raise ValueError(
-                f"slowdown {part!r} must look like START-END, for example 8-12"
+                f"{label} {part!r} must look like START-END, for example 8-12"
             )
         try:
             window = (float(start_text), float(end_text))
         except ValueError:
             raise ValueError(
-                f"slowdown {part!r} must look like START-END, for example 8-12"
+                f"{label} {part!r} must look like START-END, for example 8-12"
             ) from None
         if not 0 <= window[0] < window[1]:
-            raise ValueError(f"slowdown {part!r} must have 0 <= START < END")
+            raise ValueError(f"{label} {part!r} must have 0 <= START < END")
         windows.append(window)
     return tuple(windows)
 
 
-def format_slowdowns(windows: tuple[tuple[float, float], ...]) -> str:
-    return ", ".join(f"{start:g}-{end:g}" for start, end in windows)
-
-
 def parse_flash_windows(text: str) -> tuple[tuple[float, float], ...]:
-    """Parse camera-flash burst windows using the slowdown ``start-end`` syntax."""
-    try:
-        return parse_slowdowns(text)
-    except ValueError as exc:
-        raise ValueError(str(exc).replace("slowdown", "flash window")) from None
+    """Parse camera-flash burst windows using ``start-end`` syntax."""
+    return _parse_windows(text, "flash window")
 
 
 def format_flash_windows(windows: tuple[tuple[float, float], ...]) -> str:
-    return format_slowdowns(windows)
+    return ", ".join(f"{start:g}-{end:g}" for start, end in windows)
 
 
 def _optional_float(text: str | float | None, name: str) -> float | None:
@@ -172,9 +163,6 @@ def settings_from(values: dict[str, Any]) -> EditSettings:
     fadeout = str(values.get("fadeout_image") or "").strip()
     try:
         return EditSettings(
-            slowdowns=parse_slowdowns(str(values["slowdowns"]))
-            if values.get("slowdowns") is not None
-            else EditSettings().slowdowns,
             flash_windows=parse_flash_windows(str(values.get("flash_windows") or "")),
             flash_min_gap=flash_min_gap if flash_min_gap is not None else 0.045,
             flash_max_gap=flash_max_gap if flash_max_gap is not None else 0.18,
@@ -272,7 +260,7 @@ def settings_for_recording(
         logger.exception(
             "Ignoring the edit settings in %s; using the defaults", CONFIG_FILE
         )
-        settings = EditSettings()
+        settings = EditSettings(slowdowns=())
     if motion:
         values = load_config()
         percent = _optional_float(
@@ -377,7 +365,6 @@ def _settings_values(
     values = dict(stored)
     for name in (
         "exposure",
-        "slowdowns",
         "speed",
         "clip_start",
         "clip_length",
@@ -412,16 +399,11 @@ def run_gui(stored: dict[str, Any]) -> None:
 
     fields = [
         (
-            "Slowdowns (start-end, …)",
-            "slowdowns",
-            format_slowdowns(settings_from(stored).slowdowns),
-        ),
-        (
             "Camera flashes (start-end, …)",
             "flash_windows",
             format_flash_windows(settings_from(stored).flash_windows),
         ),
-        ("Speed in slowdowns", "speed", str(stored.get("speed", 0.3))),
+        ("Slow-motion speed", "speed", str(stored.get("speed", 0.3))),
         ("Clip start (s)", "clip_start", str(stored.get("clip_start", 0))),
         (
             "Clip length (s, empty = rest)",
@@ -611,10 +593,6 @@ def main() -> None:
         "--gui",
         action="store_true",
         help="Open the window with textboxes for the settings",
-    )
-    parser.add_argument(
-        "--slowdowns",
-        help='Slow-motion windows, e.g. "8-12, 14-16" (seconds from clip start)',
     )
     parser.add_argument(
         "--flash-windows",

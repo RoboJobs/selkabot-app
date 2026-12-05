@@ -200,7 +200,7 @@ class EditSettings:
     fadein_image / fadeout_image: stills for the opening and closing fades, or None.
     """
 
-    slowdowns: tuple[tuple[float, float], ...] = ((8.0, 12.0), (14.0, 16.0))
+    slowdowns: tuple[tuple[float, float], ...] = ()
     speed: float = 0.3
     clip_start: float = 0.0
     clip_length: float | None = None

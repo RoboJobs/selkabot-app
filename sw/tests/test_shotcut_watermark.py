@@ -8,19 +8,6 @@ from sw import shotcut_watermark as w
 from sw.shotcut_pipeline import EditSettings
 
 
-@pytest.mark.parametrize(
-    "text, expected", [("", ()), ("1-2; 3 - 4", ((1.0, 2.0), (3.0, 4.0)))]
-)
-def test_parse_slowdowns(text, expected):
-    assert w.parse_slowdowns(text) == expected
-
-
-@pytest.mark.parametrize("text", ["3", "a-b", "2-2", "-1-2"])
-def test_parse_slowdowns_rejects_bad_ranges(text):
-    with pytest.raises(ValueError):
-        w.parse_slowdowns(text)
-
-
 def test_parse_flash_windows_and_format():
     assert w.parse_flash_windows("2-4, 8.5-10") == ((2.0, 4.0), (8.5, 10.0))
     assert w.parse_flash_windows("") == ()
@@ -30,7 +17,6 @@ def test_parse_flash_windows_and_format():
 
 
 def test_format_and_optional_float():
-    assert w.format_slowdowns(((1, 2.5),)) == "1-2.5"
     assert w._optional_float(" ", "x") is None
     assert w._optional_float(2, "x") == 2
     with pytest.raises(ValueError, match="x"):
@@ -62,7 +48,6 @@ def test_settings_from_defaults_and_custom_paths():
     assert w.settings_from({}) == EditSettings()
     s = w.settings_from(
         {
-            "slowdowns": "1-2",
             "flash_windows": "3-4",
             "speed": "0.5",
             "chunks": "2",
@@ -70,7 +55,7 @@ def test_settings_from_defaults_and_custom_paths():
             "fadeout_image": "out.png",
         }
     )
-    assert s.slowdowns == ((1.0, 2.0),) and s.fadein_image == Path("in.png")
+    assert s.slowdowns == () and s.fadein_image == Path("in.png")
     assert s.flash_windows == ((3.0, 4.0),)
     with pytest.raises(ValueError, match="smoothing"):
         w.settings_from({"smoothing": "bad"})
@@ -153,7 +138,6 @@ def test_settings_values_only_overrides_explicit_flags():
             name: None
             for name in (
                 "exposure",
-                "slowdowns",
                 "speed",
                 "clip_start",
                 "clip_length",

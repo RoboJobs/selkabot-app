@@ -4,11 +4,10 @@ Branch: `feature/slowdown-based-on-trajectory`.
 
 ## Context
 
-The watermark pipeline currently accepts manual slow-motion windows from
-`sw/livestream_config.json`, for example `"slowdowns": "1.5-2.8, 7-8.5"`.
-Those ranges are difficult to maintain: they must be measured against each
-recording and can become wrong when the selected robot motion or its compiled
-duration changes.
+The watermark pipeline previously accepted manual slow-motion windows from
+`sw/livestream_config.json`. Those ranges were difficult to maintain: they had
+to be measured against each recording and could become wrong when the selected
+robot motion or its compiled duration changed.
 
 Published robot motions already contain the authoritative trajectory metadata:
 `design.yaml` contains keyframe times and `motion.json` contains the compiled
@@ -36,9 +35,8 @@ slowdown windows.
 ## Design (binding)
 
 - **Configuration.** Add `slow_motion_percent` to `sw/livestream_config.json`,
-  defaulting to `70`. The existing `slowdowns` setting remains available for
-  standalone watermarking and for recordings with no selected motion, but is
-  overridden during livestream post-processing when a motion is selected.
+  defaulting to `70`. It is the only user-facing setting for trajectory
+  slow-motion timing.
 - **Motion source.** Read keyframe timestamps from the selected motion's
   `design.yaml`. Require at least two keyframes and ignore zero-length
   intervals.
@@ -54,8 +52,8 @@ slowdown windows.
   selected motion and pre-roll into each `Clip`; `PostProcessor` passes them to
   `settings_for_recording` before invoking the Shotcut pipeline.
 - **Failure behavior.** If the motion files or percentage are invalid, log the
-  error and retain the configured/manual slowdown settings rather than failing
-  the recording post-processing job solely because trajectory metadata is bad.
+  error and retain an empty slowdown list rather than failing the recording
+  post-processing job solely because trajectory metadata is bad.
 - **Other effects.** The regular watermark and flash windows remain separate
   features. The opening `likegym.png` fade is disabled in the current shared
   configuration; this feature does not change the watermark rendering model.
@@ -107,8 +105,8 @@ into video slowdown windows.
 ### Phase 2: integrate livestream recording
 
 - Carry the selected motion and pre-roll through `Clip`.
-- Override manual slowdowns only when a selected motion is available.
-- Keep standalone CLI and no-motion workflows compatible with existing config.
+- Use an empty slowdown list when no selected motion is available.
+- Keep the internal window representation compatible with the retiming engine.
 
 ### Phase 3: configuration and documentation
 
@@ -124,7 +122,7 @@ into video slowdown windows.
 - Compiled duration scaling and recording pre-roll are applied.
 - A zero percentage produces no windows.
 - Percentages outside `0..100` are rejected.
-- Existing manual slowdown parsing and settings behavior remain unchanged.
+- No manual slowdown parser, CLI flag, or GUI field remains.
 
 **Livestream integration coverage**
 
@@ -171,3 +169,33 @@ The remaining validation that requires hardware is confirming the measured
 camera recording timestamp against the robot motion start. The configured
 `pre_roll_s` is the intentional delay; camera, Tkinter, queue, and controller
 startup latency may add a small amount beyond it.
+
+## Removal plan: manual slowdown inputs
+
+The trajectory implementation is now the only supported source of livestream
+slow-motion timing. The cleanup must remove the old user-facing manual window
+inputs without removing the internal windows consumed by the Shotcut retiming
+engine.
+
+1. **Inventory and preserve the boundary.** Keep `EditSettings` window data,
+   `plan_windows`, smoothing, MLT generation, and pipeline tests because the
+   derived trajectory windows still use them.
+2. **Remove configuration input.** Delete the `slowdowns` key from the shared
+   livestream config and stop parsing it in `settings_from`; retain only
+   `slow_motion_percent` for trajectory timing.
+3. **Remove CLI and GUI input.** Delete the watermark CLI `--slowdowns` option,
+   the GUI slowdown-range field, and the associated formatter/parser. Keep
+   flash-window parsing separate because flash timing remains manually
+   configured.
+4. **Remove obsolete tests and documentation.** Delete tests that validate
+   manual slowdown parsing/configuration, update references to describe the
+   trajectory-only behavior, and remove the superseded
+   `docs/design/feature/speedup-watermark.md` design artifact.
+5. **Verify regressions.** Run the full `sw/tests/` suite, Ruff on changed
+   Python files, and `git diff --check`. Confirm pipeline tests still cover
+   internally supplied retiming windows and trajectory tests cover their
+   generation.
+
+**Status:** completed. Manual config, CLI, GUI, parser, and obsolete design
+artifact are removed; internal retiming windows remain covered and the full
+unit suite passes.
