@@ -44,6 +44,12 @@ STOP_LOCK_TIMEOUT_S = 1.0
 # Actual speed = max x global speed x command speed (manual 1.3.9.5). The
 # global speed is the one speed control; commands always get 100%.
 COMMAND_PCT = 100
+# Joint change (deg) from start_joints that counts as "the arm has started
+# moving" in the timing measurement (above state-cache noise).
+MOVE_DETECT_DEG = 0.05
+# A prepare() older than this is redone by run(): the pendant may have changed
+# the mode in the meantime (e.g. the recording failed and the operator waited).
+PREPARED_TTL_S = 30.0
 
 
 class RunnerState(enum.Enum):
@@ -94,6 +100,8 @@ class MotionRunner:
         self.fault_reason: str | None = None
         self.disabled: dict[str, str] = {}
         self._stop_requested = threading.Event()
+        # (motion, time.monotonic()) of the last successful prepare()
+        self._prepared: tuple[str, float] | None = None
 
         self._jobs: queue.Queue = queue.Queue()
         self._worker = threading.Thread(
@@ -217,6 +225,7 @@ class MotionRunner:
         config = self._config(name)
 
         def job() -> None:
+            self._prepared = None
             self._load(config)
 
         return self._submit(job)
@@ -243,6 +252,7 @@ class MotionRunner:
         config = self._config(name)
 
         def job() -> None:
+            self._prepared = None
             if self.at_start(name)[0]:
                 return
             speed = self.settings.move_to_start_speed_pct
@@ -265,15 +275,49 @@ class MotionRunner:
 
         return self._submit(job)
 
-    def run(self, name: str) -> Future:
-        """Play the motion's program (its speed is baked in at publish) and
-        wait until it has ended with the arm at the last row."""
+    def prepare(self, name: str) -> Future:
+        """Auto mode + check + ProgramLoad, so a following run(name) only has
+        to send ProgramRun. ensure_auto() alone waits 1 s, which must not
+        happen between the camera starting and the arm moving. The result is
+        {"start": t, "auto": t, "loaded": t} (time.monotonic())."""
         config = self._config(name)
 
-        def job() -> None:
-            self._stop_requested.clear()
+        def job() -> dict[str, float]:
+            self._prepared = None
+            timing = {"start": time.monotonic()}
             self._call(lambda r: r.ensure_auto())
-            self._load(config)  # cheap insurance: the program may have changed
+            timing["auto"] = time.monotonic()
+            self._load(config)
+            timing["loaded"] = time.monotonic()
+            self._prepared = (name, timing["loaded"])
+            return timing
+
+        return self._submit(job)
+
+    def run(self, name: str) -> Future:
+        """Play the motion's program (its speed is baked in at publish) and
+        wait until it has ended with the arm at the last row.
+
+        Right after prepare(name) only ProgramRun is sent; otherwise auto mode
+        and ProgramLoad come first. The result holds time.monotonic() stamps:
+        "start" (job began), "run_sent"/"run_returned" (around ProgramRun),
+        "running" (state cache shows the program running) and "moving" (the
+        arm first left start_joints by MOVE_DETECT_DEG); the last two may be
+        None if not seen."""
+        config = self._config(name)
+
+        def job() -> dict[str, float | None]:
+            timing: dict[str, float | None] = {"start": time.monotonic()}
+            self._stop_requested.clear()
+            prepared = (
+                self._prepared is not None
+                and self._prepared[0] == name
+                and timing["start"] - self._prepared[1] < PREPARED_TTL_S
+            )
+            self._prepared = None
+            if not prepared:
+                self._call(lambda r: r.ensure_auto())
+                self._load(config)  # cheap insurance: the program may have changed
             deadline = 1.5 * config.duration_s + self._watchdog_margin_s
             timed_out = threading.Event()
 
@@ -285,15 +329,25 @@ class MotionRunner:
             timer.daemon = True
             timer.start()
             try:
+                timing["run_sent"] = time.monotonic()
                 self._call(lambda r: r.start_program())
-                self._wait_program(config, deadline_s=deadline, timed_out=timed_out)
+                timing["run_returned"] = time.monotonic()
+                self._wait_program(
+                    config, deadline_s=deadline, timed_out=timed_out, timing=timing
+                )
             finally:
                 timer.cancel()
+            return timing
 
         return self._submit(job)
 
     def _wait_program(
-        self, config: MotionConfig, *, deadline_s: float, timed_out: threading.Event
+        self,
+        config: MotionConfig,
+        *,
+        deadline_s: float,
+        timed_out: threading.Event,
+        timing: dict[str, float | None] | None = None,
     ) -> None:
         """Poll the state cache: wait for the program state to go to running
         (the cache is stale right after ProgramRun), then back, then for the
@@ -301,8 +355,21 @@ class MotionRunner:
         fr5 = self._fr5
         assert fr5 is not None
         start = time.monotonic()
+        timing = {} if timing is None else timing
+        timing.setdefault("running", None)
+        timing.setdefault("moving", None)
+
+        def note_moving() -> None:
+            if timing["moving"] is None:
+                moved = max(
+                    abs(a - b)
+                    for a, b in zip(fr5.joints(), config.start_joints, strict=True)
+                )
+                if moved > MOVE_DETECT_DEG:
+                    timing["moving"] = time.monotonic()
 
         def check() -> None:
+            note_moving()
             if timed_out.is_set():
                 raise MotionTimeout("motion did not finish before its deadline")
             if self._stop_requested.is_set():
@@ -320,6 +387,7 @@ class MotionRunner:
             if time.monotonic() - start > self._start_timeout_s:
                 raise MotionError("program did not start")
             time.sleep(self._poll_s)
+        timing["running"] = time.monotonic()
         while fr5.program_state() == PROGRAM_RUNNING:
             check()
             time.sleep(self._poll_s)

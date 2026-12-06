@@ -45,9 +45,10 @@ slowdown windows.
   windows match the compiled trajectory rather than the un-fitted design
   timing. If published duration metadata is unavailable, use the final design
   keyframe time as both durations.
-- **Recording offset.** Add `robot.pre_roll_s` to each derived window because
-  the camera starts recording before the robot starts moving. The current
-  configuration uses `0.1` seconds.
+- **Recording offset.** Shift each derived window by where the motion starts
+  in the clip. This is measured on every recording (see "Measured motion
+  offset" below); `robot.pre_roll_s` (`0.1` seconds) is only the fallback when
+  no measurement is available.
 - **Selected motion propagation.** `GoProController.download` carries the
   selected motion and pre-roll into each `Clip`; `PostProcessor` passes them to
   `settings_for_recording` before invoking the Shotcut pipeline.
@@ -165,10 +166,51 @@ Implemented in commit `dfaf6d3`:
 - opening `likegym.png` fade disabled;
 - focused tests and operator documentation.
 
-The remaining validation that requires hardware is confirming the measured
-camera recording timestamp against the robot motion start. The configured
-`pre_roll_s` is the intentional delay; camera, Tkinter, queue, and controller
-startup latency may add a small amount beyond it.
+### Measured motion offset
+
+Hardware validation found the assumed offset was wrong. A stopwatch filmed
+with `up_down_horizontal` showed the arm starting **1.32 s** after the first
+frame, not the configured `0.1` s. Most of the gap came from `MotionRunner.run`
+doing `ensure_auto()` (a fixed 1 s wait), the MD5 check and `ProgramLoad`
+after the pre-roll had elapsed. Short motions suffered most: the slow-motion
+windows covered the still arm and the move played at normal speed.
+
+Fixed by:
+
+- **Prepare before recording.** Record now goes `PREPARING` →
+  `STARTING_RECORDING` (`sw/robot/ui_state.py`). `MotionRunner.prepare()`
+  does auto mode, the program check and `ProgramLoad` before the camera
+  starts; the following `run()` only sends `ProgramRun`. A prepare is used
+  once and expires after 30 s. If it fails, the camera is not started.
+- **Measure the offset.** `GoProController.start_recording` returns the
+  monotonic time of the camera's shutter answer; `run()` returns stamps
+  around `ProgramRun` and the first state-cache sample where the arm has left
+  `start_joints` by 0.05°. The clip offset is
+  `arm moving − shutter answer − robot.camera_start_delay_s`, passed to
+  `Clip.motion_offset_s`. Each recording prints these stamps as `[timing]`
+  lines in the terminal.
+- **Camera calibration.** `robot.camera_start_delay_s = -0.1`: the GoPro's
+  first frame is about 0.1 s *before* it answers the shutter command.
+
+Validation (stopwatch first frame → visible motion vs. the app's offset):
+
+| Take | Stopwatch | App | Difference |
+|---|---|---|---|
+| up_down_horizontal 1 | 0.51 s | 0.474 s | −0.036 s |
+| up_down_horizontal 2 | 0.47 s | 0.491 s | +0.021 s |
+| up_down_horizontal 3 | 0.45 s | 0.472 s | +0.022 s |
+| updownup_land | 0.43 s | 0.485 s | +0.055 s |
+
+The mean error is +16 ms and all takes are within ±55 ms, about the precision
+of reading the stopwatch by eye. The arm now starts about 0.48 s into the
+clip. `ProgramRun` returned → arm moving was 0.241–0.243 s in every take. The
+watermarked updownup output was confirmed visually.
+
+Known limits: the 0.05° movement threshold detects the start about 45 ms
+after the trajectory begins (absorbed by the calibration, small against the
+~0.28 s normal-speed margins). The calibration was taken with the camera
+modes used during testing; re-check `camera_start_delay_s` with the stopwatch
+if the video mode changes a lot and the windows look shifted.
 
 ## Removal plan: manual slowdown inputs
 

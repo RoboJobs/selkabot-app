@@ -26,6 +26,7 @@
   "fades_enabled": true,
   "motion": "br2tl_land",
   "robot": {
-    "pre_roll_s": 0.1
+    "pre_roll_s": 0.1,
+    "camera_start_delay_s": -0.1
   }
 }

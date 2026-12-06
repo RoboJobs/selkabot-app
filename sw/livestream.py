@@ -331,8 +331,11 @@ class GoProController:
         image: str | None,
         fadein_image: Path | None,
         fadeout_image: Path | None,
-    ) -> None:
+    ) -> tuple[float, float]:
         """Pause the preview and start recording (see module notes).
+
+        Returns time.monotonic() just before the shutter command was sent and
+        just after the camera answered it.
 
         The clips of this recording are downloaded to `clip_dir`, which is created if
         missing, and edited with Shotcut's engine: watermarked with `image` (a file name
@@ -347,15 +350,18 @@ class GoProController:
         self._media_before = await self._media_filenames()
         await self._stop_preview()
         try:
+            shutter_sent = time.monotonic()
             _check(
                 await self.gopro.http_command.set_shutter(
                     shutter=constants.Toggle.ENABLE
                 )
             )
+            shutter_ok = time.monotonic()
         except Exception:
             await self._start_preview()
             raise
         self._recording = True
+        return shutter_sent, shutter_ok
 
     async def stop_recording(self) -> list[str]:
         """Stop recording, resume the preview and return the new media files on the
@@ -461,6 +467,12 @@ class GoProController:
                 await self.gopro.http_command.set_keep_alive()
             except Exception:  # pylint: disable=broad-except
                 logger.warning("Keep alive failed", exc_info=True)
+
+
+def _timing_print(message: str) -> None:
+    """Recording/motion timing line, printed to the terminal for calibration."""
+    print(f"[timing] {message}", flush=True)
+    logger.debug("timing: %s", message)
 
 
 def _check(response: Any) -> None:
@@ -744,6 +756,10 @@ class LivestreamApp:
         self._recording = False
         self._busy = True  # Connecting
         self._record_started = 0.0
+        # time.monotonic() around the shutter command of the current recording
+        self._shutter_times: tuple[float, float] | None = None
+        # Measured start of the motion in the clip (s); None = not measured.
+        self._motion_offset_s: float | None = None
         self._photo: ImageTk.PhotoImage | None = None
         self._last_frame: Any = None
         self._qr_window: tk.Toplevel | None = None
@@ -1183,10 +1199,20 @@ class LivestreamApp:
         if self._ui_state is us.UiState.STOPPING:
             self._robot_event(us.Ev.RECORDING_STOPPED)
 
-    def _on_recording_started(self, _: None) -> None:
+    def _on_recording_started(self, result: Any) -> None:
         self._recording = True
         self._stop_recording_requested = False
         self._record_started = time.monotonic()
+        self._motion_offset_s = None
+        self._shutter_times = None
+        if isinstance(result, tuple) and len(result) == 2:
+            self._shutter_times = result
+            sent, ok = result
+            _timing_print(
+                f"shutter sent {sent:.3f}, camera answered {ok:.3f} "
+                f"(took {(ok - sent) * 1000:.0f} ms); times below are "
+                "relative to the answer"
+            )
         self._show_paused()
 
     def _on_recording_stopped(self, camera_files: list[str]) -> None:
@@ -1219,10 +1245,14 @@ class LivestreamApp:
                 self.postprocessor.submit(clip)
             self.status.set(f"Watermarking {len(clips)} clip(s) in background…{link}")
 
+        offset = self._motion_offset_s
+        if offset is None:
+            offset = self.robot_settings.pre_roll_s
+            logger.info(
+                "Motion start not measured; assuming the pre-roll %.3f s", offset
+            )
         self._run(
-            self.controller.download(
-                camera_files, progress, self._motion, self.robot_settings.pre_roll_s
-            ),
+            self.controller.download(camera_files, progress, self._motion, offset),
             "Transferring video from camera…",
             done,
         )
@@ -1388,10 +1418,18 @@ class LivestreamApp:
                 lambda _: ev(us.Ev.MOVE_DONE),
                 lambda e: ev(us.Ev.MOVE_FAILED, e),
             )
+        elif kind is us.Act.PREPARE:
+            self._run_robot(
+                lambda: runner.prepare(arg),
+                lambda timing: (self._on_prepared(timing), ev(us.Ev.PREPARED)),
+                lambda e: ev(us.Ev.PREPARE_FAILED, e),
+            )
         elif kind is us.Act.RUN:
+            requested = time.monotonic()
+            self._timing_at("pre-roll elapsed, run requested", requested)
             self._run_robot(
                 lambda: runner.run(arg),
-                lambda _: ev(us.Ev.MOTION_DONE),
+                lambda timing: (self._on_motion_done(timing), ev(us.Ev.MOTION_DONE)),
                 lambda e: ev(us.Ev.MOTION_FAILED, e),
             )
         elif kind is us.Act.START_RECORDING:
@@ -1425,6 +1463,45 @@ class LivestreamApp:
                 self._motion_reasons[name] = reason
                 if self._motion == name:
                     self._motion = None  # in memory only; the config keeps it
+
+    def _timing_at(self, label: str, t: float | None) -> None:
+        """Print one timing stamp, relative to the camera's shutter answer."""
+        if t is None:
+            _timing_print(f"{label}: not seen")
+        elif self._shutter_times is None:
+            _timing_print(f"{label}: {t:.3f} (no shutter time)")
+        else:
+            _timing_print(f"{label}: {t - self._shutter_times[1]:+.3f} s")
+
+    def _on_prepared(self, timing: Any) -> None:
+        if not isinstance(timing, dict):
+            return
+        _timing_print(
+            f"prepare: auto mode {timing['auto'] - timing['start']:.3f} s, "
+            f"check + ProgramLoad {timing['loaded'] - timing['auto']:.3f} s "
+            "(both before the camera starts)"
+        )
+
+    def _on_motion_done(self, timing: Any) -> None:
+        """Print the run's stamps and measure where the motion starts in the
+        clip: arm first moving, minus the camera's first frame."""
+        if not isinstance(timing, dict):
+            return
+        self._timing_at("run job started", timing.get("start"))
+        self._timing_at("ProgramRun sent", timing.get("run_sent"))
+        self._timing_at("ProgramRun returned", timing.get("run_returned"))
+        self._timing_at("program running (state cache)", timing.get("running"))
+        self._timing_at("arm moving (state cache)", timing.get("moving"))
+        start = timing.get("moving") or timing.get("run_returned")
+        if self._shutter_times is None or start is None:
+            return
+        delay = self.robot_settings.camera_start_delay_s
+        self._motion_offset_s = start - self._shutter_times[1] - delay
+        _timing_print(
+            f"motion offset in clip = {self._motion_offset_s:.3f} s "
+            f"(camera_start_delay_s {delay:.3f}); pre_roll_s is "
+            f"{self.robot_settings.pre_roll_s:.3f}"
+        )
 
     def _stop_robot(self) -> None:
         # stop() never raises but can wait ~1 s for the RPC lock; keep the UI

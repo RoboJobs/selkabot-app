@@ -186,6 +186,28 @@ def test_run_plays_the_program_until_it_ends_at_the_last_row(runner, client, aut
     assert runner.state is mr.RunnerState.IDLE
 
 
+def test_run_after_prepare_only_sends_program_run(runner, client, auto, monkeypatch):
+    timing = runner.prepare("demo").result(timeout=5)
+    assert timing["start"] <= timing["auto"] <= timing["loaded"]
+    assert client.programs_loaded == ["/fruser/motion_demo.lua"]
+    modes = len(_calls(client, "Mode"))
+    result = runner.run("demo").result(timeout=5)
+    assert client.programs_loaded == ["/fruser/motion_demo.lua"]  # not reloaded
+    assert len(_calls(client, "Mode")) == modes  # no ensure_auto
+    assert client.program_runs == 1
+    assert result["run_sent"] <= result["run_returned"] <= result["running"]
+    # The prepare is used once: the next run prepares again.
+    runner.run("demo").result(timeout=5)
+    assert len(client.programs_loaded) == 2
+
+
+def test_an_old_prepare_is_redone(runner, client, auto, monkeypatch):
+    runner.prepare("demo").result(timeout=5)
+    monkeypatch.setattr(mr, "PREPARED_TTL_S", 0.0)
+    runner.run("demo").result(timeout=5)
+    assert len(client.programs_loaded) == 2
+
+
 def test_run_fails_when_the_program_never_starts(runner, client, auto):
     client.program_run_script = [1]
     with pytest.raises(mr.MotionError, match="did not start"):
