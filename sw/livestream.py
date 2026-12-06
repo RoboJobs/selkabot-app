@@ -140,6 +140,8 @@ class Clip:
     fadeout_image: Path | None
     motion: str | None = None
     motion_offset_s: float = 0.0
+    slow_motion_percent: float | None = None  # None: use the config file
+    exposure: float | None = None  # stops; None: use the config file
 
 
 class PostProcessor:
@@ -200,6 +202,8 @@ class PostProcessor:
                     clip.fadeout_image,
                     clip.motion,
                     clip.motion_offset_s,
+                    slow_motion_percent=clip.slow_motion_percent,
+                    exposure=clip.exposure,
                 ),
             )
             shared = Shared(video=clip.watermarked)
@@ -565,6 +569,43 @@ def load_effects(config_file: Path) -> tuple[bool, bool]:
     return _config_bool(data, "flash_enabled"), _config_bool(data, "fades_enabled")
 
 
+SLOW_MOTION_DEFAULT_PERCENT = 70.0
+EXPOSURE_RANGE_STOPS = (-3.0, 3.0)  # what EditSettings accepts
+
+
+def _config_number(data: dict, key: str, default: float, lo: float, hi: float) -> float:
+    value = data.get(key, default)
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        logger.warning("Ignoring invalid %r in the config file; using %r", key, default)
+        return default
+    if not lo <= number <= hi:
+        logger.warning("%r %r is outside %g..%g; clamping", key, number, lo, hi)
+    return min(max(number, lo), hi)
+
+
+def load_edit_values(config_file: Path) -> tuple[float, float]:
+    """Return (slow_motion_percent, exposure) for the edit sliders."""
+    data = _read_config(config_file)
+    return (
+        _config_number(
+            data, "slow_motion_percent", SLOW_MOTION_DEFAULT_PERCENT, 0.0, 100.0
+        ),
+        _config_number(data, "exposure", 0.0, *EXPOSURE_RANGE_STOPS),
+    )
+
+
+def save_config_values(config_file: Path, values: dict[str, Any]) -> None:
+    """Merge `values` into the config file, keeping every other key."""
+    config = _read_config(config_file)
+    config.update(values)
+    try:
+        config_file.write_text(json.dumps(config, indent=2) + "\n", encoding="utf-8")
+    except OSError:
+        logger.exception("Could not save the config file %s", config_file)
+
+
 def save_config(
     config_file: Path,
     folder: str,
@@ -728,6 +769,8 @@ class LivestreamApp:
         *,
         flash_enabled: bool = True,
         fades_enabled: bool = True,
+        slow_motion_percent: float = SLOW_MOTION_DEFAULT_PERCENT,
+        exposure: float = 0.0,
         motion_runner: MotionRunner | None = None,
         motions: dict[str, MotionConfig] | None = None,
         broken_motions: dict[str, str] | None = None,
@@ -760,6 +803,8 @@ class LivestreamApp:
         self._shutter_times: tuple[float, float] | None = None
         # Measured start of the motion in the clip (s); None = not measured.
         self._motion_offset_s: float | None = None
+        # (slow_motion_percent, exposure) when the current recording started
+        self._edit_snapshot: tuple[float, float] | None = None
         self._photo: ImageTk.PhotoImage | None = None
         self._last_frame: Any = None
         self._qr_window: tk.Toplevel | None = None
@@ -856,6 +901,17 @@ class LivestreamApp:
         )
         effects_flow.add(self._fades_checkbutton)
         self._saved_config = (folder, image, flash_enabled, fades_enabled)
+
+        self.slow_motion_var = tk.DoubleVar(value=slow_motion_percent)
+        self._slow_motion_scale = self._edit_slider(
+            effects_flow, "Slow motion (% of each move)", self.slow_motion_var,
+            0, 100, 5, "slow_motion_percent",
+        )  # fmt: skip
+        self.exposure_var = tk.DoubleVar(value=exposure)
+        self._exposure_scale = self._edit_slider(
+            effects_flow, "Brightness (stops)", self.exposure_var,
+            *EXPOSURE_RANGE_STOPS, 0.1, "exposure",
+        )  # fmt: skip
 
         self.status = tk.StringVar()
         status_label = ttk.Label(root, textvariable=self.status, anchor="w")
@@ -1077,6 +1133,48 @@ class LivestreamApp:
             return None
         return name
 
+    def _edit_slider(
+        self,
+        parent: _Flow,
+        title: str,
+        var: tk.DoubleVar,
+        lo: float,
+        hi: float,
+        step: float,
+        key: str,
+    ) -> tk.Scale:
+        """A labelled slider for a watermarking setting, saved to `key` in the
+        config file when it is let go. Used for the next recording."""
+        group = ttk.LabelFrame(parent, text=title, padding=(6, 0, 6, 4))
+        scale = tk.Scale(
+            group,
+            variable=var,
+            from_=lo,
+            to=hi,
+            resolution=step,
+            orient="horizontal",
+            length=200,
+            showvalue=True,
+        )
+        scale.pack(side="left")
+
+        commit = functools.partial(self._commit_edit_value, key, var)
+        scale.bind("<ButtonRelease-1>", commit)
+        scale.bind("<KeyRelease>", commit)
+        parent.add(group)
+        return scale
+
+    def _commit_edit_value(
+        self, key: str, var: tk.DoubleVar, _event: Any = None
+    ) -> None:
+        save_config_values(self.config_file, {key: round(var.get(), 2)})
+
+    def _edit_values(self) -> tuple[float, float]:
+        return (
+            round(self.slow_motion_var.get(), 2),
+            round(self.exposure_var.get(), 2),
+        )
+
     def _on_config_commit(self, _event: Any = None) -> None:
         """Remember changed folder and image names in the config file, so the next start
         uses them."""
@@ -1205,6 +1303,7 @@ class LivestreamApp:
         self._record_started = time.monotonic()
         self._motion_offset_s = None
         self._shutter_times = None
+        self._edit_snapshot = self._edit_values()
         if isinstance(result, tuple) and len(result) == 2:
             self._shutter_times = result
             sent, ok = result
@@ -1228,8 +1327,14 @@ class LivestreamApp:
         def progress(message: str) -> None:
             self._events.put(lambda: self.status.set(message))
 
+        percent, exposure = self._edit_snapshot or self._edit_values()
+
         def done(clips: list[Clip]) -> None:
             link = ""
+            clips = [
+                dataclasses.replace(c, slow_motion_percent=percent, exposure=exposure)
+                for c in clips
+            ]
             for clip in clips:
                 if self.postprocessor.upload:
                     # The link depends only on the bucket key, so the QR code is shown
@@ -1815,6 +1920,7 @@ def main() -> None:
 
     folder, image, fadein_image, fadeout_image = load_config(CONFIG_FILE)
     flash_enabled, fades_enabled = load_effects(CONFIG_FILE)
+    slow_motion_percent, exposure = load_edit_values(CONFIG_FILE)
     motion, robot_raw = load_robot_config(CONFIG_FILE)
     runner, settings, motions, broken = None, None, {}, {}
     if not args.no_robot:
@@ -1839,6 +1945,8 @@ def main() -> None:
         config_file=CONFIG_FILE,
         flash_enabled=flash_enabled,
         fades_enabled=fades_enabled,
+        slow_motion_percent=slow_motion_percent,
+        exposure=exposure,
         motion_runner=runner,
         motions=motions,
         broken_motions=broken,

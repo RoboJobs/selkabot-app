@@ -588,6 +588,15 @@ def test_motion_config_round_trip_keeps_other_keys(tmp_path):
     assert l.load_robot_config(tmp_path / "missing.json") == ("", None)
 
 
+def test_edit_values_load_with_defaults_and_clamping(tmp_path):
+    config = tmp_path / "config.json"
+    assert l.load_edit_values(config) == (70.0, 0.0)
+    config.write_text(json.dumps({"slow_motion_percent": 150, "exposure": "x"}))
+    assert l.load_edit_values(config) == (100.0, 0.0)
+    config.write_text(json.dumps({"slow_motion_percent": 40, "exposure": -0.5}))
+    assert l.load_edit_values(config) == (40.0, -0.5)
+
+
 def test_load_motions_reports_broken_files(tmp_path):
     good = tmp_path / "up_down_horizontal"
     good.mkdir()

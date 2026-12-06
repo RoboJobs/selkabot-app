@@ -211,6 +211,17 @@ def test_full_window_locks_the_selector_until_connected_then_enables_it(
     ui._on_config_commit()
     saved = json.loads((tmp_path / "config.json").read_text())
     assert saved["flash_enabled"] is False and saved["fades_enabled"] is True
+    # The edit sliders start on the defaults and save when let go.
+    assert ui.slow_motion_var.get() == 70 and ui.exposure_var.get() == 0
+    assert str(ui._slow_motion_scale.cget("to")) == "100.0"
+    ui.slow_motion_var.set(55)
+    ui._commit_edit_value("slow_motion_percent", ui.slow_motion_var)
+    ui.exposure_var.set(-0.7)
+    ui._commit_edit_value("exposure", ui.exposure_var)
+    saved = json.loads((tmp_path / "config.json").read_text())
+    assert saved["slow_motion_percent"] == 55 and saved["exposure"] == -0.7
+    assert saved["flash_enabled"] is False  # other keys are kept
+    assert ui._edit_values() == (55, -0.7)
     assert ui.picker.mode.label == "16:9 2.7K 60fps Wide"
     # Connecting: every option is locked until the camera answers.
     assert all(

@@ -44,6 +44,26 @@ def test_motion_slowdowns_reject_invalid_percent(tmp_path):
         w.motion_slowdowns("motion", 101, tmp_path)
 
 
+def test_settings_for_recording_uses_the_slider_values(tmp_path, monkeypatch):
+    motion_dir = tmp_path / "motion"
+    motion_dir.mkdir()
+    (motion_dir / "design.yaml").write_text("keyframes:\n- t: 0\n- t: 10\n")
+    config = tmp_path / "config.json"
+    config.write_text(json.dumps({"slow_motion_percent": 70, "exposure": 0.6}))
+    monkeypatch.setattr(w, "CONFIG_FILE", config)
+    monkeypatch.setattr(w, "load_config", lambda: w.json.loads(config.read_text()))
+
+    stored = w.settings_for_recording(None, None, "motion", 0.0, tmp_path)
+    assert stored.exposure == 0.6
+    assert stored.slowdowns == (pytest.approx((1.5, 8.5)),)
+
+    chosen = w.settings_for_recording(
+        None, None, "motion", 0.0, tmp_path, slow_motion_percent=50, exposure=-1.2
+    )
+    assert chosen.exposure == -1.2
+    assert chosen.slowdowns == (pytest.approx((2.5, 7.5)),)
+
+
 def test_settings_from_defaults_and_custom_paths():
     assert w.settings_from({}) == EditSettings()
     s = w.settings_from(

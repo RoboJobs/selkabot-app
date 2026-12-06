@@ -252,8 +252,14 @@ def settings_for_recording(
     motion: str | None = None,
     motion_offset_s: float = 0.0,
     motions_dir: Path | None = None,
+    slow_motion_percent: float | None = None,
+    exposure: float | None = None,
 ) -> EditSettings:
-    """Return stored edit settings plus the livestream fade stills."""
+    """Return stored edit settings plus the livestream fade stills.
+
+    slow_motion_percent and exposure, when given, replace the stored values
+    (the livestream app passes the values its sliders had when the recording
+    started)."""
     try:
         settings = settings_from(load_config())
     except ValueError:
@@ -261,11 +267,14 @@ def settings_for_recording(
             "Ignoring the edit settings in %s; using the defaults", CONFIG_FILE
         )
         settings = EditSettings(slowdowns=())
+    if exposure is not None:
+        settings = replace(settings, exposure=exposure)
     if motion:
-        values = load_config()
-        percent = _optional_float(
-            values.get("slow_motion_percent", 70), "slow_motion_percent"
-        )
+        percent = slow_motion_percent
+        if percent is None:
+            percent = _optional_float(
+                load_config().get("slow_motion_percent", 70), "slow_motion_percent"
+            )
         try:
             slowdowns = motion_slowdowns(
                 motion,
