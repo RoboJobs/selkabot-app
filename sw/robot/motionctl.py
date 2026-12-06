@@ -67,8 +67,9 @@ def _build_path(name: str) -> Path:
     return BUILD_DIR / f"motion_{name}.txt"
 
 
-def _lua_build_path(name: str) -> Path:
-    return BUILD_DIR / f"motion_{name}.lua"
+def _lua_build_path(name: str, period_ms: int) -> Path:
+    # The upload keeps the local file name, so this is also the controller's.
+    return BUILD_DIR / schema.program_file_name(name, period_ms)
 
 
 def load_design(name: str) -> schema.Design:
@@ -648,8 +649,9 @@ def write_lua(name: str, ovl: int, pace: str) -> tuple[Path, list[list[float]]]:
     out = _ensure_compiled(name)
     validated = _load_validated(name)
     rows = lua_program.resample(tpd_file.read(out).joints, ovl)
-    lua = _lua_build_path(name)
-    lua.write_text(lua_program.render(rows, validated["sample_period_ms"], name, pace))
+    period_ms = validated["sample_period_ms"]
+    lua = _lua_build_path(name, period_ms)
+    lua.write_text(lua_program.render(rows, period_ms, name, pace))
     return lua, rows
 
 
@@ -739,9 +741,11 @@ def cmd_list(args: argparse.Namespace) -> None:
 
 
 def cmd_play(args: argparse.Namespace) -> None:
-    """Upload the program at --ovl, move to the start and run it."""
+    """Upload the program at --ovl, move to the start at --start-ovl and run it."""
     _refuse_sim("play", args.ip)
     _check_ovl(args.ovl)
+    if not 1 <= args.start_ovl <= 100:
+        raise CommandError("--start-ovl must be 1..100")
     out = _ensure_compiled(args.name)
     validated = _load_validated(args.name)
     period_ms = validated["sample_period_ms"]
@@ -759,7 +763,8 @@ def cmd_play(args: argparse.Namespace) -> None:
             return
 
         robot.ensure_auto()
-        with robot.speed(MOVE_TO_START_SPEED_PCT):
+        print(f"Moving to start pose at {args.start_ovl}% speed...")
+        with robot.speed(args.start_ovl):
             robot.move_j(rows[0], validated["tool_id"], COMMAND_PCT)
         input("Press Enter to play: ")
 
@@ -969,6 +974,13 @@ def build_parser() -> argparse.ArgumentParser:
         p = sub.add_parser(cmd, help="upload the Lua program, move to start, run it")
         p.add_argument("name")
         p.add_argument("--ovl", type=int, default=50, help="playback speed, 1..100")
+        p.add_argument(
+            "--start-ovl",
+            type=int,
+            default=MOVE_TO_START_SPEED_PCT,
+            help=f"speed of the move to the start pose, 1..100 "
+            f"(default {MOVE_TO_START_SPEED_PCT})",
+        )
         add_pace(p)
         _add_ip(p, default=ROBOT_IP)
         p.set_defaults(func=cmd_play)

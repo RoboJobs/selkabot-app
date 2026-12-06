@@ -3,7 +3,7 @@ interpolation: joint
 format: landscape
 tool_id: 1
 ramp_fraction: 0.2
-sample_period_ms: 8
+sample_period_ms: 2
 seed_joints:
 - -0.4103
 - 43.6007

@@ -526,8 +526,9 @@ class MotionConfig:
         """Reject cross-field inconsistencies. Raises SchemaError."""
         if self.backend not in BACKENDS:
             raise SchemaError(path, "backend", f"must be one of {BACKENDS}")
-        expected = controller_program(self.name)
-        if self.controller_file != expected:
+        expected = controller_program(self.name, self.sample_period_ms)
+        legacy = legacy_controller_program(self.name)
+        if self.controller_file not in (expected, legacy):
             raise SchemaError(path, "controller_file", f"must be {expected}")
         if self.num_points < 2:
             raise SchemaError(path, "num_points", "needs at least 2 points")
@@ -554,8 +555,22 @@ class MotionConfig:
             )
 
 
-def controller_program(name: str) -> str:
+def program_file_name(name: str, period_ms: int) -> str:
+    """The Lua program's file name: the sample period is part of it
+    (`motion_NAME_2ms.lua`), so programs of the same motion at different
+    periods can live on the controller side by side."""
+    return f"motion_{name}_{period_ms}ms.lua"
+
+
+def controller_program(name: str, period_ms: int) -> str:
     """Where a motion's Lua program lives on the controller."""
+    return f"/fruser/{program_file_name(name, period_ms)}"
+
+
+def legacy_controller_program(name: str) -> str:
+    """The name used before the period suffix (published until 2026-12-07);
+    still accepted so those motion.json files keep working until they are
+    re-published."""
     return f"/fruser/motion_{name}.lua"
 
 

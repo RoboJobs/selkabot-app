@@ -1,8 +1,8 @@
-name: up_down_horizontal
+name: up_down_land
 tool_id: 1
 interpolation: joint
 ramp_fraction: 0.2
-sample_period_ms: 8
+sample_period_ms: 2
 seed_joints:
 - 89.718
 - -90.297

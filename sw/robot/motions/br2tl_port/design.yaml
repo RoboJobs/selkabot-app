@@ -3,7 +3,7 @@ interpolation: joint
 format: portrait
 tool_id: 1
 ramp_fraction: 0.2
-sample_period_ms: 8
+sample_period_ms: 2
 seed_joints:
 - 6.1436
 - 48.433

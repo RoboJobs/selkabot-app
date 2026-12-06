@@ -1,11 +1,11 @@
 {
   "name": "updownup_port",
   "backend": "lua",
-  "controller_file": "/fruser/motion_updownup_port.lua",
-  "md5": "af6e63ad3341340caf58b903cf8f1541",
-  "num_points": 470,
-  "sample_period_ms": 8,
-  "duration_s": 3.752,
+  "controller_file": "/fruser/motion_updownup_port_2ms.lua",
+  "md5": "66fa100ba88d16eaa9643b6fc812173b",
+  "num_points": 1668,
+  "sample_period_ms": 2,
+  "duration_s": 3.334,
   "design_duration_s": 3.0,
   "start_joints": [
     89.7094,
@@ -32,8 +32,8 @@
     85.33519744873047
   ],
   "tool_id": 1,
-  "approved_ovl": 80,
-  "design_sha256": "1ca5d0e5d59e025797d9743ebb8c6f42a8fa208d36bad4289759cdc513bc8d0a",
-  "published_at": "2026-11-25T15:36:24",
+  "approved_ovl": 90,
+  "design_sha256": "5052e9363e23ab7c8a62bdd65d77d0eba07c539c369c72266fe8061f920d78d5",
+  "published_at": "2026-12-07T02:14:19",
   "format": "portrait"
 }

@@ -198,7 +198,7 @@ def test_upload_writes_and_uploads_the_lua_program(
     uploads = []
     _stub_program_upload(connect, monkeypatch, uploads)
     assert _run(["upload", "demo", "--ovl", "50"]) == 0
-    lua = build / "motion_demo.lua"
+    lua = build / "motion_demo_8ms.lua"
     assert uploads == [(motionctl.LUA_UPLOAD_TYPE, str(lua))]
     rows = tpd_file.read(build / "motion_demo.txt").joints
     assert lua.read_text().count("\n{") == 2 * (len(rows) - 1) + 1  # ovl 50
@@ -400,7 +400,7 @@ def test_publish_writes_a_consistent_motion_json(connect, _redirect_dirs, monkey
     assert _run(["publish", "crane", "--ovl", "40", "--ip", motionctl.ROBOT_IP]) == 0
     config = schema.load_motion_config(motions / "crane" / "motion.json")
     validated = json.loads((motions / "crane" / "validated.json").read_text())
-    remote = "/fruser/motion_crane.lua"
+    remote = "/fruser/motion_crane_8ms.lua"
     assert config.backend == "lua" and config.controller_file == remote
     assert config.md5 == hashlib.md5(connect.files[remote]).hexdigest()  # controller's
     assert config.approved_ovl == 40
@@ -788,7 +788,7 @@ def test_luaplay_uploads_the_program_and_aborts_without_yes(
     uploads = _luaplay_ready(connect, monkeypatch)
     monkeypatch.setattr("builtins.input", lambda prompt="": "no")
     assert _run(["luaplay", "demo", "--ovl", "100"]) == 0
-    lua = build / "motion_demo.lua"
+    lua = build / "motion_demo_8ms.lua"
     assert uploads == [(motionctl.LUA_UPLOAD_TYPE, str(lua))]
     rows = tpd_file.read(build / "motion_demo.txt").joints
     assert lua.read_text().count("\n{") == len(rows)
@@ -806,11 +806,42 @@ def test_luaplay_with_yes_moves_to_start_then_runs_the_program(
     names = [c[0] for c in connect.calls]
     assert names.index("Mode") < names.index("MoveJ") < names.index("ProgramLoad")
     assert names.index("ProgramLoad") < names.index("ProgramRun")
-    assert connect.programs_loaded == ["/fruser/motion_demo.lua"]
+    assert connect.programs_loaded == ["/fruser/motion_demo_8ms.lua"]
     assert connect.program_runs == 1
     assert connect.program_stops == 0
     assert connect.move_tpd_calls == []
     assert connect.servo_j_calls == []  # nothing streamed from Python
+
+
+def _speed_before_move_j(connect) -> int:
+    """The SetSpeed value in force when MoveJ (the move to start) was sent."""
+    speed = None
+    for name, args, _kwargs in connect.calls:
+        if name == "SetSpeed":
+            speed = args[0]
+        if name == "MoveJ":
+            return speed
+    raise AssertionError("no MoveJ")
+
+
+@pytest.mark.parametrize(
+    "extra, expected",
+    [([], motionctl.MOVE_TO_START_SPEED_PCT), (["--start-ovl", "60"], 60)],
+)
+def test_play_moves_to_start_at_start_ovl(
+    connect, _redirect_dirs, monkeypatch, extra, expected
+):
+    _luaplay_ready(connect, monkeypatch)
+    _script_program_motion(connect, _redirect_dirs)
+    monkeypatch.setattr("builtins.input", lambda prompt="": "YES")
+    assert _run(["play", "demo", "--ovl", "30", *extra]) == 0
+    assert _speed_before_move_j(connect) == expected
+
+
+@pytest.mark.parametrize("value", ["0", "101"])
+def test_play_refuses_a_start_ovl_out_of_range(connect, _redirect_dirs, value):
+    assert _run(["play", "demo", "--start-ovl", value]) == 1
+    assert connect.move_j_calls == []
 
 
 def test_luaplay_stops_the_program_on_a_robot_error(

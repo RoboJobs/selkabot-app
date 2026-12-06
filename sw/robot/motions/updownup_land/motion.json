@@ -1,10 +1,10 @@
 {
   "name": "updownup_land",
   "backend": "lua",
-  "controller_file": "/fruser/motion_updownup_land.lua",
-  "md5": "a5b58322a2a54df6639be4eb2b272b3e",
-  "num_points": 426,
-  "sample_period_ms": 8,
+  "controller_file": "/fruser/motion_updownup_land_2ms.lua",
+  "md5": "7bc77a959537fb5b27f1e94658734d98",
+  "num_points": 1701,
+  "sample_period_ms": 2,
   "duration_s": 3.4,
   "design_duration_s": 3.4,
   "start_joints": [
@@ -33,7 +33,7 @@
   ],
   "tool_id": 1,
   "approved_ovl": 100,
-  "design_sha256": "29bb0902709e341b2e396e4b519f385f350915106f35b9d180125b4a46c9d2f1",
-  "published_at": "2026-11-25T15:36:45",
+  "design_sha256": "4ad7d58b4ded14fbc66ac50f2d285952b2d32a4ec6ba1e6a306e154e6fc7486a",
+  "published_at": "2026-12-07T02:06:05",
   "format": "landscape"
 }

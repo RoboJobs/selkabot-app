@@ -61,6 +61,22 @@ def test_active_tool_unpacks_code_value(robot, client):
     assert robot.active_tool() == 1
 
 
+def test_active_tool_waits_for_the_first_state_packet(client, monkeypatch):
+    # Before the first realtime packet the SDK returns the ctypes field
+    # descriptor, not an int (seen on the real robot right after connect).
+    robot = fr5.FR5(client, client.ip_address, poll_s=1.0, poll_step_s=0.001)
+    values = iter([object(), object(), 1])
+    monkeypatch.setattr(client, "GetActualTCPNum", lambda flag=1: (0, next(values)))
+    assert robot.active_tool() == 1
+
+
+def test_active_tool_raises_when_no_state_packet_arrives(client, monkeypatch):
+    robot = fr5.FR5(client, client.ip_address, poll_s=0.01, poll_step_s=0.001)
+    monkeypatch.setattr(client, "GetActualTCPNum", lambda flag=1: (0, object()))
+    with pytest.raises(fr5.FairinoError):
+        robot.active_tool()
+
+
 def test_install_angle_returns_tuple(robot, client):
     client.install_angle = [1.5, 2.5]
     assert robot.install_angle() == (1.5, 2.5)
