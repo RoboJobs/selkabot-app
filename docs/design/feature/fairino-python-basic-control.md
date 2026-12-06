@@ -321,7 +321,7 @@ Joint-mode rules: a keyframe is either a pose (`pos`, `pan`, `tilt`, optional `s
 
 Limits used: `max_tcp_speed_mm_s`, `max_joint_speed_deg_s`, `max_joint_acc_deg_s2`, `max_joint_step_deg` (both modes); `min_elbow_margin_deg` (5) and `min_wrist_margin_deg` (15) (cartesian `check_singularity`); `max_roll_deg` (0.5, joint `check_roll` and the per-sample wrist solve); `max_pointing_error_deg` (0.1, joint: the per-sample wrist solve's pan/tilt tolerance); `overshoot_pct` (cartesian). `max_wrist_step_deg` is accepted and ignored.
 
-### `sw/robot/motions/<name>/validated.json` (written by `validate`; git-ignored)
+### `sw/robot/motions/<name>/validated.json` (written by `validate`; committed since 2026-12-07)
 - `name`, `design_sha256`, `created` (ISO 8601), `sample_period_ms`, `tool_id`, `interpolation`, `install_angle`.
 - `num_points` (N + 1), `duration_s`, `design_duration_s`.
 - `samples`: `{t: [...], pose: [[6]...], pan: [...], tilt: [...], joints: [[6]...]}`.
@@ -352,8 +352,9 @@ Limits used: `max_tcp_speed_mm_s`, `max_joint_speed_deg_s`, `max_joint_acc_deg_s
 `MotionConfig.check_consistent()`: `backend == "tpd"`; `controller_file == "/fruser/traj/motion_<name>.txt"`; `tpd_name == "traj/motion_<name>"`; `num_points ≥ 2`; `duration_s == (num_points − 1) · sample_period_ms / 1000`; `1 ≤ approved_ovl ≤ 100`; `start_joints` and `start_pose` have 6 values.
 
 ### Which files are committed
-- Committed: `design.yaml`, `motion.json`.
-- Git-ignored: `validated.json`, `sw/robot/build/`, `sw/robot/logs/`.
+- Committed: `design.yaml`, `motion.json`, and since 2026-12-07 (branch `feature/trajectory-smoothing`, issue #12) `validated.json` and the published Lua program `motion_<name>_<P>ms.lua` (copied into the motion's folder by `publish`; its SHA-256 as sent is `program_sha256` in `motion.json`).
+- Git-ignored: `sw/robot/build/` (scratch output of `compile`/`upload`/`play`), `sw/robot/logs/`.
+- Why commit them: `motionctl deploy NAME… | --all` puts a published program back on a controller (wiped, or programs deleted) without validate/compile, from any checkout. It refuses unless the robot matches the one it was validated on: the active tool equals `tool_id`, the install angle equals the validated one (0.01°), and the FK of about 12 validated rows on this robot gives the stored poses (1 mm / 0.05°, as `play` checks). It also refuses a program whose SHA-256 differs from `program_sha256`, or a `validated.json` whose `design_sha256`/period/tool differ from `motion.json`. It skips a program already on the controller with the published MD5 (`--force` uploads anyway). If the controller's MD5 after registering differs from the published one, it writes the new MD5 into `motion.json` (commit it). Whether registering is byte-for-byte repeatable is not yet verified on the robot.
 
 ### `sw/livestream_config.json` (new keys)
 - `"motion"`: selected motion name, or `""`.

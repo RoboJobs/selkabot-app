@@ -20,7 +20,6 @@ third_party/fairino_sdk/
 sw/robot/build/
 sw/robot/spike/out/
 sw/robot/logs/
-sw/robot/motions/*/validated.json
 sw/robot/motions/*/rehearsal*.csv
 sw/robot/motions/*/*.prev
 sw/robot/motions/*/*.tmp

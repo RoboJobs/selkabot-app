@@ -198,7 +198,7 @@ def test_upload_writes_and_uploads_the_lua_program(
     uploads = []
     _stub_program_upload(connect, monkeypatch, uploads)
     assert _run(["upload", "demo", "--ovl", "50"]) == 0
-    lua = build / "motion_demo.lua"
+    lua = build / "motion_demo_8ms.lua"
     assert uploads == [(motionctl.LUA_UPLOAD_TYPE, str(lua))]
     rows = tpd_file.read(build / "motion_demo.txt").joints
     assert lua.read_text().count("\n{") == 2 * (len(rows) - 1) + 1  # ovl 50
@@ -400,7 +400,7 @@ def test_publish_writes_a_consistent_motion_json(connect, _redirect_dirs, monkey
     assert _run(["publish", "crane", "--ovl", "40", "--ip", motionctl.ROBOT_IP]) == 0
     config = schema.load_motion_config(motions / "crane" / "motion.json")
     validated = json.loads((motions / "crane" / "validated.json").read_text())
-    remote = "/fruser/motion_crane.lua"
+    remote = "/fruser/motion_crane_8ms.lua"
     assert config.backend == "lua" and config.controller_file == remote
     assert config.md5 == hashlib.md5(connect.files[remote]).hexdigest()  # controller's
     assert config.approved_ovl == 40
@@ -423,6 +423,112 @@ def test_publish_refuses_the_sim_ip_and_a_stale_design(
     design.write_text(design.read_text() + "\n# edited\n")
     assert _run(["publish", "crane", "--ovl", "40", "--ip", motionctl.ROBOT_IP]) == 1
     assert not (motions / "crane" / "motion.json").exists()
+
+
+def test_publish_keeps_the_uploaded_program_next_to_motion_json(
+    connect, _redirect_dirs, monkeypatch
+):
+    motions, build = _redirect_dirs
+    _published_setup(connect, motions, monkeypatch)
+    old = motions / "crane" / "motion_crane_2ms.lua"  # an earlier publish
+    old.write_text("-- old")
+    assert _run(["publish", "crane", "--ovl", "40", "--ip", motionctl.ROBOT_IP]) == 0
+    program = motions / "crane" / "motion_crane_8ms.lua"
+    assert program.read_bytes() == (build / "motion_crane_8ms.lua").read_bytes()
+    assert not old.exists()  # one published program per motion
+    config = schema.load_motion_config(motions / "crane" / "motion.json")
+    assert config.program_sha256 == hashlib.sha256(program.read_bytes()).hexdigest()
+
+
+def _deploy_ready(connect, motions, monkeypatch, uploads):
+    """A published crane; the controller then 'loses' its program."""
+    _published_setup(connect, motions, monkeypatch)
+    assert _run(["publish", "crane", "--ovl", "40", "--ip", motionctl.ROBOT_IP]) == 0
+    remote = "/fruser/motion_crane_8ms.lua"
+    published_md5 = hashlib.md5(connect.files.pop(remote)).hexdigest()
+    _stub_program_upload(connect, monkeypatch, uploads)
+    return remote, published_md5
+
+
+def test_deploy_uploads_the_committed_program(connect, _redirect_dirs, monkeypatch):
+    motions, _build = _redirect_dirs
+    uploads = []
+    remote, md5 = _deploy_ready(connect, motions, monkeypatch, uploads)
+    (_build / "motion_crane_8ms.lua").unlink()  # build/ is not needed
+    assert _run(["deploy", "crane"]) == 0
+    program = motions / "crane" / "motion_crane_8ms.lua"
+    assert uploads == [(motionctl.LUA_UPLOAD_TYPE, str(program))]
+    assert hashlib.md5(connect.files[remote]).hexdigest() == md5
+    assert connect.move_j_calls == [] and connect.program_runs == 0
+
+
+def test_deploy_skips_a_program_already_on_the_controller(
+    connect, _redirect_dirs, monkeypatch
+):
+    motions, _build = _redirect_dirs
+    uploads = []
+    _deploy_ready(connect, motions, monkeypatch, uploads)
+    assert _run(["deploy", "--all"]) == 0
+    assert _run(["deploy", "crane"]) == 0  # now present: skipped
+    assert len(uploads) == 1
+    assert _run(["deploy", "crane", "--force"]) == 0
+    assert len(uploads) == 2
+
+
+def test_deploy_records_a_new_controller_md5(connect, _redirect_dirs, monkeypatch):
+    motions, _build = _redirect_dirs
+    _deploy_ready(connect, motions, monkeypatch, None)
+    from pathlib import Path
+
+    def rewriting_upload(self, local_path, file_type=20):
+        remote = f"/fruser/{Path(local_path).name}"
+        connect.files[remote] = b"-- registered again\n" + Path(local_path).read_bytes()
+        return remote
+
+    monkeypatch.setattr(fr5.FR5, "upload_file", rewriting_upload)
+    assert _run(["deploy", "crane"]) == 0
+    config = schema.load_motion_config(motions / "crane" / "motion.json")
+    assert (
+        config.md5
+        == hashlib.md5(connect.files["/fruser/motion_crane_8ms.lua"]).hexdigest()
+    )
+
+
+@pytest.mark.parametrize(
+    "problem", ["edited", "missing", "tool", "fk", "angle", "stale"]
+)
+def test_deploy_refuses_without_uploading(
+    connect, _redirect_dirs, monkeypatch, problem
+):
+    motions, _build = _redirect_dirs
+    uploads = []
+    _deploy_ready(connect, motions, monkeypatch, uploads)
+    program = motions / "crane" / "motion_crane_8ms.lua"
+    validated = motions / "crane" / "validated.json"
+    if problem == "edited":
+        program.write_text(program.read_text() + "-- edited\n")
+    elif problem == "missing":
+        program.unlink()
+    elif problem == "tool":
+        connect.robot_state_pkg.tool = 7
+    elif problem == "fk":  # another robot's kinematics: 5 mm off
+        connect.GetForwardKin = lambda j: (0, [v + 5.0 for v in _joints_to_pose(j)])
+    elif problem == "angle":
+        connect.install_angle = [10.0, 0.0]
+    elif problem == "stale":  # re-validated after publishing
+        data = json.loads(validated.read_text())
+        data["design_sha256"] = "0" * 64
+        validated.write_text(json.dumps(data))
+    assert _run(["deploy", "crane"]) == 1
+    assert uploads == []
+
+
+def test_deploy_refuses_unknown_names_and_the_sim(connect, _redirect_dirs, monkeypatch):
+    motions, _build = _redirect_dirs
+    _deploy_ready(connect, motions, monkeypatch, None)
+    assert _run(["deploy", "nope"]) == 1
+    assert _run(["deploy"]) == 1
+    assert _run(["deploy", "crane", "--ip", motionctl.SIM_IP]) == 1
 
 
 def test_list_shows_published_and_draft_motions(
@@ -788,7 +894,7 @@ def test_luaplay_uploads_the_program_and_aborts_without_yes(
     uploads = _luaplay_ready(connect, monkeypatch)
     monkeypatch.setattr("builtins.input", lambda prompt="": "no")
     assert _run(["luaplay", "demo", "--ovl", "100"]) == 0
-    lua = build / "motion_demo.lua"
+    lua = build / "motion_demo_8ms.lua"
     assert uploads == [(motionctl.LUA_UPLOAD_TYPE, str(lua))]
     rows = tpd_file.read(build / "motion_demo.txt").joints
     assert lua.read_text().count("\n{") == len(rows)
@@ -806,11 +912,42 @@ def test_luaplay_with_yes_moves_to_start_then_runs_the_program(
     names = [c[0] for c in connect.calls]
     assert names.index("Mode") < names.index("MoveJ") < names.index("ProgramLoad")
     assert names.index("ProgramLoad") < names.index("ProgramRun")
-    assert connect.programs_loaded == ["/fruser/motion_demo.lua"]
+    assert connect.programs_loaded == ["/fruser/motion_demo_8ms.lua"]
     assert connect.program_runs == 1
     assert connect.program_stops == 0
     assert connect.move_tpd_calls == []
     assert connect.servo_j_calls == []  # nothing streamed from Python
+
+
+def _speed_before_move_j(connect) -> int:
+    """The SetSpeed value in force when MoveJ (the move to start) was sent."""
+    speed = None
+    for name, args, _kwargs in connect.calls:
+        if name == "SetSpeed":
+            speed = args[0]
+        if name == "MoveJ":
+            return speed
+    raise AssertionError("no MoveJ")
+
+
+@pytest.mark.parametrize(
+    "extra, expected",
+    [([], motionctl.MOVE_TO_START_SPEED_PCT), (["--start-ovl", "60"], 60)],
+)
+def test_play_moves_to_start_at_start_ovl(
+    connect, _redirect_dirs, monkeypatch, extra, expected
+):
+    _luaplay_ready(connect, monkeypatch)
+    _script_program_motion(connect, _redirect_dirs)
+    monkeypatch.setattr("builtins.input", lambda prompt="": "YES")
+    assert _run(["play", "demo", "--ovl", "30", *extra]) == 0
+    assert _speed_before_move_j(connect) == expected
+
+
+@pytest.mark.parametrize("value", ["0", "101"])
+def test_play_refuses_a_start_ovl_out_of_range(connect, _redirect_dirs, value):
+    assert _run(["play", "demo", "--start-ovl", value]) == 1
+    assert connect.move_j_calls == []
 
 
 def test_luaplay_stops_the_program_on_a_robot_error(

@@ -521,13 +521,18 @@ class MotionConfig:
     design_sha256: str
     published_at: str
     format: str = DEFAULT_FORMAT  # optional in motion.json; missing = landscape
+    # SHA-256 of the committed program file (motions/NAME/<program>.lua) as
+    # sent, i.e. before the controller rewrote it; optional (missing in
+    # files published before programs were committed).
+    program_sha256: str = ""
 
     def check_consistent(self, path: object = "motion.json") -> None:
         """Reject cross-field inconsistencies. Raises SchemaError."""
         if self.backend not in BACKENDS:
             raise SchemaError(path, "backend", f"must be one of {BACKENDS}")
-        expected = controller_program(self.name)
-        if self.controller_file != expected:
+        expected = controller_program(self.name, self.sample_period_ms)
+        legacy = legacy_controller_program(self.name)
+        if self.controller_file not in (expected, legacy):
             raise SchemaError(path, "controller_file", f"must be {expected}")
         if self.num_points < 2:
             raise SchemaError(path, "num_points", "needs at least 2 points")
@@ -554,8 +559,22 @@ class MotionConfig:
             )
 
 
-def controller_program(name: str) -> str:
+def program_file_name(name: str, period_ms: int) -> str:
+    """The Lua program's file name: the sample period is part of it
+    (`motion_NAME_2ms.lua`), so programs of the same motion at different
+    periods can live on the controller side by side."""
+    return f"motion_{name}_{period_ms}ms.lua"
+
+
+def controller_program(name: str, period_ms: int) -> str:
     """Where a motion's Lua program lives on the controller."""
+    return f"/fruser/{program_file_name(name, period_ms)}"
+
+
+def legacy_controller_program(name: str) -> str:
+    """The name used before the period suffix (published until 2026-12-07);
+    still accepted so those motion.json files keep working until they are
+    re-published."""
     return f"/fruser/motion_{name}.lua"
 
 
@@ -584,6 +603,7 @@ def motion_config_from_dict(raw: Any, path: object = "<dict>") -> MotionConfig:
         design_sha256=str(raw["design_sha256"]),
         published_at=str(raw["published_at"]),
         format=str(raw.get("format", DEFAULT_FORMAT)),
+        program_sha256=str(raw.get("program_sha256", "")),
     )
     config.check_consistent(path)
     return config
@@ -594,6 +614,8 @@ def motion_config_to_dict(config: MotionConfig) -> dict[str, Any]:
     for key in ("start_joints", "end_joints", "start_pose"):
         out[key] = list(out[key])
     out["format"] = config.format  # optional key, not in MOTION_FILE_KEYS
+    if config.program_sha256:  # optional key
+        out["program_sha256"] = config.program_sha256
     return out
 
 

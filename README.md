@@ -55,8 +55,10 @@ $M fit NAME --write                               # fastest timing within the li
 $M compile NAME --ip 192.168.58.2
 $M simplay NAME                                   # optional preview on the simulator
 $M play NAME --ovl 25 --ip 192.168.58.2           # operator test on the robot (asks YES)
+$M play NAME --ovl 25 --start-ovl 10 --ip 192.168.58.2  # same, move to the start at 10% (default 25)
 $M publish NAME --ovl 100 --ip 192.168.58.2       # upload + write motion.json
 $M list --check --ip 192.168.58.2
+$M deploy NAME [NAME...] | --all                 # re-upload committed programs (no validate/compile)
 ```
 
 **Portrait motions** hold the camera rolled +90° about its optical axis

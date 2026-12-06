@@ -626,7 +626,7 @@ def test_level_wrist_false_blends_joints_and_still_checks_the_roll():
 
 
 def test_level_wrist_false_at_the_wrist_singularity_validates():
-    """A level path held at J5 = 0 (the real up_down_portrait case) passes:
+    """A level path held at J5 = 0 (the real up_down_port case) passes:
     it plays with Lua ServoJ."""
     kin = WristFK(mount=SINGULAR_PORTRAIT_MOUNT)
     a = _singular_portrait_joints(kin, 0, 0, (600.0, -300.0, 450.0))

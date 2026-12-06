@@ -155,7 +155,17 @@ class FR5:
         return _call(self.client, "GetForwardKin", joints6)
 
     def active_tool(self) -> int:
-        return _call(self.client, "GetActualTCPNum")
+        """The SDK reads this from the realtime state cache: right after
+        connecting, before the first state packet, it returns the ctypes
+        field descriptor instead of an int. Wait for a real value."""
+        deadline = time.monotonic() + self._poll_s
+        while True:
+            value = _call(self.client, "GetActualTCPNum")
+            if isinstance(value, int):
+                return value
+            if time.monotonic() >= deadline:
+                raise FairinoError(-1, "GetActualTCPNum (no state packet yet)")
+            time.sleep(self._poll_step_s)
 
     def install_angle(self) -> tuple[float, float]:
         yangle, zangle = _call(self.client, "GetRobotInstallAngle")

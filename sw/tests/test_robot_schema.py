@@ -165,7 +165,7 @@ def _motion_dict(**overrides):
     base = {
         "name": "demo",
         "backend": "lua",
-        "controller_file": "/fruser/motion_demo.lua",
+        "controller_file": "/fruser/motion_demo_8ms.lua",
         "md5": "0" * 32,
         "num_points": 251,
         "sample_period_ms": 8,
@@ -196,6 +196,7 @@ def test_motion_config_round_trips_through_json(tmp_path):
     "override, field",
     [
         ({"controller_file": "/fruser/other.lua"}, "controller_file"),
+        ({"controller_file": "/fruser/motion_demo_2ms.lua"}, "controller_file"),
         ({"end_joints": [0, 0]}, "end_joints"),
         ({"backend": "tpd"}, "backend"),
         ({"duration_s": 1.5}, "duration_s"),
@@ -211,6 +212,18 @@ def test_motion_config_cross_field_violations(tmp_path, override, field):
     with pytest.raises(schema.SchemaError) as exc:
         schema.load_motion_config(path)
     assert exc.value.field == field
+
+
+def test_program_name_carries_the_sample_period():
+    assert schema.program_file_name("up_down_land", 2) == "motion_up_down_land_2ms.lua"
+    assert schema.controller_program("demo", 8) == "/fruser/motion_demo_8ms.lua"
+
+
+def test_motion_config_accepts_the_legacy_program_name(tmp_path):
+    # Published before the period suffix: still loads until re-published.
+    path = tmp_path / "motion.json"
+    path.write_text(json.dumps(_motion_dict(controller_file="/fruser/motion_demo.lua")))
+    assert schema.load_motion_config(path).controller_file == "/fruser/motion_demo.lua"
 
 
 def test_motion_config_missing_key_is_reported(tmp_path):

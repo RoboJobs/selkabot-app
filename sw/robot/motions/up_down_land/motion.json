@@ -1,0 +1,40 @@
+{
+  "name": "up_down_land",
+  "backend": "lua",
+  "controller_file": "/fruser/motion_up_down_land_2ms.lua",
+  "md5": "161a9ec6e9baf8de46a37bd094a09eca",
+  "num_points": 851,
+  "sample_period_ms": 2,
+  "duration_s": 1.7,
+  "design_duration_s": 1.7,
+  "start_joints": [
+    89.7181,
+    -90.3372,
+    0.1605,
+    29.6261,
+    -89.5658,
+    45.7689
+  ],
+  "end_joints": [
+    89.9999,
+    53.9273,
+    12.336,
+    -181.2633,
+    -90.0,
+    45.0
+  ],
+  "start_pose": [
+    122.9729919433593,
+    -403.5740356445312,
+    675.1069946289062,
+    -119.4524002075195,
+    2.1109774195338107e-07,
+    178.8350982666015
+  ],
+  "tool_id": 1,
+  "approved_ovl": 100,
+  "design_sha256": "668c41878202237e47ba82f1df415c9619b9fbfeb81fb273f4be03e2aaa3575c",
+  "published_at": "2026-12-07T04:07:58",
+  "format": "landscape",
+  "program_sha256": "eb97c0243263561bae1c41fcb6a97d0ce205c178927fa13618e40121ef1e87ca"
+}
