@@ -21,4 +21,5 @@ jobs:
       - name: Fetch the Fairino SDK
         run: bash sw/setup_fairino_sdk.sh
       - run: uv sync --locked
-      - run: uv run pytest --cov=sw.livestream --cov=sw.camera --cov=sw.shotcut_watermark --cov=sw.shotcut_pipeline --cov-report=term-missing sw/tests/
+      - name: Run tests under virtual display
+        run: xvfb-run -a uv run pytest --cov=sw.livestream --cov=sw.camera --cov=sw.shotcut_watermark --cov=sw.shotcut_pipeline --cov-report=term-missing sw/tests/

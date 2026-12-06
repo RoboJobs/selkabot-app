@@ -653,6 +653,10 @@ class RobotSettings:
     pre_roll_s: float = 0.5
     post_roll_s: float = 1.0
     auto_stop_after_motion: bool = True
+    # Seconds from the camera answering the shutter command to the first frame
+    # of the file (negative if the file starts before the answer). Measured
+    # once with a stopwatch; used to place the slow-motion windows.
+    camera_start_delay_s: float = 0.0
 
     def __post_init__(self) -> None:
         if self.backend == "tpd":

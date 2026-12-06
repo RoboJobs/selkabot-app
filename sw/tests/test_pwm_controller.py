@@ -4,7 +4,6 @@ import pytest
 
 from sw.pwm_controller import ChannelConfig, PWMController, PWMUpdateError
 
-
 # ---------------------------------------------------------------------------
 # Fixtures
 # ---------------------------------------------------------------------------
@@ -40,8 +39,7 @@ def make_config(
 
 def make_four_channels() -> list[ChannelConfig]:
     return [
-        make_config(channel_id=f"motor_{i}", pwm_channel=i, chip=0)
-        for i in range(4)
+        make_config(channel_id=f"motor_{i}", pwm_channel=i, chip=0) for i in range(4)
     ]
 
 
@@ -51,7 +49,6 @@ def make_four_channels() -> list[ChannelConfig]:
 
 
 class TestPhase1:
-
     # --- ChannelConfig construction ---
 
     def test_channel_config_basic(self):
@@ -223,7 +220,6 @@ def mock_hwpwm(monkeypatch):
 
 
 class TestPhase2:
-
     def test_start_calls_start_zero_on_each_channel(self, mock_hwpwm):
         _, instances = mock_hwpwm
         ctrl = PWMController(make_four_channels())
@@ -237,7 +233,7 @@ class TestPhase2:
         assert ctrl._running is True
 
     def test_start_forces_channels_disabled(self, mock_hwpwm):
-        """start() must force all channels to disabled even if config has enabled=True."""
+        """start() forces every channel disabled even if config has enabled=True."""
         ctrl = PWMController([make_config(enabled=True)])
         ctrl.start()
         assert ctrl._channels["ch0"].enabled is False
@@ -263,9 +259,7 @@ class TestPhase2:
             return inst
 
         with patch("sw.pwm_controller.HardwarePWM", side_effect=failing_factory):
-            ctrl = PWMController(
-                [make_config("ch0", 0), make_config("ch1", 1)]
-            )
+            ctrl = PWMController([make_config("ch0", 0), make_config("ch1", 1)])
             with pytest.raises(RuntimeError, match="hardware error"):
                 ctrl.start()
             assert ctrl._running is False
@@ -365,7 +359,6 @@ class TestPhase2:
 
 
 class TestPhase3:
-
     def test_set_duty_cycle_stages_pending(self, mock_hwpwm):
         ctrl = PWMController([make_config()])
         ctrl.start()
@@ -439,7 +432,7 @@ class TestPhase3:
         instances[0].change_duty_cycle.side_effect = OSError("sysfs error")
         ctrl.enable_channel("ch0")
         ctrl.set_duty_cycle("ch0", 50.0)
-        from sw.pwm_controller import PWMUpdateError
+
         with pytest.raises(PWMUpdateError):
             ctrl.update()
         assert ctrl._running is False  # fail_safe was called
@@ -497,7 +490,6 @@ class TestPhase3:
 
 
 class TestPhase4:
-
     def test_set_duty_cycle_concurrent_no_corruption(self, mock_hwpwm):
         """Two threads calling set_duty_cycle concurrently must not corrupt _pending."""
         import threading
@@ -561,11 +553,11 @@ class TestPhase4:
 def mock_hwpwm_slow(monkeypatch):
     """Simulates sysfs latency for timing instrumentation tests."""
     import time as _time
-
     from unittest.mock import patch
 
     def factory(pwm_channel, hz, chip):
         from unittest.mock import MagicMock
+
         inst = MagicMock()
 
         def slow_change_duty(val):
@@ -579,7 +571,6 @@ def mock_hwpwm_slow(monkeypatch):
 
 
 class TestPhase5:
-
     # --- Thread-safety stress test ---
 
     def test_concurrent_set_duty_cycle(self, mock_hwpwm):
@@ -637,7 +628,7 @@ class TestPhase5:
     def test_timing_stats_with_latency_simulation(self):
         """get_timing_stats() must reflect injected sysfs latency (p50 > 0)."""
         import time as _time
-        from unittest.mock import patch, MagicMock
+        from unittest.mock import MagicMock, patch
 
         with patch("sw.pwm_controller.HardwarePWM") as mock_cls:
             inst = MagicMock()
@@ -662,7 +653,7 @@ class TestPhase5:
     # --- Coverage gap fill: stop() with pwm.stop() raising ---
 
     def test_stop_logs_error_when_pwm_stop_raises(self, mock_hwpwm):
-        import logging
+
         _, instances = mock_hwpwm
         ctrl = PWMController([make_config()])
         ctrl.start()

@@ -11,7 +11,7 @@ Settings (EditSettings in sw/shotcut_pipeline.py) are read from
 sw/livestream_config.json and can be overridden per run.
 
 Keys in livestream_config.json (all optional):
-    "slowdowns":    "8-12, 14-16"   slow-motion windows, seconds from the clip start
+    "slow_motion_percent": 70       percentage of each motion interval to slow down
     "flash_windows": "3-5, 9-10"    camera-flash burst windows; empty disables flashes
     "flash_min_gap": 0.045          minimum gap between flashes, seconds
     "flash_max_gap": 0.18           maximum gap between flashes, seconds
@@ -30,7 +30,7 @@ Keys in livestream_config.json (all optional):
     "soundtrack_start": 0           soundtrack offset in seconds
 
 Usage:
-    uv run python -m sw.shotcut_watermark VIDEO [OUTPUT] [--slowdowns "8-12,14-16"] ...
+    uv run python -m sw.shotcut_watermark VIDEO [OUTPUT] ...
     uv run python -m sw.shotcut_watermark --folder videos/likegym20261108
     uv run python -m sw.shotcut_watermark --gui
 """
@@ -46,6 +46,8 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
+
+import yaml
 
 from sw.shotcut_pipeline import (
     DEFAULT_CHUNKS,
@@ -67,8 +69,7 @@ ORIGINAL_SUFFIX = "_original.mp4"
 WATERMARKED_SUFFIX = "_watermarked.mp4"
 
 
-def parse_slowdowns(text: str) -> tuple[tuple[float, float], ...]:
-    """Parse slowdown windows; empty text means no slowdowns."""
+def _parse_windows(text: str, label: str) -> tuple[tuple[float, float], ...]:
     windows = []
     for part in text.replace(";", ",").split(","):
         part = part.strip()
@@ -77,34 +78,27 @@ def parse_slowdowns(text: str) -> tuple[tuple[float, float], ...]:
         start_text, sep, end_text = part.partition("-")
         if not sep:
             raise ValueError(
-                f"slowdown {part!r} must look like START-END, for example 8-12"
+                f"{label} {part!r} must look like START-END, for example 8-12"
             )
         try:
             window = (float(start_text), float(end_text))
         except ValueError:
             raise ValueError(
-                f"slowdown {part!r} must look like START-END, for example 8-12"
+                f"{label} {part!r} must look like START-END, for example 8-12"
             ) from None
         if not 0 <= window[0] < window[1]:
-            raise ValueError(f"slowdown {part!r} must have 0 <= START < END")
+            raise ValueError(f"{label} {part!r} must have 0 <= START < END")
         windows.append(window)
     return tuple(windows)
 
 
-def format_slowdowns(windows: tuple[tuple[float, float], ...]) -> str:
-    return ", ".join(f"{start:g}-{end:g}" for start, end in windows)
-
-
 def parse_flash_windows(text: str) -> tuple[tuple[float, float], ...]:
-    """Parse camera-flash burst windows using the slowdown ``start-end`` syntax."""
-    try:
-        return parse_slowdowns(text)
-    except ValueError as exc:
-        raise ValueError(str(exc).replace("slowdown", "flash window")) from None
+    """Parse camera-flash burst windows using ``start-end`` syntax."""
+    return _parse_windows(text, "flash window")
 
 
 def format_flash_windows(windows: tuple[tuple[float, float], ...]) -> str:
-    return format_slowdowns(windows)
+    return ", ".join(f"{start:g}-{end:g}" for start, end in windows)
 
 
 def _optional_float(text: str | float | None, name: str) -> float | None:
@@ -169,9 +163,6 @@ def settings_from(values: dict[str, Any]) -> EditSettings:
     fadeout = str(values.get("fadeout_image") or "").strip()
     try:
         return EditSettings(
-            slowdowns=parse_slowdowns(str(values["slowdowns"]))
-            if values.get("slowdowns") is not None
-            else EditSettings().slowdowns,
             flash_windows=parse_flash_windows(str(values.get("flash_windows") or "")),
             flash_min_gap=flash_min_gap if flash_min_gap is not None else 0.045,
             flash_max_gap=flash_max_gap if flash_max_gap is not None else 0.18,
@@ -217,17 +208,84 @@ def save_config(values: dict[str, Any], config_file: Path = CONFIG_FILE) -> None
         logger.exception("Could not save the config file %s", config_file)
 
 
+def motion_slowdowns(
+    motion: str,
+    percent: float,
+    motions_dir: Path,
+    offset_s: float = 0.0,
+) -> tuple[tuple[float, float], ...]:
+    """Return centered slowdown windows for each compiled motion interval."""
+    if not 0 <= percent <= 100:
+        raise ValueError("slow_motion_percent must be between 0 and 100")
+    motion_dir = motions_dir / motion
+    design = yaml.safe_load((motion_dir / "design.yaml").read_text(encoding="utf-8"))
+    keyframes = design.get("keyframes") if isinstance(design, dict) else None
+    if not isinstance(keyframes, list) or len(keyframes) < 2:
+        raise ValueError(f"motion {motion!r} must have at least two keyframes")
+    times = [float(keyframe["t"]) for keyframe in keyframes]
+    design_duration = times[-1]
+    compiled_duration = design_duration
+    try:
+        metadata = json.loads((motion_dir / "motion.json").read_text(encoding="utf-8"))
+        compiled_duration = float(metadata.get("duration_s", design_duration))
+        design_duration = float(metadata.get("design_duration_s", design_duration))
+    except (FileNotFoundError, OSError, ValueError, TypeError, json.JSONDecodeError):
+        pass
+    if design_duration <= 0 or compiled_duration <= 0:
+        raise ValueError(f"motion {motion!r} has an invalid duration")
+    scale = compiled_duration / design_duration
+    fraction = percent / 100.0
+    margin = (1.0 - fraction) / 2.0
+    return tuple(
+        (
+            offset_s + start * scale + (end - start) * scale * margin,
+            offset_s + end * scale - (end - start) * scale * margin,
+        )
+        for start, end in zip(times, times[1:])
+        if end > start and fraction > 0
+    )
+
+
 def settings_for_recording(
-    fadein_image: Path | None, fadeout_image: Path | None
+    fadein_image: Path | None,
+    fadeout_image: Path | None,
+    motion: str | None = None,
+    motion_offset_s: float = 0.0,
+    motions_dir: Path | None = None,
+    slow_motion_percent: float | None = None,
+    exposure: float | None = None,
 ) -> EditSettings:
-    """Return stored edit settings plus the livestream fade stills."""
+    """Return stored edit settings plus the livestream fade stills.
+
+    slow_motion_percent and exposure, when given, replace the stored values
+    (the livestream app passes the values its sliders had when the recording
+    started)."""
     try:
         settings = settings_from(load_config())
     except ValueError:
         logger.exception(
             "Ignoring the edit settings in %s; using the defaults", CONFIG_FILE
         )
-        settings = EditSettings()
+        settings = EditSettings(slowdowns=())
+    if exposure is not None:
+        settings = replace(settings, exposure=exposure)
+    if motion:
+        percent = slow_motion_percent
+        if percent is None:
+            percent = _optional_float(
+                load_config().get("slow_motion_percent", 70), "slow_motion_percent"
+            )
+        try:
+            slowdowns = motion_slowdowns(
+                motion,
+                percent if percent is not None else 70,
+                motions_dir or Path(__file__).resolve().parent / "robot" / "motions",
+                motion_offset_s,
+            )
+        except (OSError, TypeError, ValueError, yaml.YAMLError):
+            logger.exception("Ignoring trajectory slowdowns for motion %r", motion)
+        else:
+            settings = replace(settings, slowdowns=slowdowns)
     return replace(settings, fadein_image=fadein_image, fadeout_image=fadeout_image)
 
 
@@ -316,7 +374,6 @@ def _settings_values(
     values = dict(stored)
     for name in (
         "exposure",
-        "slowdowns",
         "speed",
         "clip_start",
         "clip_length",
@@ -351,16 +408,11 @@ def run_gui(stored: dict[str, Any]) -> None:
 
     fields = [
         (
-            "Slowdowns (start-end, …)",
-            "slowdowns",
-            format_slowdowns(settings_from(stored).slowdowns),
-        ),
-        (
             "Camera flashes (start-end, …)",
             "flash_windows",
             format_flash_windows(settings_from(stored).flash_windows),
         ),
-        ("Speed in slowdowns", "speed", str(stored.get("speed", 0.3))),
+        ("Slow-motion speed", "speed", str(stored.get("speed", 0.3))),
         ("Clip start (s)", "clip_start", str(stored.get("clip_start", 0))),
         (
             "Clip length (s, empty = rest)",
@@ -550,10 +602,6 @@ def main() -> None:
         "--gui",
         action="store_true",
         help="Open the window with textboxes for the settings",
-    )
-    parser.add_argument(
-        "--slowdowns",
-        help='Slow-motion windows, e.g. "8-12, 14-16" (seconds from clip start)',
     )
     parser.add_argument(
         "--flash-windows",

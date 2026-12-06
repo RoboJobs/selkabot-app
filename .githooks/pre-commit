@@ -36,4 +36,5 @@ run_check "Running unit tests" \
     --cov=sw.shotcut_watermark \
     --cov=sw.shotcut_pipeline \
     --cov-report=term-missing \
+    -m "not gui" \
     sw/tests/

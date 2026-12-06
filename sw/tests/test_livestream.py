@@ -50,7 +50,9 @@ def test_check_and_postprocessor(monkeypatch):
     done = []
     errors = []
     monkeypatch.setattr(l.shotcut_watermark, "add_watermark", lambda *a, **k: None)
-    monkeypatch.setattr(l.shotcut_watermark, "settings_for_recording", lambda *a: None)
+    monkeypatch.setattr(
+        l.shotcut_watermark, "settings_for_recording", lambda *a, **k: None
+    )
     pp = l.PostProcessor(False, events, done.append, lambda c, e: errors.append(e))
     clip = l.Clip(Path("a"), Path("b"), Path("q"), "k", [], None, None)
     pp.submit(clip)
@@ -65,7 +67,9 @@ def test_postprocessor_error_and_upload(monkeypatch):
     events = queue.Queue()
     done = []
     errors = []
-    monkeypatch.setattr(l.shotcut_watermark, "settings_for_recording", lambda *a: None)
+    monkeypatch.setattr(
+        l.shotcut_watermark, "settings_for_recording", lambda *a, **k: None
+    )
     monkeypatch.setattr(
         l.shotcut_watermark,
         "add_watermark",
