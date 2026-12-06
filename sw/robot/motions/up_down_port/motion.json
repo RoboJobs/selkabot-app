@@ -35,5 +35,6 @@
   "approved_ovl": 100,
   "design_sha256": "50a80b5334cf9361212a675d393a5da33ace89f1bde710e7d5a9abe83929e6d5",
   "published_at": "2026-12-07T04:08:08",
-  "format": "portrait"
+  "format": "portrait",
+  "program_sha256": "b872cc916a5a96cabfd9c1c1a068c0f87beec18cf5c4cb6f41585b3d97c75d0e"
 }

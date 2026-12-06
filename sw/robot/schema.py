@@ -521,6 +521,10 @@ class MotionConfig:
     design_sha256: str
     published_at: str
     format: str = DEFAULT_FORMAT  # optional in motion.json; missing = landscape
+    # SHA-256 of the committed program file (motions/NAME/<program>.lua) as
+    # sent, i.e. before the controller rewrote it; optional (missing in
+    # files published before programs were committed).
+    program_sha256: str = ""
 
     def check_consistent(self, path: object = "motion.json") -> None:
         """Reject cross-field inconsistencies. Raises SchemaError."""
@@ -599,6 +603,7 @@ def motion_config_from_dict(raw: Any, path: object = "<dict>") -> MotionConfig:
         design_sha256=str(raw["design_sha256"]),
         published_at=str(raw["published_at"]),
         format=str(raw.get("format", DEFAULT_FORMAT)),
+        program_sha256=str(raw.get("program_sha256", "")),
     )
     config.check_consistent(path)
     return config
@@ -609,6 +614,8 @@ def motion_config_to_dict(config: MotionConfig) -> dict[str, Any]:
     for key in ("start_joints", "end_joints", "start_pose"):
         out[key] = list(out[key])
     out["format"] = config.format  # optional key, not in MOTION_FILE_KEYS
+    if config.program_sha256:  # optional key
+        out["program_sha256"] = config.program_sha256
     return out
 
 

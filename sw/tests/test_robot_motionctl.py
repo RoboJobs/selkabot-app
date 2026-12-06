@@ -425,6 +425,112 @@ def test_publish_refuses_the_sim_ip_and_a_stale_design(
     assert not (motions / "crane" / "motion.json").exists()
 
 
+def test_publish_keeps_the_uploaded_program_next_to_motion_json(
+    connect, _redirect_dirs, monkeypatch
+):
+    motions, build = _redirect_dirs
+    _published_setup(connect, motions, monkeypatch)
+    old = motions / "crane" / "motion_crane_2ms.lua"  # an earlier publish
+    old.write_text("-- old")
+    assert _run(["publish", "crane", "--ovl", "40", "--ip", motionctl.ROBOT_IP]) == 0
+    program = motions / "crane" / "motion_crane_8ms.lua"
+    assert program.read_bytes() == (build / "motion_crane_8ms.lua").read_bytes()
+    assert not old.exists()  # one published program per motion
+    config = schema.load_motion_config(motions / "crane" / "motion.json")
+    assert config.program_sha256 == hashlib.sha256(program.read_bytes()).hexdigest()
+
+
+def _deploy_ready(connect, motions, monkeypatch, uploads):
+    """A published crane; the controller then 'loses' its program."""
+    _published_setup(connect, motions, monkeypatch)
+    assert _run(["publish", "crane", "--ovl", "40", "--ip", motionctl.ROBOT_IP]) == 0
+    remote = "/fruser/motion_crane_8ms.lua"
+    published_md5 = hashlib.md5(connect.files.pop(remote)).hexdigest()
+    _stub_program_upload(connect, monkeypatch, uploads)
+    return remote, published_md5
+
+
+def test_deploy_uploads_the_committed_program(connect, _redirect_dirs, monkeypatch):
+    motions, _build = _redirect_dirs
+    uploads = []
+    remote, md5 = _deploy_ready(connect, motions, monkeypatch, uploads)
+    (_build / "motion_crane_8ms.lua").unlink()  # build/ is not needed
+    assert _run(["deploy", "crane"]) == 0
+    program = motions / "crane" / "motion_crane_8ms.lua"
+    assert uploads == [(motionctl.LUA_UPLOAD_TYPE, str(program))]
+    assert hashlib.md5(connect.files[remote]).hexdigest() == md5
+    assert connect.move_j_calls == [] and connect.program_runs == 0
+
+
+def test_deploy_skips_a_program_already_on_the_controller(
+    connect, _redirect_dirs, monkeypatch
+):
+    motions, _build = _redirect_dirs
+    uploads = []
+    _deploy_ready(connect, motions, monkeypatch, uploads)
+    assert _run(["deploy", "--all"]) == 0
+    assert _run(["deploy", "crane"]) == 0  # now present: skipped
+    assert len(uploads) == 1
+    assert _run(["deploy", "crane", "--force"]) == 0
+    assert len(uploads) == 2
+
+
+def test_deploy_records_a_new_controller_md5(connect, _redirect_dirs, monkeypatch):
+    motions, _build = _redirect_dirs
+    _deploy_ready(connect, motions, monkeypatch, None)
+    from pathlib import Path
+
+    def rewriting_upload(self, local_path, file_type=20):
+        remote = f"/fruser/{Path(local_path).name}"
+        connect.files[remote] = b"-- registered again\n" + Path(local_path).read_bytes()
+        return remote
+
+    monkeypatch.setattr(fr5.FR5, "upload_file", rewriting_upload)
+    assert _run(["deploy", "crane"]) == 0
+    config = schema.load_motion_config(motions / "crane" / "motion.json")
+    assert (
+        config.md5
+        == hashlib.md5(connect.files["/fruser/motion_crane_8ms.lua"]).hexdigest()
+    )
+
+
+@pytest.mark.parametrize(
+    "problem", ["edited", "missing", "tool", "fk", "angle", "stale"]
+)
+def test_deploy_refuses_without_uploading(
+    connect, _redirect_dirs, monkeypatch, problem
+):
+    motions, _build = _redirect_dirs
+    uploads = []
+    _deploy_ready(connect, motions, monkeypatch, uploads)
+    program = motions / "crane" / "motion_crane_8ms.lua"
+    validated = motions / "crane" / "validated.json"
+    if problem == "edited":
+        program.write_text(program.read_text() + "-- edited\n")
+    elif problem == "missing":
+        program.unlink()
+    elif problem == "tool":
+        connect.robot_state_pkg.tool = 7
+    elif problem == "fk":  # another robot's kinematics: 5 mm off
+        connect.GetForwardKin = lambda j: (0, [v + 5.0 for v in _joints_to_pose(j)])
+    elif problem == "angle":
+        connect.install_angle = [10.0, 0.0]
+    elif problem == "stale":  # re-validated after publishing
+        data = json.loads(validated.read_text())
+        data["design_sha256"] = "0" * 64
+        validated.write_text(json.dumps(data))
+    assert _run(["deploy", "crane"]) == 1
+    assert uploads == []
+
+
+def test_deploy_refuses_unknown_names_and_the_sim(connect, _redirect_dirs, monkeypatch):
+    motions, _build = _redirect_dirs
+    _deploy_ready(connect, motions, monkeypatch, None)
+    assert _run(["deploy", "nope"]) == 1
+    assert _run(["deploy"]) == 1
+    assert _run(["deploy", "crane", "--ip", motionctl.SIM_IP]) == 1
+
+
 def test_list_shows_published_and_draft_motions(
     connect, _redirect_dirs, monkeypatch, capsys
 ):

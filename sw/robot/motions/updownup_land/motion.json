@@ -35,5 +35,6 @@
   "approved_ovl": 100,
   "design_sha256": "4ad7d58b4ded14fbc66ac50f2d285952b2d32a4ec6ba1e6a306e154e6fc7486a",
   "published_at": "2026-12-07T02:06:05",
-  "format": "landscape"
+  "format": "landscape",
+  "program_sha256": "e7f4a4190614d32cbf758c7877b39d160adb52a5ee42834c0546e2916b7606ec"
 }

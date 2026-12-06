@@ -586,15 +586,27 @@ def _check_same_kinematics(robot: FR5, out: Path, rows: int = 12) -> None:
     error", main 1 sub 10). Read-only: FK calls only.
     """
     tpd = tpd_file.read(out)
-    step = max(1, len(tpd.joints) // rows)
-    for i in list(range(0, len(tpd.joints), step)) + [len(tpd.joints) - 1]:
-        fk = robot.fk(tpd.joints[i])
-        dpos = math.dist(fk[:3], tpd.poses[i][:3])
+    _check_kinematics(robot, tpd.joints, tpd.poses, out.name, rows)
+
+
+def _check_kinematics(
+    robot: FR5,
+    joints: list[list[float]],
+    poses: list[list[float]],
+    label: str,
+    rows: int = 12,
+) -> None:
+    """FK of about `rows` evenly spaced joint rows (and the last) on this
+    robot must give the stored poses (FK calls only)."""
+    step = max(1, len(joints) // rows)
+    for i in list(range(0, len(joints), step)) + [len(joints) - 1]:
+        fk = robot.fk(joints[i])
+        dpos = math.dist(fk[:3], poses[i][:3])
         # As rotations: near ry = 90 (portrait) Euler triples are not unique.
-        drot = pose_rotation_diff_deg(fk, tpd.poses[i])
+        drot = pose_rotation_diff_deg(fk, poses[i])
         if dpos > KINEMATICS_TOLERANCE_MM or drot > KINEMATICS_TOLERANCE_DEG:
             raise CommandError(
-                f"{out.name} row {i}: this robot's FK of the joints is {dpos:.1f}mm "
+                f"{label} row {i}: this robot's FK of the joints is {dpos:.1f}mm "
                 f"/ {drot:.3f}deg from the file's pose. The file was computed with "
                 f"another controller's kinematics (the simulator?). Re-run capture, "
                 f"validate and compile with --ip {robot.ip}"
@@ -662,7 +674,6 @@ def cmd_publish(args: argparse.Namespace) -> None:
     """Recompile from the current validated.json, upload the program at the
     approved speed, and write motion.json (what the livestream app reads)."""
     import datetime
-    import os
 
     _refuse_sim("publish", args.ip)
     _check_ovl(args.ovl)
@@ -675,6 +686,7 @@ def cmd_publish(args: argparse.Namespace) -> None:
         robot.close()
 
     period_ms = validated["sample_period_ms"]
+    program = _save_program(args.name, period_ms)
     raw = {
         "name": args.name,
         "backend": "lua",
@@ -692,13 +704,147 @@ def cmd_publish(args: argparse.Namespace) -> None:
         "design_sha256": validated["design_sha256"],
         "published_at": datetime.datetime.now().isoformat(timespec="seconds"),
         "format": validated.get("format", schema.DEFAULT_FORMAT),
+        "program_sha256": schema.sha256_file(program),
     }
-    schema.motion_config_from_dict(raw, "motion.json")  # check_consistent()
+    _write_motion_json(args.name, raw)
     path = _motion_json_path(args.name)
+    print(f"Published {args.name} at ovl {args.ovl}: wrote {path} and {program}")
+
+
+def _save_program(name: str, period_ms: int) -> Path:
+    """Copy the program just uploaded (build/) into the motion's folder,
+    where it is committed with motion.json and validated.json so `deploy`
+    can put it back on a controller without re-validating. Programs of the
+    motion at other periods are removed: one published program per motion."""
+    import shutil
+
+    folder = _motion_dir(name)
+    for old in folder.glob(f"motion_{name}_*ms.lua"):
+        old.unlink()
+    program = folder / schema.program_file_name(name, period_ms)
+    shutil.copyfile(_lua_build_path(name, period_ms), program)
+    return program
+
+
+# -- deploy (real robot only): committed program back onto a controller -----
+
+
+INSTALL_ANGLE_TOLERANCE_DEG = 0.01
+
+
+def cmd_deploy(args: argparse.Namespace) -> None:
+    """Upload published motions' committed programs (motions/NAME/*.lua)
+    without validate/compile: for a controller that lost them, or another
+    checkout. Refuses unless this robot matches the one they were validated
+    on (active tool, install angle, FK of validated rows)."""
+    _refuse_sim("deploy", args.ip)
+    if not MOTIONS_DIR.exists():
+        raise CommandError("no motions")
+    configs = schema.load_motion_configs(MOTIONS_DIR)
+    names = sorted(configs) if args.all else args.names
+    if not names:
+        raise CommandError("name a motion, or pass --all")
+    unknown = [n for n in names if n not in configs]
+    if unknown:
+        raise CommandError(f"not published (no motion.json): {', '.join(unknown)}")
+    robot = FR5.connect(args.ip)
+    try:
+        for name in names:
+            print(_deploy_one(robot, configs[name], args.force))
+    finally:
+        robot.close()
+
+
+def _deploy_one(robot: FR5, config: schema.MotionConfig, force: bool) -> str:
+    name = config.name
+    program = _motion_dir(name) / Path(config.controller_file).name
+    if not program.exists():
+        raise CommandError(
+            f"{name}: {program} is not in the repository (published before "
+            f"programs were committed): re-publish it with 'motionctl publish'"
+        )
+    if config.program_sha256 and schema.sha256_file(program) != config.program_sha256:
+        raise CommandError(
+            f"{name}: {program.name} differs from the program published "
+            f"(program_sha256 in motion.json): restore it or re-publish"
+        )
+    validated = _load_validated(name)
+    for key, want in (
+        ("design_sha256", config.design_sha256),
+        ("sample_period_ms", config.sample_period_ms),
+        ("tool_id", config.tool_id),
+    ):
+        if validated.get(key) != want:
+            raise CommandError(
+                f"{name}: validated.json {key} {validated.get(key)!r} does not "
+                f"match motion.json ({want!r}): it is not the validation this "
+                f"program was published from; re-publish"
+            )
+    design = _design_path(name)
+    if design.exists() and schema.sha256_file(design) != config.design_sha256:
+        print(f"{name}: note: design.yaml changed since publishing; deploying "
+              f"the published program")  # fmt: skip
+
+    # Same robot? The program's joints are only right for these kinematics.
+    tool = robot.active_tool()
+    if tool != config.tool_id:
+        raise CommandError(
+            f"{name}: controller's active tool is {tool}, the motion uses "
+            f"{config.tool_id}"
+        )
+    angle = robot.install_angle()
+    stored = validated.get("install_angle")
+    if stored is not None and any(
+        abs(a - b) > INSTALL_ANGLE_TOLERANCE_DEG for a, b in zip(angle, stored)
+    ):
+        raise CommandError(
+            f"{name}: controller install angle {list(angle)} differs from the "
+            f"validated one {stored}"
+        )
+    samples = validated["samples"]
+    _check_kinematics(
+        robot, samples["joints"], samples["pose"], f"{name} validated.json"
+    )
+
+    remote_md5 = robot.file_md5(config.controller_file)
+    if (
+        remote_md5 is not None
+        and remote_md5.lower() == config.md5.lower()
+        and not force
+    ):
+        return f"{name}: already on the controller ({config.controller_file}), skipped"
+    try:
+        remote = robot.upload_file(str(program), file_type=LUA_UPLOAD_TYPE)
+    except FileTransferError as exc:
+        raise CommandError(
+            f"{name}: upload of {program} failed at stage '{exc.stage}' "
+            f"({exc.detail!r})"
+        ) from exc
+    if remote != config.controller_file:
+        raise CommandError(f"{name}: uploaded as {remote}, motion.json expects "
+                           f"{config.controller_file}")  # fmt: skip
+    md5 = robot.file_md5(remote)
+    if md5 is None:
+        raise CommandError(f"{name}: {remote} not found on the controller after upload")
+    if md5.lower() == config.md5.lower():
+        return f"{name}: deployed to {remote} (controller MD5 matches motion.json)"
+    # Registering rewrites the program; if that is not byte-for-byte
+    # repeatable, the app needs the new controller MD5.
+    _write_motion_json(name, {**schema.motion_config_to_dict(config), "md5": md5})
+    return (
+        f"{name}: deployed to {remote}; the controller's MD5 differs from the "
+        f"published one, so motion.json now records {md5} (commit it)"
+    )
+
+
+def _write_motion_json(name: str, raw: dict) -> None:
+    import os
+
+    schema.motion_config_from_dict(raw, "motion.json")  # check_consistent()
+    path = _motion_json_path(name)
     tmp = path.with_suffix(".json.tmp")
     tmp.write_text(_dumps(raw))
     os.replace(tmp, path)
-    print(f"Published {args.name} at ovl {args.ovl}: wrote {path}")
 
 
 def cmd_list(args: argparse.Namespace) -> None:
@@ -964,6 +1110,18 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--ovl", type=int, required=True, help="approved speed, 1..100")
     _add_ip(p, default=ROBOT_IP)
     p.set_defaults(func=cmd_publish)
+
+    p = sub.add_parser(
+        "deploy",
+        help="upload published motions' committed programs (no validate/compile)",
+    )
+    p.add_argument("names", nargs="*", help="motion names (or --all)")
+    p.add_argument("--all", action="store_true", help="every published motion")
+    p.add_argument(
+        "--force", action="store_true", help="upload even if already on the controller"
+    )
+    _add_ip(p, default=ROBOT_IP)
+    p.set_defaults(func=cmd_deploy)
 
     p = sub.add_parser("list")
     p.add_argument("--check", action="store_true", help="check controller MD5s")
