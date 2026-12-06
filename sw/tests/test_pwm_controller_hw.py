@@ -49,10 +49,7 @@ class TestHardware:
 
     def test_start_and_stop_all_four_channels(self):
         """Initialize all 4 PWM channels simultaneously."""
-        channels = [
-            _make_hw_config(f"motor_{i}", pwm_channel=i)
-            for i in range(4)
-        ]
+        channels = [_make_hw_config(f"motor_{i}", pwm_channel=i) for i in range(4)]
         ctrl = PWMController(channels)
         ctrl.start()
         assert ctrl._running is True

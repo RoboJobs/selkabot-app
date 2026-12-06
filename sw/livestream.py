@@ -138,6 +138,10 @@ class Clip:
     watermarks: list[tuple[Path, tuple[str, ...]]]
     fadein_image: Path | None
     fadeout_image: Path | None
+    motion: str | None = None
+    motion_offset_s: float = 0.0
+    slow_motion_percent: float | None = None  # None: use the config file
+    exposure: float | None = None  # stops; None: use the config file
 
 
 class PostProcessor:
@@ -194,7 +198,12 @@ class PostProcessor:
                 clip.watermarked,
                 clip.watermarks,
                 shotcut_watermark.settings_for_recording(
-                    clip.fadein_image, clip.fadeout_image
+                    clip.fadein_image,
+                    clip.fadeout_image,
+                    clip.motion,
+                    clip.motion_offset_s,
+                    slow_motion_percent=clip.slow_motion_percent,
+                    exposure=clip.exposure,
                 ),
             )
             shared = Shared(video=clip.watermarked)
@@ -326,8 +335,11 @@ class GoProController:
         image: str | None,
         fadein_image: Path | None,
         fadeout_image: Path | None,
-    ) -> None:
+    ) -> tuple[float, float]:
         """Pause the preview and start recording (see module notes).
+
+        Returns time.monotonic() just before the shutter command was sent and
+        just after the camera answered it.
 
         The clips of this recording are downloaded to `clip_dir`, which is created if
         missing, and edited with Shotcut's engine: watermarked with `image` (a file name
@@ -342,15 +354,18 @@ class GoProController:
         self._media_before = await self._media_filenames()
         await self._stop_preview()
         try:
+            shutter_sent = time.monotonic()
             _check(
                 await self.gopro.http_command.set_shutter(
                     shutter=constants.Toggle.ENABLE
                 )
             )
+            shutter_ok = time.monotonic()
         except Exception:
             await self._start_preview()
             raise
         self._recording = True
+        return shutter_sent, shutter_ok
 
     async def stop_recording(self) -> list[str]:
         """Stop recording, resume the preview and return the new media files on the
@@ -366,7 +381,11 @@ class GoProController:
         return new_files
 
     async def download(
-        self, camera_files: list[str], progress: Callable[[str], None]
+        self,
+        camera_files: list[str],
+        progress: Callable[[str], None],
+        motion: str | None = None,
+        motion_offset_s: float = 0.0,
     ) -> list[Clip]:
         """Download each camera file and return the clips to post-process.
 
@@ -399,6 +418,8 @@ class GoProController:
                     watermarks=self._watermarks,
                     fadein_image=self._fadein_image,
                     fadeout_image=self._fadeout_image,
+                    motion=motion,
+                    motion_offset_s=motion_offset_s,
                 )
             )
         return clips
@@ -450,6 +471,12 @@ class GoProController:
                 await self.gopro.http_command.set_keep_alive()
             except Exception:  # pylint: disable=broad-except
                 logger.warning("Keep alive failed", exc_info=True)
+
+
+def _timing_print(message: str) -> None:
+    """Recording/motion timing line, printed to the terminal for calibration."""
+    print(f"[timing] {message}", flush=True)
+    logger.debug("timing: %s", message)
 
 
 def _check(response: Any) -> None:
@@ -540,6 +567,43 @@ def load_effects(config_file: Path) -> tuple[bool, bool]:
     """Return (flash_enabled, fades_enabled) from the shared config."""
     data = _read_config(config_file)
     return _config_bool(data, "flash_enabled"), _config_bool(data, "fades_enabled")
+
+
+SLOW_MOTION_DEFAULT_PERCENT = 70.0
+EXPOSURE_RANGE_STOPS = (-3.0, 3.0)  # what EditSettings accepts
+
+
+def _config_number(data: dict, key: str, default: float, lo: float, hi: float) -> float:
+    value = data.get(key, default)
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        logger.warning("Ignoring invalid %r in the config file; using %r", key, default)
+        return default
+    if not lo <= number <= hi:
+        logger.warning("%r %r is outside %g..%g; clamping", key, number, lo, hi)
+    return min(max(number, lo), hi)
+
+
+def load_edit_values(config_file: Path) -> tuple[float, float]:
+    """Return (slow_motion_percent, exposure) for the edit sliders."""
+    data = _read_config(config_file)
+    return (
+        _config_number(
+            data, "slow_motion_percent", SLOW_MOTION_DEFAULT_PERCENT, 0.0, 100.0
+        ),
+        _config_number(data, "exposure", 0.0, *EXPOSURE_RANGE_STOPS),
+    )
+
+
+def save_config_values(config_file: Path, values: dict[str, Any]) -> None:
+    """Merge `values` into the config file, keeping every other key."""
+    config = _read_config(config_file)
+    config.update(values)
+    try:
+        config_file.write_text(json.dumps(config, indent=2) + "\n", encoding="utf-8")
+    except OSError:
+        logger.exception("Could not save the config file %s", config_file)
 
 
 def save_config(
@@ -705,6 +769,8 @@ class LivestreamApp:
         *,
         flash_enabled: bool = True,
         fades_enabled: bool = True,
+        slow_motion_percent: float = SLOW_MOTION_DEFAULT_PERCENT,
+        exposure: float = 0.0,
         motion_runner: MotionRunner | None = None,
         motions: dict[str, MotionConfig] | None = None,
         broken_motions: dict[str, str] | None = None,
@@ -733,6 +799,12 @@ class LivestreamApp:
         self._recording = False
         self._busy = True  # Connecting
         self._record_started = 0.0
+        # time.monotonic() around the shutter command of the current recording
+        self._shutter_times: tuple[float, float] | None = None
+        # Measured start of the motion in the clip (s); None = not measured.
+        self._motion_offset_s: float | None = None
+        # (slow_motion_percent, exposure) when the current recording started
+        self._edit_snapshot: tuple[float, float] | None = None
         self._photo: ImageTk.PhotoImage | None = None
         self._last_frame: Any = None
         self._qr_window: tk.Toplevel | None = None
@@ -829,6 +901,17 @@ class LivestreamApp:
         )
         effects_flow.add(self._fades_checkbutton)
         self._saved_config = (folder, image, flash_enabled, fades_enabled)
+
+        self.slow_motion_var = tk.DoubleVar(value=slow_motion_percent)
+        self._slow_motion_scale = self._edit_slider(
+            effects_flow, "Slow motion (% of each move)", self.slow_motion_var,
+            0, 100, 5, "slow_motion_percent",
+        )  # fmt: skip
+        self.exposure_var = tk.DoubleVar(value=exposure)
+        self._exposure_scale = self._edit_slider(
+            effects_flow, "Brightness (stops)", self.exposure_var,
+            *EXPOSURE_RANGE_STOPS, 0.1, "exposure",
+        )  # fmt: skip
 
         self.status = tk.StringVar()
         status_label = ttk.Label(root, textvariable=self.status, anchor="w")
@@ -1050,6 +1133,48 @@ class LivestreamApp:
             return None
         return name
 
+    def _edit_slider(
+        self,
+        parent: _Flow,
+        title: str,
+        var: tk.DoubleVar,
+        lo: float,
+        hi: float,
+        step: float,
+        key: str,
+    ) -> tk.Scale:
+        """A labelled slider for a watermarking setting, saved to `key` in the
+        config file when it is let go. Used for the next recording."""
+        group = ttk.LabelFrame(parent, text=title, padding=(6, 0, 6, 4))
+        scale = tk.Scale(
+            group,
+            variable=var,
+            from_=lo,
+            to=hi,
+            resolution=step,
+            orient="horizontal",
+            length=200,
+            showvalue=True,
+        )
+        scale.pack(side="left")
+
+        commit = functools.partial(self._commit_edit_value, key, var)
+        scale.bind("<ButtonRelease-1>", commit)
+        scale.bind("<KeyRelease>", commit)
+        parent.add(group)
+        return scale
+
+    def _commit_edit_value(
+        self, key: str, var: tk.DoubleVar, _event: Any = None
+    ) -> None:
+        save_config_values(self.config_file, {key: round(var.get(), 2)})
+
+    def _edit_values(self) -> tuple[float, float]:
+        return (
+            round(self.slow_motion_var.get(), 2),
+            round(self.exposure_var.get(), 2),
+        )
+
     def _on_config_commit(self, _event: Any = None) -> None:
         """Remember changed folder and image names in the config file, so the next start
         uses them."""
@@ -1172,10 +1297,21 @@ class LivestreamApp:
         if self._ui_state is us.UiState.STOPPING:
             self._robot_event(us.Ev.RECORDING_STOPPED)
 
-    def _on_recording_started(self, _: None) -> None:
+    def _on_recording_started(self, result: Any) -> None:
         self._recording = True
         self._stop_recording_requested = False
         self._record_started = time.monotonic()
+        self._motion_offset_s = None
+        self._shutter_times = None
+        self._edit_snapshot = self._edit_values()
+        if isinstance(result, tuple) and len(result) == 2:
+            self._shutter_times = result
+            sent, ok = result
+            _timing_print(
+                f"shutter sent {sent:.3f}, camera answered {ok:.3f} "
+                f"(took {(ok - sent) * 1000:.0f} ms); times below are "
+                "relative to the answer"
+            )
         self._show_paused()
 
     def _on_recording_stopped(self, camera_files: list[str]) -> None:
@@ -1191,8 +1327,14 @@ class LivestreamApp:
         def progress(message: str) -> None:
             self._events.put(lambda: self.status.set(message))
 
+        percent, exposure = self._edit_snapshot or self._edit_values()
+
         def done(clips: list[Clip]) -> None:
             link = ""
+            clips = [
+                dataclasses.replace(c, slow_motion_percent=percent, exposure=exposure)
+                for c in clips
+            ]
             for clip in clips:
                 if self.postprocessor.upload:
                     # The link depends only on the bucket key, so the QR code is shown
@@ -1208,8 +1350,14 @@ class LivestreamApp:
                 self.postprocessor.submit(clip)
             self.status.set(f"Watermarking {len(clips)} clip(s) in background…{link}")
 
+        offset = self._motion_offset_s
+        if offset is None:
+            offset = self.robot_settings.pre_roll_s
+            logger.info(
+                "Motion start not measured; assuming the pre-roll %.3f s", offset
+            )
         self._run(
-            self.controller.download(camera_files, progress),
+            self.controller.download(camera_files, progress, self._motion, offset),
             "Transferring video from camera…",
             done,
         )
@@ -1375,10 +1523,18 @@ class LivestreamApp:
                 lambda _: ev(us.Ev.MOVE_DONE),
                 lambda e: ev(us.Ev.MOVE_FAILED, e),
             )
+        elif kind is us.Act.PREPARE:
+            self._run_robot(
+                lambda: runner.prepare(arg),
+                lambda timing: (self._on_prepared(timing), ev(us.Ev.PREPARED)),
+                lambda e: ev(us.Ev.PREPARE_FAILED, e),
+            )
         elif kind is us.Act.RUN:
+            requested = time.monotonic()
+            self._timing_at("pre-roll elapsed, run requested", requested)
             self._run_robot(
                 lambda: runner.run(arg),
-                lambda _: ev(us.Ev.MOTION_DONE),
+                lambda timing: (self._on_motion_done(timing), ev(us.Ev.MOTION_DONE)),
                 lambda e: ev(us.Ev.MOTION_FAILED, e),
             )
         elif kind is us.Act.START_RECORDING:
@@ -1412,6 +1568,45 @@ class LivestreamApp:
                 self._motion_reasons[name] = reason
                 if self._motion == name:
                     self._motion = None  # in memory only; the config keeps it
+
+    def _timing_at(self, label: str, t: float | None) -> None:
+        """Print one timing stamp, relative to the camera's shutter answer."""
+        if t is None:
+            _timing_print(f"{label}: not seen")
+        elif self._shutter_times is None:
+            _timing_print(f"{label}: {t:.3f} (no shutter time)")
+        else:
+            _timing_print(f"{label}: {t - self._shutter_times[1]:+.3f} s")
+
+    def _on_prepared(self, timing: Any) -> None:
+        if not isinstance(timing, dict):
+            return
+        _timing_print(
+            f"prepare: auto mode {timing['auto'] - timing['start']:.3f} s, "
+            f"check + ProgramLoad {timing['loaded'] - timing['auto']:.3f} s "
+            "(both before the camera starts)"
+        )
+
+    def _on_motion_done(self, timing: Any) -> None:
+        """Print the run's stamps and measure where the motion starts in the
+        clip: arm first moving, minus the camera's first frame."""
+        if not isinstance(timing, dict):
+            return
+        self._timing_at("run job started", timing.get("start"))
+        self._timing_at("ProgramRun sent", timing.get("run_sent"))
+        self._timing_at("ProgramRun returned", timing.get("run_returned"))
+        self._timing_at("program running (state cache)", timing.get("running"))
+        self._timing_at("arm moving (state cache)", timing.get("moving"))
+        start = timing.get("moving") or timing.get("run_returned")
+        if self._shutter_times is None or start is None:
+            return
+        delay = self.robot_settings.camera_start_delay_s
+        self._motion_offset_s = start - self._shutter_times[1] - delay
+        _timing_print(
+            f"motion offset in clip = {self._motion_offset_s:.3f} s "
+            f"(camera_start_delay_s {delay:.3f}); pre_roll_s is "
+            f"{self.robot_settings.pre_roll_s:.3f}"
+        )
 
     def _stop_robot(self) -> None:
         # stop() never raises but can wait ~1 s for the RPC lock; keep the UI
@@ -1725,6 +1920,7 @@ def main() -> None:
 
     folder, image, fadein_image, fadeout_image = load_config(CONFIG_FILE)
     flash_enabled, fades_enabled = load_effects(CONFIG_FILE)
+    slow_motion_percent, exposure = load_edit_values(CONFIG_FILE)
     motion, robot_raw = load_robot_config(CONFIG_FILE)
     runner, settings, motions, broken = None, None, {}, {}
     if not args.no_robot:
@@ -1749,6 +1945,8 @@ def main() -> None:
         config_file=CONFIG_FILE,
         flash_enabled=flash_enabled,
         fades_enabled=fades_enabled,
+        slow_motion_percent=slow_motion_percent,
+        exposure=exposure,
         motion_runner=runner,
         motions=motions,
         broken_motions=broken,

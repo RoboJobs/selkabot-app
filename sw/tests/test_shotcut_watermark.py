@@ -8,19 +8,6 @@ from sw import shotcut_watermark as w
 from sw.shotcut_pipeline import EditSettings
 
 
-@pytest.mark.parametrize(
-    "text, expected", [("", ()), ("1-2; 3 - 4", ((1.0, 2.0), (3.0, 4.0)))]
-)
-def test_parse_slowdowns(text, expected):
-    assert w.parse_slowdowns(text) == expected
-
-
-@pytest.mark.parametrize("text", ["3", "a-b", "2-2", "-1-2"])
-def test_parse_slowdowns_rejects_bad_ranges(text):
-    with pytest.raises(ValueError):
-        w.parse_slowdowns(text)
-
-
 def test_parse_flash_windows_and_format():
     assert w.parse_flash_windows("2-4, 8.5-10") == ((2.0, 4.0), (8.5, 10.0))
     assert w.parse_flash_windows("") == ()
@@ -30,18 +17,57 @@ def test_parse_flash_windows_and_format():
 
 
 def test_format_and_optional_float():
-    assert w.format_slowdowns(((1, 2.5),)) == "1-2.5"
     assert w._optional_float(" ", "x") is None
     assert w._optional_float(2, "x") == 2
     with pytest.raises(ValueError, match="x"):
         w._optional_float("no", "x")
 
 
+def test_motion_slowdowns_cover_each_keyframe_interval(tmp_path):
+    motion_dir = tmp_path / "motion"
+    motion_dir.mkdir()
+    (motion_dir / "design.yaml").write_text(
+        "keyframes:\n- t: 0\n- t: 2\n- t: 6\n- t: 10\n"
+    )
+    (motion_dir / "motion.json").write_text(
+        json.dumps({"duration_s": 12, "design_duration_s": 10})
+    )
+    actual = w.motion_slowdowns("motion", 70, tmp_path, 0.5)
+    expected = ((0.86, 2.54), (3.62, 6.98), (8.42, 11.78))
+    assert len(actual) == len(expected)
+    for actual_window, expected_window in zip(actual, expected):
+        assert actual_window == pytest.approx(expected_window)
+
+
+def test_motion_slowdowns_reject_invalid_percent(tmp_path):
+    with pytest.raises(ValueError, match="between 0 and 100"):
+        w.motion_slowdowns("motion", 101, tmp_path)
+
+
+def test_settings_for_recording_uses_the_slider_values(tmp_path, monkeypatch):
+    motion_dir = tmp_path / "motion"
+    motion_dir.mkdir()
+    (motion_dir / "design.yaml").write_text("keyframes:\n- t: 0\n- t: 10\n")
+    config = tmp_path / "config.json"
+    config.write_text(json.dumps({"slow_motion_percent": 70, "exposure": 0.6}))
+    monkeypatch.setattr(w, "CONFIG_FILE", config)
+    monkeypatch.setattr(w, "load_config", lambda: w.json.loads(config.read_text()))
+
+    stored = w.settings_for_recording(None, None, "motion", 0.0, tmp_path)
+    assert stored.exposure == 0.6
+    assert stored.slowdowns == (pytest.approx((1.5, 8.5)),)
+
+    chosen = w.settings_for_recording(
+        None, None, "motion", 0.0, tmp_path, slow_motion_percent=50, exposure=-1.2
+    )
+    assert chosen.exposure == -1.2
+    assert chosen.slowdowns == (pytest.approx((2.5, 7.5)),)
+
+
 def test_settings_from_defaults_and_custom_paths():
     assert w.settings_from({}) == EditSettings()
     s = w.settings_from(
         {
-            "slowdowns": "1-2",
             "flash_windows": "3-4",
             "speed": "0.5",
             "chunks": "2",
@@ -49,7 +75,7 @@ def test_settings_from_defaults_and_custom_paths():
             "fadeout_image": "out.png",
         }
     )
-    assert s.slowdowns == ((1.0, 2.0),) and s.fadein_image == Path("in.png")
+    assert s.slowdowns == () and s.fadein_image == Path("in.png")
     assert s.flash_windows == ((3.0, 4.0),)
     with pytest.raises(ValueError, match="smoothing"):
         w.settings_from({"smoothing": "bad"})
@@ -132,7 +158,6 @@ def test_settings_values_only_overrides_explicit_flags():
             name: None
             for name in (
                 "exposure",
-                "slowdowns",
                 "speed",
                 "clip_start",
                 "clip_length",

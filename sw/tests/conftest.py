@@ -19,6 +19,10 @@ def pytest_configure(config):
         "hardware: mark tests requiring Raspberry Pi 5 hardware "
         "(auto-skipped otherwise)",
     )
+    config.addinivalue_line(
+        "markers",
+        "gui: mark tests requiring a graphical display",
+    )
 
 
 def pytest_collection_modifyitems(config, items):

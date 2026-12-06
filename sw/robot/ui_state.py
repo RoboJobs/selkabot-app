@@ -22,6 +22,7 @@ class UiState(enum.Enum):
     IDLE = "idle"
     LOADING = "loading"
     MOVING_TO_START = "moving_to_start"
+    PREPARING = "preparing"  # auto mode + program load, before the camera starts
     STARTING_RECORDING = "starting_recording"
     PRE_ROLL = "pre_roll"
     RUNNING = "running"
@@ -41,6 +42,8 @@ class Ev(enum.Enum):
     MOVE_DONE = "move_done"
     MOVE_FAILED = "move_failed"  # arg: error
     RECORD_PRESSED = "record_pressed"
+    PREPARED = "prepared"
+    PREPARE_FAILED = "prepare_failed"  # arg: error
     RECORDING_STARTED = "recording_started"
     RECORDING_FAILED = "recording_failed"  # arg: error
     PRE_ROLL_ELAPSED = "pre_roll_elapsed"
@@ -56,6 +59,7 @@ class Ev(enum.Enum):
 class Act(enum.Enum):
     LOAD = "load"  # arg: motion name
     MOVE_TO_START = "move_to_start"  # arg: motion name
+    PREPARE = "prepare"  # arg: motion name
     START_RECORDING = "start_recording"
     SCHEDULE_PRE_ROLL = "schedule_pre_roll"
     RUN = "run"  # arg: motion name
@@ -137,7 +141,12 @@ def transition(
             ]
         if kind is Ev.RECORD_PRESSED and m is not None:
             if ctx.at_start:
-                return S.STARTING_RECORDING, [Action(Act.START_RECORDING)]
+                # Auto mode and ProgramLoad take over a second; do them before
+                # the camera starts so only ProgramRun follows the pre-roll.
+                return S.PREPARING, [
+                    Action(Act.PREPARE, m),
+                    _status(f"Preparing '{m}'…"),
+                ]
             return S.IDLE, [
                 _status(
                     f"Not at start of '{m}' (max error {ctx.start_error_deg:.1f}°). "
@@ -162,6 +171,14 @@ def transition(
         if kind is Ev.STOP_PRESSED:
             # Stay until the runner reports the move ended (MotionStopped).
             return S.MOVING_TO_START, [Action(Act.STOP_ROBOT)]
+
+    elif state is S.PREPARING:
+        if kind is Ev.PREPARED:
+            return S.STARTING_RECORDING, [Action(Act.START_RECORDING)]
+        if kind is Ev.PREPARE_FAILED:
+            return _after_failure(ctx), [
+                _status(f"Preparing '{m}' failed ({arg}); nothing was recorded.")
+            ]
 
     elif state is S.STARTING_RECORDING:
         if kind is Ev.RECORDING_STARTED:

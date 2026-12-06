@@ -23,6 +23,8 @@ from sw.robot.motion_runner import MotionError, MotionStopped, RunnerState
 from sw.robot.schema import RobotSettings, motion_config_from_dict
 from sw.robot.ui_state import UiState
 
+pytestmark = pytest.mark.gui
+
 # A motion.json published for MoveTPD, before Lua playback.
 TPD_MOTION_RAW = {
     "name": "old",
@@ -124,6 +126,9 @@ class FakeMotionRunner:
 
     def move_to_start(self, name):
         return self._job("move_to_start", name)
+
+    def prepare(self, name):
+        return self._job("prepare", name)
 
     def run(self, name):
         return self._job("run", name)
@@ -421,8 +426,55 @@ def start_motion_recording(make_app, **kw):
     ui, controller, runner, log = make_app(motion="up_down_horizontal", **kw)
     runner.at = (True, 0.0)
     ui._on_record()
+    pump(ui)  # the prepare job resolves at once
     assert "start_recording" in controller.pending
     return ui, controller, runner, log
+
+
+def test_prepare_runs_before_the_camera_starts(make_app):
+    ui, controller, runner, log = make_app(motion="up_down_horizontal")
+    runner.at = (True, 0.0)
+    runner.hold.add("prepare")
+    ui._on_record()
+    pump(ui)
+    assert ui._ui_state is UiState.PREPARING
+    assert "start_recording" not in controller.pending
+    runner.resolve("prepare", {"start": 0.0, "auto": 1.0, "loaded": 1.2})
+    pump(ui)
+    assert ("prepare", "up_down_horizontal") in robot_calls(log)
+    assert "start_recording" in controller.pending
+
+
+def test_failed_prepare_never_starts_the_camera(make_app):
+    ui, controller, runner, _ = make_app(motion="up_down_horizontal")
+    runner.at = (True, 0.0)
+    runner.fail["prepare"] = RuntimeError("md5 mismatch")
+    ui._on_record()
+    pump(ui)
+    assert "start_recording" not in controller.pending
+    assert ui._ui_state is UiState.IDLE
+    assert "md5 mismatch" in ui.robot_status.get()
+
+
+def test_motion_offset_is_measured_from_the_shutter_answer(make_app):
+    ui, controller, runner, _ = start_motion_recording(
+        make_app, camera_start_delay_s=0.2
+    )
+    runner.hold.add("run")
+    controller.resolve("start_recording", (10.0, 10.5))
+    pump(ui)
+    runner.resolve(
+        "run",
+        {
+            "start": 10.6,
+            "run_sent": 10.6,
+            "run_returned": 10.65,
+            "running": 10.7,
+            "moving": 10.9,
+        },  # fmt: skip
+    )
+    pump(ui)
+    assert ui._motion_offset_s == pytest.approx(10.9 - 10.5 - 0.2)
 
 
 def test_run_starts_only_after_recording_started_and_pre_roll(make_app):
@@ -534,6 +586,15 @@ def test_motion_config_round_trip_keeps_other_keys(tmp_path):
     assert l.load_robot_config(cfg) == ("sweep", {"pre_roll_s": 1.0})
     assert json.loads(cfg.read_text())["folder"] == "x"
     assert l.load_robot_config(tmp_path / "missing.json") == ("", None)
+
+
+def test_edit_values_load_with_defaults_and_clamping(tmp_path):
+    config = tmp_path / "config.json"
+    assert l.load_edit_values(config) == (70.0, 0.0)
+    config.write_text(json.dumps({"slow_motion_percent": 150, "exposure": "x"}))
+    assert l.load_edit_values(config) == (100.0, 0.0)
+    config.write_text(json.dumps({"slow_motion_percent": 40, "exposure": -0.5}))
+    assert l.load_edit_values(config) == (40.0, -0.5)
 
 
 def test_load_motions_reports_broken_files(tmp_path):
