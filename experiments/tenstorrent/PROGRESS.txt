@@ -36,3 +36,30 @@ References:
 https://github.com/pytorch/examples/tree/main/fast_neural_style
 https://github.com/bryandlee/animegan2-pytorch
 https://docs.tenstorrent.com/tt-forge/model-bring-up-guide.html
+
+Character-model milestone:
+- Baseline commit: 28a2afb; precommit checks: 881 passed, 6 skipped.
+- New sw/ttfx_character_tt.py: AnimeGANv3 Ghibli-c1 and portrait sketch.
+- ONNX graph converted to PyTorch then TT-XLA BF16. Fixed NHWC reflection
+  padding, constant reshape dimensions and original asymmetric bilinear x2
+  interpolation. One-time CPU reference comparisons with original ONNX:
+  Ghibli max abs error 9.51e-6, mean 1.12e-6; sketch max 1.18e-4, mean 6.32e-7.
+  These validation runs are not the production inference path.
+- Ghibli actual P100a run on 69.mp4 at t=2s, crop X=1020 Y=230 W=490 H=490:
+  8 consecutive source frames; first inference 45.06s (compile), subsequent
+  ~0.60s/frame. XLA aten fallback counters empty. 490x490 H264, 12fps playback.
+  Result: /home/juan/Pictures/69-ghibli-transition.mp4
+  Still: /home/juan/Pictures/69-ghibli-v3.png
+  This is clear cartoonization but eyes are overly smoothed in this crop.
+- Runner defaults to eight frames; accepts 1–9, --start, --crop, --fps,
+  --composite (feather edited rectangle back into full frame).
+  No tracking: choose a crop containing the head throughout this short interval.
+- Models cached under ~/.cache/animeganv3. Upstream license is noncommercial;
+  commercial use requires the author's authorization. This is an experiment.
+- Official models/source:
+  https://github.com/TachibanaYoshino/AnimeGANv3_Portrait_Inference
+  https://github.com/TachibanaYoshino/AnimeGANv3
+- SDXL refiner native TTNN trial completed its neural pass, but first save
+  failed (tensor vs PIL), and retry image was corrupted. Discovered warmup
+  changes scheduler/latent state; restoring img2img inputs after warmup before
+  further assessment. Do not treat that trial as a quality-validated effect.
