@@ -248,3 +248,8 @@ def test_download_and_close():
     run(go("x.mp4"))
     assert "download GX010002.MP4" in camera.gopro.log
     assert camera.gopro.log[-1] == "close"
+
+
+def test_pick_serial_says_when_no_camera_is_found_at_all():
+    with pytest.raises(RuntimeError, match="no GoPro found on USB"):
+        gc.pick_serial([], "456")

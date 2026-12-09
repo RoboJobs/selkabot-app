@@ -94,6 +94,10 @@ def pick_serial(found: list[str], exclude: str) -> str:
     others = [s for s in found if not same_camera(s, exclude)]
     if len(others) == 1:
         return others[0]
+    if not found:
+        raise RuntimeError(
+            "no GoPro found on USB; is the FPV camera plugged in and on?"
+        )
     if not others:
         raise RuntimeError(
             f"only the TPV camera ({exclude}) was found on USB; is the FPV "

@@ -101,3 +101,17 @@ def test_preview_reader_latest_frame(monkeypatch):
     reader._frame = "frame"
     assert reader.latest_frame() == "frame"
     assert reader.latest_frame() is None
+
+
+@pytest.mark.parametrize(
+    ("width", "height", "expected"),
+    [
+        (1600, 450, "row"),  # wide: side by side
+        (960, 540, "row"),  # 16:9 window: side by side shows bigger frames
+        (700, 800, "column"),  # tall: stacked
+        (480, 540, "column"),
+        (0, 0, "row"),  # not laid out yet: any choice is fine
+    ],
+)
+def test_preview_arrangement_picks_the_bigger_frames(width, height, expected):
+    assert l.preview_arrangement(width, height) == expected

@@ -203,8 +203,8 @@ Consumers, all updated and tested in this PR:
 ## UI
 - **`PreviewPane`** (new class in `livestream.py`): label + `PreviewReader` + last frame, with `poll(show)`, `show_message`, `fit` and `pauses_while_recording`. It replaces `self.video`, `self.reader`, `_last_frame`, `_fit_to_video`, `_show_frame` and `_show_message`. The FPV pane works exactly as today.
 - **Layout:** `_video_host` holds one or two panes. A pure function `preview_arrangement(width, height, aspect) -> "row" | "column"` picks whichever shows bigger frames: `min(w/2, h·a)` versus `min(w, h/2·a)`. The layout is recomputed when the host frame is resized and when the toggle changes. One pane fills the host. The window's minimum size is unchanged.
-- **TPV row** (only when configured): status text from `tpv_state`, a **Reconnect**/**Reset** button (per § Reconnect) and a **"TPV preview"** checkbox. The checkbox is enabled in `idle`, and its value is saved to config. Turning it off stops the camera's preview stream, not just its pane.
-- **Buttons:** `[Pre-roll start]` before `[Start recording]`. Its label and state come from `tpv_state`.
+- **TPV row** (only when configured): status text from `tpv_state`, a **Reconnect**/**Reset** button (per § Reconnect) and a **"TPV preview"** checkbox. The checkbox is enabled in `idle`, and its value is saved to config. Turning it off stops the camera's preview stream, not just its pane. While the TPV camera is unavailable (`failed`/`unknown`, outside a take) the checkbox only hides or shows the pane, and the next connect applies the setting.
+- **Buttons:** `[Pre-roll start]` before `[Start recording]`. Its label and state come from `tpv_state`. Pre-roll start opens the take: it needs a valid folder name and the previous FPV take finished (downloaded), and it locks the folder and image boxes until the take ends. A failed FPV start keeps the pre-roll running, so Start can be pressed again.
 - **Status line:** the FPV texts are unchanged. While FPV records, the line ends with `· TPV recording`, `· TPV starting…`, `· TPV NOT recording` or `· TPV state unknown`.
 
 ## Configuration (`livestream_config.json`)
@@ -275,3 +275,5 @@ Two draft files were written before the design step and are not used anywhere ye
 | 11 | Reconnect/Reset only outside a take. A reconnected camera joins the next take only (review). |
 | 12 | `_fpv_`/`_tpv_` names for all new takes, a breaking change documented in the PR. TPV originals end in `_original.mp4`, so they are never uploaded (review). |
 | 13 | `fpv`/`tpv` are the only role names. The draft files are rewritten with no migration (review). |
+| 14 | (Phase 6) The TPV preview checkbox also works while the TPV camera is unavailable, to give its space back to the FPV preview. |
+| 15 | (Phase 6) The TPV download starts after the FPV download, and a take can start while it runs (that take is FPV-only). |
