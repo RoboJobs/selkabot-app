@@ -28,5 +28,34 @@
   "robot": {
     "pre_roll_s": 0.1,
     "camera_start_delay_s": -0.1
+  },
+  "fpv_camera": {
+    "model": "hero10",
+    "serial": null,
+    "port": 8554
+  },
+  "tpv_camera": {
+    "enabled": true,
+    "model": "hero13",
+    "serial": null,
+    "port": 8556,
+    "label": "TPV camera",
+    "preview": true,
+    "pause_preview_while_recording": true,
+    "video_mode": {
+      "ratio": "16:9",
+      "resolution": "4K",
+      "fps": 60,
+      "lens": "Wide",
+      "zoom": 0
+    },
+    "preroll_keep_s": 2.5,
+    "preroll_max_s": 120,
+    "deadlines_s": {
+      "connect": 40,
+      "start": 5,
+      "stop": 8,
+      "preview": 5
+    }
   }
 }
