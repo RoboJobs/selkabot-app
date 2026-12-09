@@ -1,13 +1,13 @@
-"""Hardware probe for the HERO10 video mode table.
+"""Hardware probe for a camera model's video mode table.
 
 Run with the camera connected over USB:
 
-    uv run python -m sw.camera_probe [--serial SERIAL]
+    uv run python -m sw.camera_probe [--model hero10|hero13] [--serial SERIAL]
 
-For every (ratio, resolution, fps, lens) combination in the table it sets the
-camera, reads the state back and reports whether the camera accepted it.
-Rejected combinations must be removed from the table in
-sw/camera/hero10_table.py.
+For every (ratio, resolution, fps, lens) combination in the model's table it
+sets the camera, reads the state back and reports whether the camera accepted
+it. Rejected combinations must be removed from the table module
+(sw/camera/hero10_table.py, sw/camera/hero13_table.py).
 
 The pure helpers (case expansion, state comparison, report formatting) do not
 touch hardware and are unit tested.
@@ -19,10 +19,12 @@ import argparse
 import asyncio
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
+from types import ModuleType
 from typing import Any
 
-from sw.camera import hero10_table as table
+from sw.camera import hero10_table
 from sw.camera.gopro_backend import state_mismatches
+from sw.camera.models import MODELS, model_by_name
 from sw.camera.modes import VideoMode
 
 
@@ -50,7 +52,9 @@ class ProbeResult:
     error: str = ""
 
 
-def probe_cases(rows: Iterable[table.TableRow] = table.ROWS) -> list[ProbeCase]:
+def probe_cases(
+    rows: Iterable[hero10_table.TableRow] = hero10_table.ROWS,
+) -> list[ProbeCase]:
     """Expand table rows into every (ratio, resolution, fps, lens) combination."""
     seen: set[ProbeCase] = set()
     cases: list[ProbeCase] = []
@@ -64,12 +68,16 @@ def probe_cases(rows: Iterable[table.TableRow] = table.ROWS) -> list[ProbeCase]:
     return cases
 
 
-def compare_state(expected: ProbeCase, state: Mapping[Any, Any]) -> tuple[str, ...]:
+def compare_state(
+    expected: ProbeCase,
+    state: Mapping[Any, Any],
+    model_table: ModuleType = hero10_table,
+) -> tuple[str, ...]:
     """Return human readable mismatches between the requested case and camera state."""
     return state_mismatches(
         VideoMode(expected.ratio, expected.resolution, expected.fps, expected.lens),
         state,
-        table,
+        model_table,
     )
 
 
@@ -89,15 +97,19 @@ def format_report(results: Iterable[ProbeResult]) -> str:
     return "\n".join(lines)
 
 
-async def _apply_case(gopro: Any, case: ProbeCase) -> ProbeResult:
+async def _apply_case(
+    gopro: Any, case: ProbeCase, model_table: ModuleType = hero10_table
+) -> ProbeResult:
     """Send one case to the camera and read the state back."""
     try:
         for response in (
             await gopro.http_setting.video_resolution.set(
-                table.RESOLUTION_ENUM[(case.ratio, case.resolution)]
+                model_table.RESOLUTION_ENUM[(case.ratio, case.resolution)]
             ),
-            await gopro.http_setting.frames_per_second.set(table.FPS_ENUM[case.fps]),
-            await gopro.http_setting.video_lens.set(table.LENS_ENUM[case.lens]),
+            await gopro.http_setting.frames_per_second.set(
+                model_table.FPS_ENUM[case.fps]
+            ),
+            await gopro.http_setting.video_lens.set(model_table.LENS_ENUM[case.lens]),
         ):
             if not response.ok:
                 return ProbeResult(
@@ -106,17 +118,21 @@ async def _apply_case(gopro: Any, case: ProbeCase) -> ProbeResult:
         state = (await gopro.http_command.get_camera_state()).data
     except Exception as exc:  # the probe must keep going through the whole table
         return ProbeResult(case, False, error=str(exc))
-    mismatches = compare_state(case, state)
+    mismatches = compare_state(case, state, model_table)
     return ProbeResult(case, not mismatches, mismatches)
 
 
-async def _run(serial: str | None) -> int:
+async def _run(serial: str | None, model_name: str = "hero10") -> int:
     from open_gopro import WiredGoPro
 
+    model_table = model_by_name(model_name).table
     gopro = WiredGoPro(serial)
     await gopro.open()
     try:
-        results = [await _apply_case(gopro, case) for case in probe_cases()]
+        results = [
+            await _apply_case(gopro, case, model_table)
+            for case in probe_cases(model_table.ROWS)
+        ]
     finally:
         await gopro.close()
     print(format_report(results))
@@ -132,8 +148,14 @@ def main() -> None:
         default=None,
         help="Camera serial number (auto-discovered if omitted)",
     )
+    parser.add_argument(
+        "--model",
+        choices=sorted(MODELS),
+        default="hero10",
+        help="Camera model whose table is probed (default hero10)",
+    )
     args = parser.parse_args()
-    raise SystemExit(asyncio.run(_run(args.serial)))
+    raise SystemExit(asyncio.run(_run(args.serial, args.model)))
 
 
 if __name__ == "__main__":

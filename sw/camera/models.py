@@ -15,7 +15,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from types import ModuleType
 
-from sw.camera import hero10_table
+from sw.camera import hero10_table, hero13_table
 from sw.camera.modes import ModeCatalog
 
 
@@ -55,6 +55,14 @@ MODELS: dict[str, CameraModel] = {
         table=hero10_table,
         # Firmware H21.01.01.62.00 loses the USB preview if a recording starts
         # while it runs (see sw/livestream.py).
+        pause_preview_while_recording=True,
+    ),
+    "hero13": CameraModel(
+        name="hero13",
+        display_name="HERO13 Black",
+        table=hero13_table,
+        # Not tested yet: pause until a hardware check shows the preview
+        # survives a recording.
         pause_preview_while_recording=True,
     ),
 }
