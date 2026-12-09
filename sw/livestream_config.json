@@ -20,11 +20,11 @@
     "resolution": "4K",
     "fps": 120,
     "lens": "Wide",
-    "zoom": 0
+    "zoom": 47
   },
   "flash_enabled": true,
   "fades_enabled": true,
-  "motion": "updownup_land",
+  "motion": "updownup_port",
   "robot": {
     "pre_roll_s": 0.1,
     "camera_start_delay_s": -0.1
@@ -40,7 +40,7 @@
     "serial": "C3461326359827",
     "port": 8554,
     "label": "TPV camera",
-    "preview": true,
+    "preview": false,
     "pause_preview_while_recording": true,
     "video_mode": {
       "ratio": "16:9",
