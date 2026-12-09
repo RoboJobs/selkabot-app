@@ -133,6 +133,16 @@ def load_rig_config(data: dict, overrides: Overrides = Overrides()) -> RigConfig
     ) or model_by_name(DEFAULT_FPV_MODEL)
     fpv_serial = _serial(overrides.fpv_serial or fpv_block.get("serial"), "fpv_camera")
     fpv_port = overrides.fpv_port or _port(fpv_block, DEFAULT_FPV_PORT, "fpv_camera")
+    fixed = fpv_model.fixed_preview_port
+    if fixed is not None and fpv_port != fixed:
+        logger.warning(
+            "The %s always streams its preview to port %d; using it for the FPV "
+            "camera instead of %d",
+            fpv_model.display_name,
+            fixed,
+            fpv_port,
+        )
+        fpv_port = fixed
 
     preroll_keep_s = _number(
         tpv_block, "preroll_keep_s", DEFAULT_PREROLL_KEEP_S, *PREROLL_KEEP_RANGE_S,
@@ -145,6 +155,27 @@ def load_rig_config(data: dict, overrides: Overrides = Overrides()) -> RigConfig
     tpv = None
     if not overrides.no_tpv:
         tpv = _load_tpv(tpv_block, overrides, fpv_serial, fpv_port)
+        if tpv is not None and tpv.spec.port == fpv_port:
+            # The TPV model insists on the FPV port (e.g. a HERO10 as TPV): move
+            # the FPV preview to the TPV camera's configured port instead.
+            if fpv_model.fixed_preview_port is not None:
+                logger.warning(
+                    "TPV camera disabled: both cameras stream their preview to "
+                    "port %d and cannot share it",
+                    fpv_port,
+                )
+                tpv = None
+            else:
+                fpv_port = _port(tpv_block, DEFAULT_TPV_PORT, "tpv_camera")
+                if fpv_port == tpv.spec.port:
+                    fpv_port = DEFAULT_TPV_PORT
+                logger.info(
+                    "The %s (TPV) always streams to port %d; the FPV preview "
+                    "uses port %d",
+                    tpv.spec.model.display_name,
+                    tpv.spec.port,
+                    fpv_port,
+                )
     elif tpv_block:
         logger.info("TPV camera disabled on the command line (--no-tpv)")
     return RigConfig(fpv_model, fpv_serial, fpv_port, tpv, preroll_keep_s)
@@ -177,7 +208,9 @@ def _load_tpv(
         )
         return None
     port = _port(block, DEFAULT_TPV_PORT, where)
-    if port == fpv_port:
+    if model.fixed_preview_port is not None:
+        port = model.fixed_preview_port  # the caller resolves a clash with FPV
+    elif port == fpv_port:
         logger.warning(
             "TPV camera disabled: %s.port %d is the FPV preview port", where, port
         )

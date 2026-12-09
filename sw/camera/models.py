@@ -31,6 +31,8 @@ class CameraModel:
             model is known to keep its USB preview through a recording.
         info_names: Model names the camera may report through get_camera_info,
             used to check that the configured model is the connected one.
+        fixed_preview_port: The UDP port the camera always streams its preview
+            to, ignoring the port it is asked for; None if it honours it.
     """
 
     name: str
@@ -38,6 +40,7 @@ class CameraModel:
     table: ModuleType
     pause_preview_while_recording: bool = True
     info_names: tuple[str, ...] = ()
+    fixed_preview_port: int | None = None
 
     def build_catalog(self) -> ModeCatalog:
         return self.table.build_catalog()
@@ -56,13 +59,16 @@ MODELS: dict[str, CameraModel] = {
         # Firmware H21.01.01.62.00 loses the USB preview if a recording starts
         # while it runs (see sw/livestream.py).
         pause_preview_while_recording=True,
+        # It streams the preview to 8554 whatever port it is asked for
+        # (hardware check, 2026-12-09).
+        fixed_preview_port=8554,
     ),
     "hero13": CameraModel(
         name="hero13",
         display_name="HERO13 Black",
         table=hero13_table,
-        # Not tested yet: pause until a hardware check shows the preview
-        # survives a recording.
+        # Its preview stops while it records (hardware check, 2026-12-09); it
+        # comes back afterwards on its own, so pausing loses nothing.
         pause_preview_while_recording=True,
     ),
 }

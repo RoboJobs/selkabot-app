@@ -164,3 +164,30 @@ def test_roles_can_swap_models():
     )
     assert rig.fpv_model.name == "hero13"
     assert rig.tpv is not None and rig.tpv.spec.model.name == "hero10"
+
+
+def test_hero10_as_tpv_gets_its_fixed_port_and_fpv_moves():
+    # The HERO10 streams its preview to 8554 whatever port it is asked for.
+    rig = load_rig_config(
+        {
+            "fpv_camera": {"model": "hero13", "serial": "456"},
+            "tpv_camera": {"model": "hero10", "serial": "123"},
+        }
+    )
+    assert rig.tpv is not None
+    assert (rig.tpv.spec.port, rig.fpv_port) == (8554, 8556)
+
+
+def test_hero10_as_fpv_always_uses_8554():
+    rig = load_rig_config({"fpv_camera": {"port": 9000}, "tpv_camera": TPV_BLOCK})
+    assert rig.fpv_port == 8554
+    assert rig.tpv is not None and rig.tpv.spec.port == 8556
+
+
+def test_two_hero10s_cannot_share_the_preview_port():
+    rig = load_rig_config(
+        {"tpv_camera": {"model": "hero10", "serial": "123"}},
+        Overrides(fpv_serial="456"),
+    )
+    assert rig.tpv is None
+    assert rig.fpv_port == 8554

@@ -514,3 +514,25 @@ def test_preview_toggle_hides_an_unavailable_tpv_camera_for_the_next_connect(
     ui.tpv_button.invoke()
     wait_for(ui, lambda: tpv_state(ui) is S.IDLE)
     assert camera.preview_wanted is False  # the new connect keeps it off
+
+
+def test_tpv_stop_without_answer_is_recorded_as_unknown(make_app):
+    camera = FakeCamera()
+    ui, controller, _, log = make_app(camera=camera)
+    wait_for(ui, lambda: tpv_state(ui) is S.IDLE)
+    record(ui, controller)
+    wait_for(ui, lambda: tpv_state(ui) is S.RECORDING)
+    camera.gates["stop"].clear()  # the link is gone: no answer
+    current = ui._takes.take
+    stop(ui, controller)
+    original = finish_fpv_download(ui, controller, current)
+    wait_for(ui, lambda: take.TPV not in current.pending)
+    assert_fpv_take_is_normal(current, original, log)
+    final = take.read_take(current.manifest_path)
+    assert final.tpv.outcome is take.Outcome.UNKNOWN
+    assert "no answer" in final.tpv.stop_error
+    assert final.status is take.Status.INCOMPLETE
+    camera.gates["stop"].set()  # the late answer corrects the manifest
+    wait_for(ui, lambda: take.read_take(current.manifest_path).tpv.stop is not None)
+    late = take.read_take(current.manifest_path)
+    assert late.tpv.outcome is take.Outcome.RECORDED and late.tpv.stop_error is None

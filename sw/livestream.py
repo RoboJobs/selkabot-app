@@ -1844,6 +1844,9 @@ class LivestreamApp:
             elif failed:
                 cam.stop_error = report.error
                 cam.outcome = take.Outcome.UNKNOWN  # may still be recording
+            elif cam.stop is None:  # deadline: a late answer replaces this
+                cam.stop_error = "no answer from the camera to the stop command"
+                cam.outcome = take.Outcome.UNKNOWN
         elif cmd is TpvCmd.DOWNLOAD and report.kind is not ReportKind.DEADLINE:
             done = set(report.value or [])
             for entry in cam.files:
