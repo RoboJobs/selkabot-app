@@ -178,6 +178,7 @@ def test_full_window_locks_the_selector_until_connected_then_enables_it(
 
     class FakeController:
         catalog = table.build_catalog()
+        fpv = SimpleNamespace(clock=None)
         fpv_model = model_by_name("hero10")
         port = 8554
 
@@ -258,6 +259,7 @@ def test_window_starts_on_the_saved_mode(root, monkeypatch, tmp_path):
 
     class FakeController:
         catalog = table.build_catalog()
+        fpv = SimpleNamespace(clock=None)
         fpv_model = model_by_name("hero10")
         port = 8554
         output_dir = tmp_path

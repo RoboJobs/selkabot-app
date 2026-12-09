@@ -62,6 +62,7 @@ from PIL import Image, ImageTk
 
 from sw import shotcut_watermark
 from sw.camera import take
+from sw.camera.clip_time import ClipTime, ClipTimeError, read_clip_time
 from sw.camera.gopro_camera import (
     CameraSpec,
     GoProCamera,
@@ -137,6 +138,16 @@ WINDOW_GUTTER = 8  # outer padding of the window's rows (padx=8)
 # Narrowest the window may go: at this width every control row is at most two rows
 # tall, which leaves room for the preview on a 480 px high screen.
 MIN_WINDOW_WIDTH = 560
+
+
+def _clip_start(path: Path) -> ClipTime | None:
+    """The clip's start time from its timecode, or None (logged) if it has none.
+    A missing timecode only means the TPV clip cannot be lined up by timecode."""
+    try:
+        return read_clip_time(path)
+    except ClipTimeError as e:
+        logger.warning("No clock timecode in %s: %s", path.name, e)
+        return None
 
 
 @dataclass
@@ -1431,6 +1442,7 @@ class LivestreamApp:
             model=model.name,
             label="FPV camera",
             serial=self._fpv_serial,
+            clock=self.controller.fpv.clock,
         )
         current = self._takes.begin(clip_dir, self.preroll_keep_s, {take.FPV: fpv})
         # A TPV camera can only join when idle, so the previous take's TPV part
@@ -1445,6 +1457,7 @@ class LivestreamApp:
                     label=spec.label,
                     serial=self.tpv.serial,
                     preroll=self.tpv.tpv.preroll,
+                    clock=self.tpv.clock,
                 ),
             )
             self._tpv_take = current
@@ -1527,6 +1540,8 @@ class LivestreamApp:
                 for entry, clip in zip(current.fpv.files, clips):
                     entry.local_file = clip.original
                     entry.downloaded = True
+                if clips and current.fpv.timecode is None:
+                    current.fpv.timecode = _clip_start(clips[0].original)
                 self._takes.close()
             self._maybe_download_tpv()
             link = ""
@@ -1854,6 +1869,9 @@ class LivestreamApp:
             for entry in cam.files:
                 if entry.camera_file in done:
                     entry.downloaded = True
+            first = cam.files[0] if cam.files else None
+            if cam.timecode is None and first and first.downloaded and first.local_file:
+                cam.timecode = _clip_start(first.local_file)
             if failed:
                 cam.download_error = report.error
             self._release_tpv(current)

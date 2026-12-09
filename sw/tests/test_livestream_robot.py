@@ -58,6 +58,7 @@ class FakeController:
     them by coroutine name ("start_recording", "stop_recording", ...)."""
 
     catalog = table.build_catalog()
+    fpv = SimpleNamespace(clock=None)
     fpv_model = model_by_name("hero10")
     port = 8554
 

@@ -20,6 +20,7 @@ class FakeCamera:
     """Each command waits on its gate (set = answer at once) and may fail."""
 
     def __init__(self):
+        self.clock = None
         self.gates = {name: threading.Event() for name in ("connect", "start", "stop")}
         for gate in self.gates.values():
             gate.set()

@@ -83,6 +83,8 @@ class Report:
     value: Any = None
     error: str | None = None
     late: bool = False
+    # CONNECT only: how the camera's clock was set (ClockSync, or None).
+    clock: Any = None
 
     def event(self) -> Event:
         """The tpv_state event for this report."""
@@ -238,7 +240,8 @@ class TpvWorker:
             value = getattr(e, "partial", None)
             report = Report(Kind.FAILED, job.cmd, value, _reason(e))
         else:
-            report = Report(Kind.DONE, job.cmd, value)
+            clock = self.camera.clock if job.cmd is Cmd.CONNECT else None
+            report = Report(Kind.DONE, job.cmd, value, clock=clock)
         with self._lock:
             if job.timer is not None:
                 job.timer.cancel()
