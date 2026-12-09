@@ -29,6 +29,7 @@ class FakeWired:
         self.identifier = "GP-FAKE"
         self.log: list[object] = []
         self.state: dict = {}
+        self.media = {"GX010001.MP4"}
         FakeWired.instances.append(self)
         self.http_setting = SimpleNamespace(
             video_resolution=_Setting(self, "resolution", SettingId.VIDEO_RESOLUTION),
@@ -92,6 +93,23 @@ class _Command:
 
     async def set_date_time(self, date_time, tz_offset=0, is_dst=False):
         self._gopro.log.append("set_date_time")
+        return Resp(True)
+
+    async def set_shutter(self, shutter):
+        on = shutter == constants.Toggle.ENABLE
+        self._gopro.log.append("shutter_on" if on else "shutter_off")
+        if not on:
+            self._gopro.media.add("GX010002.MP4")
+        return Resp(True)
+
+    async def get_media_list(self):
+        files = [SimpleNamespace(filename=f) for f in sorted(self._gopro.media)]
+        resp = Resp(True)
+        resp.data = SimpleNamespace(files=files)
+        return resp
+
+    async def download_file(self, camera_file, local_file):
+        self._gopro.log.append(f"download {camera_file} -> {local_file.name}")
         return Resp(True)
 
     async def set_digital_zoom(self, percent):
@@ -192,3 +210,32 @@ def test_connect_accepts_a_matching_reported_model(controller):
 
 def test_catalog_follows_the_fpv_model(controller):
     assert controller.catalog is controller.fpv.catalog
+
+
+def test_stop_returns_new_files_with_stop_timing_and_download_uses_fpv_names(
+    controller, tmp_path
+):
+    controller.submit(controller.connect(table.DEFAULT_MODE)).result(timeout=5)
+    clip_dir = tmp_path / "event"
+    controller.submit(controller.start_recording(clip_dir, None, None, None)).result(
+        timeout=5
+    )
+    stopped = controller.submit(controller.stop_recording()).result(timeout=5)
+    assert stopped.files == ["GX010002.MP4"]
+    assert stopped.stop.sent <= stopped.stop.ok
+    manifest = clip_dir / "20261209_152951_take.json"
+    clips = controller.submit(
+        controller.download(
+            stopped.files,
+            lambda message: None,
+            stamp="20261209_152951",
+            take_manifest=manifest,
+        )
+    ).result(timeout=5)
+    (clip,) = clips
+    assert clip.original.name == "20261209_152951_fpv_GX010002_original.mp4"
+    assert clip.watermarked.name == "20261209_152951_fpv_GX010002_watermarked.mp4"
+    assert clip.key == "event/20261209_152951_fpv_GX010002_watermarked.mp4"
+    assert clip.take_manifest == manifest
+    log = FakeWired.instances[-1].log
+    assert "download GX010002.MP4 -> 20261209_152951_fpv_GX010002_original.mp4" in log

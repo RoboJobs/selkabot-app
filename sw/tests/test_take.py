@@ -1,6 +1,7 @@
 """Tests for the take manifest contract (sw/camera/take.py)."""
 
 import json
+from datetime import datetime, timezone
 
 import pytest
 
@@ -13,6 +14,9 @@ from sw.camera.take import (
     Status,
     Take,
     TakeFile,
+    TakeRecorder,
+    clip_base,
+    is_role_file,
     read_take,
 )
 
@@ -221,3 +225,58 @@ def test_finish_ignores_a_tpv_that_never_started(tmp_path):
     )
     take.finish()
     assert take.status is Status.COMPLETE
+
+
+# -- naming -----------------------------------------------------------------------
+
+
+def test_clip_base_carries_stamp_role_and_camera_file():
+    assert clip_base("20261209_152951", FPV, "100GOPRO/GX010123.MP4") == (
+        "20261209_152951_fpv_GX010123"
+    )
+    assert clip_base("20261209_152951", TPV, "GX010045.MP4") == (
+        "20261209_152951_tpv_GX010045"
+    )
+
+
+def test_is_role_file():
+    assert is_role_file("20261209_152951_tpv_GX010045_original.mp4", TPV)
+    assert not is_role_file("20261209_152951_fpv_GX010123_original.mp4", TPV)
+    assert not is_role_file("20261209_152951_GX010123_original.mp4", TPV)  # legacy
+
+
+# -- TakeRecorder -------------------------------------------------------------------
+
+
+def test_recorder_stamps_the_take_at_its_first_start(tmp_path):
+    recorder = TakeRecorder()
+    now = datetime(2026, 12, 9, 15, 29, 51, tzinfo=timezone.utc)
+    take = recorder.begin(tmp_path, 2.5, {FPV: _fpv(tmp_path)}, now=now)
+    assert take.stamp == "20261209_152951"
+    assert take.started_at == "2026-12-09T15:29:51+00:00"
+    assert recorder.take is take
+
+
+def test_recorder_close_writes_the_final_status_and_forgets_the_take(tmp_path):
+    recorder = TakeRecorder()
+    recorder.begin(tmp_path, 2.5, {FPV: _fpv(tmp_path)})
+    path = recorder.close()
+    assert recorder.take is None
+    assert read_take(path).status is Status.COMPLETE
+
+
+def test_recorder_never_raises_on_a_bad_take(tmp_path, caplog):
+    recorder = TakeRecorder()
+    recorder.begin(tmp_path, 2.5, {FPV: _fpv(tmp_path, start=None)})
+    assert recorder.save() is None  # no FPV start: nothing to write
+    assert "not written" in caplog.text
+    assert recorder.close() is None and recorder.take is None
+    assert not list(tmp_path.glob("*_take.json"))
+
+
+def test_recorder_discard_writes_nothing(tmp_path):
+    recorder = TakeRecorder()
+    recorder.begin(tmp_path, 2.5, {FPV: _fpv(tmp_path)})
+    recorder.discard()
+    assert recorder.close() is None
+    assert not list(tmp_path.iterdir())

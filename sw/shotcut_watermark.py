@@ -49,6 +49,7 @@ from typing import Any
 
 import yaml
 
+from sw.camera.take import TPV, is_role_file
 from sw.shotcut_pipeline import (
     DEFAULT_CHUNKS,
     DEFAULT_OUTPUT_FPS,
@@ -336,11 +337,14 @@ def batch(
 ) -> list[Path]:
     """Edit each original recording without an existing output, unless redoing.
 
-    Jobs are rendered concurrently; this is useful for the legacy single-threaded
-    interpolation path.
+    TPV (tripod camera) originals are skipped: they are raw footage for the
+    double-camera edit, not customer videos. Jobs are rendered concurrently;
+    this is useful for the legacy single-threaded interpolation path.
     """
     todo = []
     for original in sorted(folder.glob(f"*{ORIGINAL_SUFFIX}")):
+        if is_role_file(original.name, TPV):
+            continue
         output = watermarked_name(original)
         if output.exists() and not redo:
             _emit(progress, f"skipping {original.name}: {output.name} exists")

@@ -17,8 +17,10 @@ from __future__ import annotations
 
 import enum
 import json
+import logging
 import os
 from dataclasses import dataclass, field
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -28,6 +30,22 @@ FPV = "fpv"
 TPV = "tpv"
 ROLES = (FPV, TPV)
 SYNC_SHUTTER_TIMES = "shutter_times"
+DEFAULT_PREROLL_KEEP_S = 2.5
+PREROLL_KEEP_RANGE_S = (0.0, 10.0)
+
+logger = logging.getLogger(__name__)
+
+
+def clip_base(stamp: str, role: str, camera_file: str) -> str:
+    """Local file name stem for one camera file of a take, e.g.
+    "20261209_152951_fpv_GX010123". Originals add "_original.mp4", the
+    watermarked FPV copy "_watermarked.mp4"."""
+    return f"{stamp}_{role}_{Path(camera_file).stem}"
+
+
+def is_role_file(name: str, role: str) -> bool:
+    """True if a local file name belongs to `role` (has its "_<role>_" marker)."""
+    return f"_{role}_" in name
 
 
 class Outcome(enum.Enum):
@@ -336,3 +354,57 @@ def _camera_from_dict(role: str, raw: dict[str, Any], clip_dir: Path) -> CameraT
             for f in raw.get("files", [])
         ],
     )
+
+
+class TakeRecorder:
+    """Holds the open take and writes its manifest.
+
+    The single writer of the manifest: call it from one thread only (the Tk
+    thread), and post results from camera threads to that thread first. A
+    failed write is logged and never raised, so the manifest can never break
+    the FPV recording flow.
+    """
+
+    def __init__(self) -> None:
+        self.take: Take | None = None
+
+    def begin(
+        self,
+        clip_dir: Path,
+        preroll_keep_s: float,
+        cameras: dict[str, CameraTake],
+        now: datetime | None = None,
+    ) -> Take:
+        """Open a take; its stamp is the wall clock time of this first start."""
+        now = now or datetime.now().astimezone()
+        self.take = Take(
+            stamp=now.strftime("%Y%m%d_%H%M%S"),
+            started_at=now.isoformat(timespec="seconds"),
+            clip_dir=clip_dir,
+            preroll_keep_s=preroll_keep_s,
+            cameras=cameras,
+        )
+        return self.take
+
+    def discard(self) -> None:
+        """Forget the open take without writing it (nothing was recorded)."""
+        self.take = None
+
+    def save(self) -> Path | None:
+        """Write the open take's manifest; None (logged) if it cannot be written."""
+        if self.take is None:
+            return None
+        try:
+            return self.take.write()
+        except (OSError, ValueError) as e:
+            logger.warning("Take manifest not written: %s", e)
+            return None
+
+    def close(self) -> Path | None:
+        """Set the final status, write the manifest and forget the take."""
+        if self.take is None:
+            return None
+        self.take.finish()
+        path = self.save()
+        self.take = None
+        return path

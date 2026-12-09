@@ -145,6 +145,7 @@ class Clip:
     motion_offset_s: float = 0.0
     slow_motion_percent: float | None = None  # None: use the config file
     exposure: float | None = None  # stops; None: use the config file
+    take_manifest: Path | None = None  # <stamp>_take.json of this clip's take
 
 
 class PostProcessor:
@@ -267,6 +268,15 @@ class PreviewReader:
                 time.sleep(0.5)
 
 
+@dataclass(frozen=True)
+class StoppedRecording:
+    """What GoProController.stop_recording found: the new camera files (long
+    recordings are split into chapters) and when the stop took effect."""
+
+    files: list[str]
+    stop: take.ShutterTimes | None = None
+
+
 class GoProController:
     """Runs the FPV camera (the one on the robot) on a dedicated asyncio loop thread.
 
@@ -313,6 +323,10 @@ class GoProController:
         """The FPV camera's modes: the window's mode rows show only these."""
         return self.fpv.catalog
 
+    @property
+    def fpv_model(self) -> CameraModel:
+        return self.fpv.spec.model
+
     def submit(self, coro: Coroutine[Any, Any, Any]) -> concurrent.futures.Future:
         """Schedule a coroutine on the camera loop from any thread."""
         return asyncio.run_coroutine_threadsafe(coro, self._loop)
@@ -356,11 +370,11 @@ class GoProController:
         times = await self.fpv.start_shutter()
         return times.sent, times.ok
 
-    async def stop_recording(self) -> list[str]:
+    async def stop_recording(self) -> StoppedRecording:
         """Stop recording, resume the preview and return the new media files on the
-        camera."""
-        _times, new_files = await self.fpv.stop_shutter()
-        return new_files
+        camera, with the stop timing."""
+        times, new_files = await self.fpv.stop_shutter()
+        return StoppedRecording(new_files, times)
 
     async def download(
         self,
@@ -368,18 +382,21 @@ class GoProController:
         progress: Callable[[str], None],
         motion: str | None = None,
         motion_offset_s: float = 0.0,
+        stamp: str | None = None,
+        take_manifest: Path | None = None,
     ) -> list[Clip]:
         """Download each camera file and return the clips to post-process.
 
-        The original download is kept as `<name>_original.mp4`; the watermarked copy is
-        `<name>_watermarked.mp4`, written later by the PostProcessor.
+        Files are named `<stamp>_fpv_<camera file>_original.mp4`; the watermarked
+        copy is `..._watermarked.mp4`, written later by the PostProcessor. `stamp`
+        is the take's (default: now).
         """
         self._clip_dir.mkdir(parents=True, exist_ok=True)
-        stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+        stamp = stamp or datetime.now().strftime("%Y%m%d_%H%M%S")
         clips: list[Clip] = []
         for i, camera_file in enumerate(camera_files, start=1):
             label = f"({i}/{len(camera_files)})"
-            base = f"{stamp}_{Path(camera_file).stem}"
+            base = take.clip_base(stamp, take.FPV, camera_file)
             original = self._clip_dir / f"{base}_original.mp4"
             watermarked = self._clip_dir / f"{base}_watermarked.mp4"
             qr_file = self._clip_dir / f"{base}_qr.png"
@@ -398,6 +415,7 @@ class GoProController:
                     fadeout_image=self._fadeout_image,
                     motion=motion,
                     motion_offset_s=motion_offset_s,
+                    take_manifest=take_manifest,
                 )
             )
         return clips
@@ -735,6 +753,9 @@ class LivestreamApp:
         self._motion_offset_s: float | None = None
         # (slow_motion_percent, exposure) when the current recording started
         self._edit_snapshot: tuple[float, float] | None = None
+        # The open take and its manifest (single writer, Tk thread only).
+        self._takes = take.TakeRecorder()
+        self._fpv_serial: str | None = None
         self._photo: ImageTk.PhotoImage | None = None
         self._last_frame: Any = None
         self._qr_window: tk.Toplevel | None = None
@@ -917,6 +938,7 @@ class LivestreamApp:
         self.controller.submit(coro).add_done_callback(done)
 
     def _on_connected(self, serial: str) -> None:
+        self._fpv_serial = serial
         # ffmpeg needs several seconds to probe the stream before the first frame.
         self._show_message("Starting preview...")
         self.reader.start()
@@ -1194,11 +1216,17 @@ class LivestreamApp:
             watermark_image = image or None
         fadein_path = self._fade_image_path(self.fadein_image)
         fadeout_path = self._fade_image_path(self.fadeout_image)
+        self._begin_take(clip_dir)
 
         def started(result: None) -> None:
             self._on_recording_started(result)
             if on_started:
                 on_started()
+
+        def failed(error: Exception) -> None:
+            self._takes.discard()  # nothing was recorded
+            if on_failed:
+                on_failed(error)
 
         self._run(
             self.controller.start_recording(
@@ -1206,9 +1234,20 @@ class LivestreamApp:
             ),
             status,
             started,
-            on_failed,
+            failed,
         )
         return True
+
+    def _begin_take(self, clip_dir: Path) -> None:
+        """Open the take that this recording belongs to."""
+        model = self.controller.fpv_model
+        fpv = take.CameraTake(
+            role=take.FPV,
+            model=model.name,
+            label="FPV camera",
+            serial=self._fpv_serial,
+        )
+        self._takes.begin(clip_dir, take.DEFAULT_PREROLL_KEEP_S, {take.FPV: fpv})
 
     def _stop_recording(self) -> None:
         """Stop the GoPro recording, at most once per recording."""
@@ -1237,6 +1276,10 @@ class LivestreamApp:
         if isinstance(result, tuple) and len(result) == 2:
             self._shutter_times = result
             sent, ok = result
+            if self._takes.take is not None:
+                fpv = self._takes.take.fpv
+                fpv.start = take.ShutterTimes(sent, ok)
+                fpv.outcome = take.Outcome.RECORDED
             _timing_print(
                 f"shutter sent {sent:.3f}, camera answered {ok:.3f} "
                 f"(took {(ok - sent) * 1000:.0f} ms); times below are "
@@ -1244,11 +1287,28 @@ class LivestreamApp:
             )
         self._show_paused()
 
-    def _on_recording_stopped(self, camera_files: list[str]) -> None:
+    def _on_recording_stopped(self, stopped: StoppedRecording) -> None:
         self._recording = False
         if self._ui_state is us.UiState.STOPPING:
             self._robot_event(us.Ev.RECORDING_STOPPED)
+        camera_files = stopped.files
+        offset = self._motion_offset_s
+        if offset is None:
+            offset = self.robot_settings.pre_roll_s
+            logger.info(
+                "Motion start not measured; assuming the pre-roll %.3f s", offset
+            )
+        current = self._takes.take
+        if current is not None:
+            current.fpv.stop = stopped.stop
+            current.fpv.files = [take.TakeFile(f) for f in camera_files]
+            current.motion = self._motion
+            current.motion_offset_s = offset
+            self._takes.save()
         if not camera_files:
+            if current is not None:
+                current.fpv.download_error = "no new file was found on the camera"
+            self._takes.close()
             self.status.set(
                 "Recording stopped, but no new file was found on the camera."
             )
@@ -1260,6 +1320,11 @@ class LivestreamApp:
         percent, exposure = self._edit_snapshot or self._edit_values()
 
         def done(clips: list[Clip]) -> None:
+            if current is not None and current is self._takes.take:
+                for entry, clip in zip(current.fpv.files, clips):
+                    entry.local_file = clip.original
+                    entry.downloaded = True
+                self._takes.close()
             link = ""
             clips = [
                 dataclasses.replace(c, slow_motion_percent=percent, exposure=exposure)
@@ -1280,16 +1345,23 @@ class LivestreamApp:
                 self.postprocessor.submit(clip)
             self.status.set(f"Watermarking {len(clips)} clip(s) in background…{link}")
 
-        offset = self._motion_offset_s
-        if offset is None:
-            offset = self.robot_settings.pre_roll_s
-            logger.info(
-                "Motion start not measured; assuming the pre-roll %.3f s", offset
-            )
+        def failed(error: Exception) -> None:
+            if current is not None and current is self._takes.take:
+                current.fpv.download_error = str(error)
+                self._takes.close()
+
         self._run(
-            self.controller.download(camera_files, progress, self._motion, offset),
+            self.controller.download(
+                camera_files,
+                progress,
+                self._motion,
+                offset,
+                stamp=current.stamp if current is not None else None,
+                take_manifest=current.manifest_path if current is not None else None,
+            ),
             "Transferring video from camera…",
             done,
+            failed,
         )
 
     def _on_processed(self, shared: Shared) -> None:

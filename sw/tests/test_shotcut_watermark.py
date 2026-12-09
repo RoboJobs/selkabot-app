@@ -115,7 +115,14 @@ def test_config_load_save_merges_and_tolerates_errors(tmp_path):
 
 @pytest.mark.parametrize(
     "original, expected",
-    [("x_original.mp4", "x_watermarked.mp4"), ("x.mp4", "x_watermarked.mp4")],
+    [
+        ("x_original.mp4", "x_watermarked.mp4"),
+        ("x.mp4", "x_watermarked.mp4"),
+        (
+            "20261209_152951_fpv_GX010123_original.mp4",
+            "20261209_152951_fpv_GX010123_watermarked.mp4",
+        ),
+    ],
 )
 def test_watermarked_name(original, expected):
     assert w.watermarked_name(Path(original)).name == expected
@@ -150,6 +157,17 @@ def test_batch_skips_existing_and_supports_redo(monkeypatch, tmp_path):
     assert len(calls) == 1
     w.batch(tmp_path, EditSettings(), redo=True, jobs=2)
     assert len(calls) == 3
+
+
+def test_batch_skips_tpv_originals(monkeypatch, tmp_path):
+    fpv = tmp_path / "20261209_152951_fpv_GX010123_original.mp4"
+    tpv = tmp_path / "20261209_152951_tpv_GX010045_original.mp4"
+    fpv.touch()
+    tpv.touch()
+    calls = []
+    monkeypatch.setattr(w, "add_watermark", lambda *args: calls.append(args) or args[1])
+    assert w.batch(tmp_path, EditSettings(), jobs=1) == [w.watermarked_name(fpv)]
+    assert [c[0] for c in calls] == [fpv]
 
 
 def test_settings_values_only_overrides_explicit_flags():
