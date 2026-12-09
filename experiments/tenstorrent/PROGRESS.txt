@@ -63,3 +63,35 @@ Character-model milestone:
   failed (tensor vs PIL), and retry image was corrupted. Discovered warmup
   changes scheduler/latent state; restoring img2img inputs after warmup before
   further assessment. Do not treat that trial as a quality-validated effect.
+
+Successful diffusion milestone:
+- sw/ttfx_diffusion_tt.py, Animagine XL 3.1 via native TTNN SDXL img2img.
+- Correct warmup handling was essential: regenerate image latents/timesteps
+  AFTER compile_image_processing, as in upstream demo. The original refiner
+  trial did not do this and produced a corrupted image. Fixed in saved trial.
+- Actual source: /home/juan/Downloads/69.mp4, t=2s, portrait crop 1020 230 490 490.
+- Three-frame prompt cycle produced good anime and fantasy-armour portraits.
+  Superhero sample obscured/distorted the face: rejected. Updated hero prompt
+  is not yet visually validated. Source identity/background details can change.
+- /home/juan/Pictures/69-diffusion-comparison.jpg compares source/anime/fantasy.
+- Three-frame run: 141.21s total; first inference 83.02s including warmup;
+  subsequent frames 3.23s, including changed prompt encoding.
+- Four consecutive frames with one anime prompt: 93.62s total on cached kernels;
+  first frame 46.24s including warmup, later frames 3.13–3.16s.
+  Host process CPU time later frames ~3.15s/frame: approximately one CPU core
+  remains busy, despite all neural networks executing on P100a. This is NOT
+  zero-CPU inference. Weight loading and cold compilation have extra host cost.
+- Four-frame file: /home/juan/Pictures/69-anime-final.mp4, 1024x1024 H264,
+  12fps playback, 0.333s. Individual frames and timing JSON saved beside it.
+- Visual check: clear anime character conversion; clothing/background details
+  change between consecutive frames. Suitable for brief flash inserts or held
+  keyframes, not yet temporally coherent continuous video.
+- Native TTNN environment + usage recorded in RUNNING.txt. Each invocation
+  reloads the model; a persistent worker would be needed for warm per-job latency.
+- Sketch P100a 8-frame run completed: first 68.35s, warm ~0.52s/frame.
+  XLA counters report 14 scalar reads; no neural aten fallback counters recorded.
+- Baseline commits: 28a2afb (segmentation/style), d437af5 (portrait GAN runner).
+
+Shotcut validation: sw.shotcut_pipeline.edit_clip rendered the four-frame
+1024x1024, 12fps anime MP4 successfully to
+/home/juan/Pictures/69-anime-shotcut.mp4 (H264).

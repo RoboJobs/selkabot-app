@@ -1,0 +1,83 @@
+P100a image effects — saved experiments
+
+Preferred character transformation: sw.ttfx_diffusion_tt (native TTNN).
+This uses Animagine XL 3.1, an SDXL anime checkpoint. Neural text encoding,
+image encoding, denoising and image decoding run on the accelerator. Host work
+includes weight loading, tokenization, noise/scheduler arithmetic and video IO.
+Torch CPU threads are limited to one; cold kernel compilation uses host tools.
+
+Run from /home/juan/repos/photobot:
+
+TT_METAL_ARCH_NAME=blackhole PYTHONPATH=/home/juan/repos/tt-metal \
+  /home/juan/repos/tt-metal/.venv/bin/python -m sw.ttfx_diffusion_tt \
+  --in /home/juan/Downloads/69.mp4 \
+  --out /home/juan/Pictures/my-anime-transition.mp4 \
+  --start 2 --crop 1020 230 490 490 --max-frames 4 \
+  --steps 24 --strength 0.7 --preset anime
+
+The crop is X Y width height, measured in source pixels. Those coordinates
+are for 69.mp4 around 2 seconds, not arbitrary videos. This is a manually
+chosen portrait insert, not an automatic face tracker. The output is square
+1024x1024 H264, default playback 12fps (four frames = 0.333 seconds), silent.
+Source frames are consecutive; no optical-flow interpolation is performed.
+Individual PNG frames and a timing JSON are also saved beside the video.
+Images are supported too. The default video limit is four frames; maximum nine.
+
+Presets: anime, fantasy, hero, cycle. Presets describe the woman in this demo;
+use --prompt to describe other subjects. --negative-prompt also accepts text.
+Anime and fantasy produced good stills. The first superhero sample distorted
+the face; its prompt was revised, but that revision is not quality-validated.
+The cycle preset is a showcase of different characters, not temporally stable
+motion. Use a single preset for consecutive-frame transitions.
+
+Strength 0.7 gives a strong character change. Lower values retain more source
+structure; identity preservation is not guaranteed. Background details also
+change. Use --seed to vary results; the same seed is reused across frames.
+
+Measured first three-frame Animagine run: 141.21 seconds total including
+loading/warmup; first frame 83.02s including compilation, later frames 3.23s.
+Each CLI invocation reloads the model. Warm timing is for later frames within
+one process; this CLI is not yet a persistent background inference service.
+
+TT-Metal checkout: 72a6e8bd74bfec75aac7efcf3ecf4ec88b6b753f
+Environment: /home/juan/repos/tt-metal/.venv
+  torch 2.7.1+cpu; ttnn 0.65.1rc17.dev4998; diffusers 0.35.1;
+  transformers 4.53.0; safetensors 0.7.0.
+Model revision cached: 483f0c322568ed13697ed01dd0be07204746d12b
+https://huggingface.co/cagliostrolab/animagine-xl-3.1
+
+Alternative faster portrait looks: sw.ttfx_character_tt (TT-XLA).
+
+TT_METAL_ARCH_NAME=blackhole \
+  /home/juan/.venvs/tt-xla-style/bin/python -m sw.ttfx_character_tt \
+  --in /home/juan/Downloads/69.mp4 --out /home/juan/Pictures/my-ghibli.mp4 \
+  --start 2 --crop 1020 230 490 490 --max-frames 8 --style ghibli
+
+Styles ghibli/sketch. Defaults eight frames, 12fps. --composite feathers the
+edited crop back into the full-size frame; otherwise output is the crop.
+Ghibli warmed ~0.60s/frame, sketch ~0.52s/frame. Ghibli smoothed away the eyes
+in this sample; that behavior was also present in the original model reference.
+AnimeGANv3 upstream license permits noncommercial use; commercial use requires
+the author's authorization. Environment snapshot is saved alongside this file.
+
+Older baseline:
+- sw.ttfx_tenstorrent: bokeh and pop (SegFormer, native TTNN).
+- sw.ttfx_faststyle_tt: mosaic/candy/rain_princess/udnie, TT-XLA.
+  Videos limited to the first second; --max-frames can further shorten them.
+- sw.ttfx_animegan_tt: initial AnimeGANv2 experiments, TT-XLA.
+See PROGRESS.txt and each runner's --help for invocation details.
+
+All outputs are ordinary PNG or H264 MP4 and can be inserted into Shotcut.
+The GUI has not been modified. Existing sw.shotcut_pipeline.edit_clip is used
+for compatibility checks. Models and sample media are outside Git; code,
+reproduction notes and measured timings are saved in Git.
+
+Final four-frame anime validation: 93.62s total including initialization;
+46.24s first frame, 3.13–3.16s later frames. Host process CPU time ~3.15s
+per warmed frame (roughly one core busy). Despite identical seeds/prompts,
+clothing/background details vary between frames. Use as a very short flash
+or a held still; no temporal-consistency model is included.
+
+Shotcut validation: sw.shotcut_pipeline.edit_clip rendered the four-frame
+1024x1024, 12fps anime MP4 successfully to
+/home/juan/Pictures/69-anime-shotcut.mp4 (H264).
