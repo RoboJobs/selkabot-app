@@ -223,10 +223,10 @@ short glimpses of the robot at work.
 stay on the FPV footage, exactly as today.
 
 **4. Cut-aways go between the slow-motion windows.**
-- The places where a cut-away may go are the normal-speed stretches between
-  slow-motion windows, plus the stretch after the last one. These sit around
-  the motion's keyframes, where the arm turns or pauses, so they are natural
-  places to cut.
+- A cut-away is **centred on an interior keyframe** of the motion (not the
+  first or last one), where the arm turns or pauses. The keyframe must lie in
+  a normal-speed stretch, not inside a slow-motion window. With 0 % slow
+  motion every interior keyframe qualifies; with 100 % none does.
 - The stretch before the first slow-motion window is left alone, because the
   opening just showed it.
 - At most **2 cut-aways**, of **1 s** each.
@@ -238,7 +238,10 @@ stay on the FPV footage, exactly as today.
 - Each FPV piece around a cut-away must be at least 0.4 s long, to avoid a
   flicker of very short shots. When a stretch is too short for that, it gets
   no cut-away.
-- When there are more places than allowed, the longest stretches win.
+- When there are more candidates than allowed, the keyframes in the longest
+  normal-speed stretches win (the earlier one on a tie).
+- Every cut-away is checked after its frame snapping, in this order: the FPV
+  pieces on both sides, the spacing, the TPV clip covering it, and the share.
 - **Special cases:**
   - **No slow motion** (0 %): the whole clip after the motion starts is one
     normal-speed stretch. The cut-aways go at the motion's inner keyframes
@@ -308,9 +311,10 @@ shot's range in its own clip's time: shot 5 is 2.54 → 3.54 s of the TPV clip.)
 
 What this shows:
 - The tripod share after the opening is 1.0 s out of 10.1 s, or 10 %.
-- A second cut-away (in shot 8) would raise that to 2.0 s out of 11.1 s, or
-  18 %, above the 15 % limit, so only one is used. Longer motions leave
-  room for two.
+- This motion has only one interior keyframe (the last one marks the end of
+  the motion), so only one cut-away is possible. The 15 % limit matters for
+  motions with more keyframes: a second cut-away here would be 2.0 s out of
+  11.1 s, or 18 %, above the limit.
 - Shot 6 is exactly at the 0.4 s minimum after rounding. Motions with
   shorter normal-speed stretches get no cut-away there, unless their
   `render.yaml` places one by hand.
