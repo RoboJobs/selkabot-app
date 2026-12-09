@@ -2,14 +2,15 @@
 
 Source: GoPro's HERO13 Black video settings, limited to the modes that suit a
 camera filming the robot from a tripod (the TPV role) or standing in for the
-HERO10 on the robot: 16:9 at 4K, 2.7K and 1080, 30/60/120 fps, Wide, Linear
-and Linear + Horizon Leveling. The HERO13 uses the same Open GoPro setting IDs
-and 16:9 resolution values as the HERO10.
+HERO10 on the robot. The HERO13 uses the same Open GoPro setting IDs and 16:9
+resolution values as the HERO10.
 
-NOT YET VERIFIED ON THE CAMERA. Run the probe with the camera on USB and remove
-every row it rejects:
-
-    uv run python -m sw.camera_probe --model hero13 [--serial SERIAL]
+Verified on a HERO13 Black (firmware H24.01.02.10.00) with
+`uv run python -m sw.camera_probe --model hero13`. The camera rejects:
+- 2.7K below 240 fps (on the HERO13, 16:9 2.7K is the 240 fps mode only);
+- the Linear + Horizon Leveling lens (horizon leveling is a separate setting
+  on the HERO13).
+Re-run the probe after a firmware update and remove any row it rejects.
 
 Like sw/camera/hero10_table.py this module is data only.
 """
@@ -24,7 +25,6 @@ from open_gopro.models.constants.settings import (
 
 from sw.camera.hero10_table import (
     LENS_LINEAR,
-    LENS_LINEAR_HL,
     LENS_WIDE,
     RATIO_16_9,
     ZOOM_MAX_PERCENT,
@@ -32,12 +32,12 @@ from sw.camera.hero10_table import (
 )
 from sw.camera.modes import NO_ZOOM, ModeCatalog, VideoMode
 
-_LENSES = (LENS_WIDE, LENS_LINEAR, LENS_LINEAR_HL)
+_LENSES = (LENS_WIDE, LENS_LINEAR)
 
 ROWS: tuple[TableRow, ...] = (
     TableRow(RATIO_16_9, "4K", (30, 60, 120), _LENSES, _LENSES),
-    TableRow(RATIO_16_9, "2.7K", (30, 60, 120), _LENSES, _LENSES),
-    TableRow(RATIO_16_9, "1080", (30, 60, 120), _LENSES, _LENSES),
+    TableRow(RATIO_16_9, "2.7K", (240,), _LENSES, _LENSES),
+    TableRow(RATIO_16_9, "1080", (30, 60, 120, 240), _LENSES, _LENSES),
 )
 
 RESOLUTION_ENUM: dict[tuple[str, str], VideoResolution] = {
@@ -47,6 +47,7 @@ RESOLUTION_ENUM: dict[tuple[str, str], VideoResolution] = {
 }
 
 FPS_ENUM: dict[int, FramesPerSecond] = {
+    240: FramesPerSecond.NUM_240_0,
     120: FramesPerSecond.NUM_120_0,
     60: FramesPerSecond.NUM_60_0,
     30: FramesPerSecond.NUM_30_0,
@@ -55,7 +56,6 @@ FPS_ENUM: dict[int, FramesPerSecond] = {
 LENS_ENUM: dict[str, VideoLens] = {
     LENS_WIDE: VideoLens.WIDE,
     LENS_LINEAR: VideoLens.LINEAR,
-    LENS_LINEAR_HL: VideoLens.LINEAR_HORIZON_LEVELING,
 }
 
 DEFAULT_MODE = VideoMode(RATIO_16_9, "4K", 60, LENS_WIDE, NO_ZOOM)

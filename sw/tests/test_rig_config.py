@@ -31,7 +31,7 @@ def test_full_tpv_block():
                 "pause_preview_while_recording": False,
                 "video_mode": {
                     "ratio": "16:9",
-                    "resolution": "2.7K",
+                    "resolution": "1080",
                     "fps": 30,
                     "lens": "Linear",
                     "zoom": 0,
@@ -50,7 +50,7 @@ def test_full_tpv_block():
         TPV, "hero13", "456", 8600, "Tripod",
     )  # fmt: skip
     assert spec.preview is False and spec.pauses_preview is False
-    assert (tpv.video_mode.resolution, tpv.video_mode.fps) == ("2.7K", 30)
+    assert (tpv.video_mode.resolution, tpv.video_mode.fps) == ("1080", 30)
     assert tpv.preroll_max_s == 60
     assert tpv.deadlines == Deadlines(connect=40, start=2, stop=4, preview=5)
     assert rig.preroll_keep_s == 3
