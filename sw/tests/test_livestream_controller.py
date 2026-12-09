@@ -1,4 +1,4 @@
-"""Tests for GoProController's mode handling, against a fake WiredGoPro."""
+"""Tests for GoProController (the FPV camera), against a fake WiredGoPro."""
 
 from types import SimpleNamespace
 
@@ -6,6 +6,7 @@ import pytest
 from open_gopro.models.constants import SettingId, StatusId, constants
 
 from sw import livestream as l
+from sw.camera import gopro_camera
 from sw.camera import hero10_table as table
 from sw.camera.modes import NO_ZOOM, VideoMode
 
@@ -22,6 +23,7 @@ class FakeWired:
 
     instances: list["FakeWired"] = []
     reject: str | None = None  # setting name to refuse, e.g. "resolution"
+    model_name: str | None = None  # what get_camera_info reports; None: 404
 
     def __init__(self, serial) -> None:
         self.identifier = "GP-FAKE"
@@ -80,6 +82,18 @@ class _Command:
     async def set_keep_alive(self):
         return Resp(True)
 
+    async def get_camera_info(self):
+        self._gopro.log.append("camera_info")
+        if FakeWired.model_name is None:
+            return Resp(False)  # the HERO10 answers 404
+        resp = Resp(True)
+        resp.data = SimpleNamespace(model_name=FakeWired.model_name)
+        return resp
+
+    async def set_date_time(self, date_time, tz_offset=0, is_dst=False):
+        self._gopro.log.append("set_date_time")
+        return Resp(True)
+
     async def set_digital_zoom(self, percent):
         self._gopro.log.append("zoom")
         self._gopro.state[StatusId.ZOOM_LEVEL] = percent
@@ -93,14 +107,15 @@ class _Command:
 def controller(tmp_path, monkeypatch):
     FakeWired.instances = []
     FakeWired.reject = None
-    monkeypatch.setattr(l, "WiredGoPro", FakeWired)
+    FakeWired.model_name = None
+    monkeypatch.setattr(gopro_camera, "WiredGoPro", FakeWired)
     ctl = l.GoProController(tmp_path, port=8554, serial=None)
     yield ctl
     ctl.submit(ctl.shutdown()).result(timeout=5)
 
 
 def _commands(gopro: FakeWired) -> list[object]:
-    return [c for c in gopro.log if c != "open"]
+    return [c for c in gopro.log if c not in ("open", "camera_info", "set_date_time")]
 
 
 def test_catalog_is_the_hero10_catalog(controller):
@@ -156,3 +171,24 @@ def test_set_mode_restarts_preview_even_when_the_camera_refuses(controller):
 def test_set_mode_before_connect_is_an_error(controller):
     with pytest.raises(AssertionError):
         controller.submit(controller.set_mode(table.DEFAULT_MODE)).result(timeout=5)
+
+
+def test_connect_checks_the_model_and_sets_the_clock(controller):
+    controller.submit(controller.connect(table.DEFAULT_MODE)).result(timeout=5)
+    log = FakeWired.instances[-1].log
+    assert log[:4] == ["open", "camera_info", "preview_off", "set_date_time"]
+
+
+def test_connect_refuses_a_camera_of_another_model(controller):
+    FakeWired.model_name = "HERO13 Black"
+    with pytest.raises(RuntimeError, match="fpv_camera.model is hero10"):
+        controller.submit(controller.connect(table.DEFAULT_MODE)).result(timeout=5)
+
+
+def test_connect_accepts_a_matching_reported_model(controller):
+    FakeWired.model_name = "HERO10 Black"
+    assert controller.submit(controller.connect(table.DEFAULT_MODE)).result(timeout=5)
+
+
+def test_catalog_follows_the_fpv_model(controller):
+    assert controller.catalog is controller.fpv.catalog

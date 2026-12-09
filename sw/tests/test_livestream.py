@@ -5,6 +5,7 @@ from pathlib import Path
 import pytest
 
 from sw import livestream as l
+from sw.camera import gopro_camera
 
 
 @pytest.mark.parametrize("name", ["", ".", "..", "a/b", "a\\b"])
@@ -45,7 +46,7 @@ def test_check_and_postprocessor(monkeypatch):
         status = "bad"
 
     with pytest.raises(RuntimeError, match="x failed"):
-        l._check(Response())
+        gopro_camera._check(Response())
     events = queue.Queue()
     done = []
     errors = []
@@ -84,14 +85,15 @@ def test_postprocessor_error_and_upload(monkeypatch):
     assert isinstance(errors[0][1], ValueError)
 
 
-def test_controller_property_and_check_success(tmp_path):
-    l._check(type("Response", (), {"ok": True})())
-    controller = object.__new__(l.GoProController)
-    controller._gopro = "camera"
-    assert controller.gopro == "camera"
-    controller._gopro = None
+def test_camera_property_and_check_success(tmp_path):
+    gopro_camera._check(type("Response", (), {"ok": True})())
+    camera = object.__new__(gopro_camera.GoProCamera)
+    camera._gopro = "camera"
+    assert camera.gopro == "camera"
+    camera._gopro = None
+    camera.spec = type("Spec", (), {"label": "FPV camera"})()
     with pytest.raises(AssertionError):
-        controller.gopro
+        camera.gopro
 
 
 def test_preview_reader_latest_frame(monkeypatch):

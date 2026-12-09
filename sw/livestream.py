@@ -58,15 +58,19 @@ from typing import Any
 
 import cv2
 import numpy as np
-from open_gopro import WiredGoPro
-from open_gopro.models import constants, proto
 from PIL import Image, ImageTk
 
 from sw import shotcut_watermark
-from sw.camera import hero10_table
-from sw.camera.gopro_hero10 import HeroBackend
+from sw.camera import take
+from sw.camera.gopro_camera import (
+    CameraSpec,
+    GoProCamera,
+    discover_serials,
+    pick_serial,
+)
 from sw.camera.mode_persistence import load_mode, save_mode
 from sw.camera.mode_picker import ModePicker
+from sw.camera.models import DEFAULT_FPV_MODEL, CameraModel, model_by_name
 from sw.camera.modes import AXES, ModeCatalog, VideoMode
 from sw.robot import ui_state as us
 from sw.robot.motion_runner import MotionRunner, RunnerState
@@ -115,7 +119,6 @@ WINDOW_GUTTER = 8  # outer padding of the window's rows (padx=8)
 # Narrowest the window may go: at this width every control row is at most two rows
 # tall, which leaves room for the preview on a 480 px high screen.
 MIN_WINDOW_WIDTH = 560
-KEEP_ALIVE_PERIOD_S = 3.0
 
 
 @dataclass
@@ -265,69 +268,68 @@ class PreviewReader:
 
 
 class GoProController:
-    """Runs all camera operations on a dedicated asyncio event loop thread."""
+    """Runs the FPV camera (the one on the robot) on a dedicated asyncio loop thread.
 
-    def __init__(self, output_dir: Path, port: int, serial: str | None) -> None:
+    The optional TPV camera never runs here: it has its own worker thread and
+    loop (sw/camera/tpv_worker.py), so nothing it does can block this loop.
+    """
+
+    def __init__(
+        self,
+        output_dir: Path,
+        port: int,
+        serial: str | None,
+        model: CameraModel | None = None,
+        exclude_serial: str | None = None,
+    ) -> None:
         self.output_dir = output_dir
         self.port = port
-        self._serial = serial
-        self._gopro: WiredGoPro | None = None
+        self.fpv = GoProCamera(
+            CameraSpec(
+                role=take.FPV,
+                model=model or model_by_name(DEFAULT_FPV_MODEL),
+                label="FPV camera",
+                serial=serial,
+                port=port,
+            )
+        )
+        # The TPV camera's serial: with no FPV serial, the FPV camera is the one
+        # mDNS finds that is not the TPV camera.
+        self._exclude_serial = exclude_serial
         self._clip_dir = output_dir  # Folder for the clips of the current recording
         self._watermarks = shotcut_watermark.watermarks_for(
             None
         )  # Watermarks of the current recording
         self._fadein_image: Path | None = None
         self._fadeout_image: Path | None = None
-        self._media_before: set[str] = set()
-        self._recording = False
-        self._keep_alive_task: asyncio.Task | None = None
-        self._backend: HeroBackend | None = None
-        self.catalog: ModeCatalog = hero10_table.build_catalog()
         self._loop = asyncio.new_event_loop()
         self._thread = threading.Thread(
             target=self._loop.run_forever, name="gopro-loop", daemon=True
         )
         self._thread.start()
 
+    @property
+    def catalog(self) -> ModeCatalog:
+        """The FPV camera's modes: the window's mode rows show only these."""
+        return self.fpv.catalog
+
     def submit(self, coro: Coroutine[Any, Any, Any]) -> concurrent.futures.Future:
         """Schedule a coroutine on the camera loop from any thread."""
         return asyncio.run_coroutine_threadsafe(coro, self._loop)
-
-    @property
-    def gopro(self) -> WiredGoPro:
-        assert self._gopro is not None, "GoPro is not connected"
-        return self._gopro
 
     async def connect(self, mode: VideoMode) -> str:
         """Connect over USB, configure video mode and start the preview stream.
 
         Returns:     The camera serial number.
         """
-        self._gopro = WiredGoPro(self._serial)
-        await self._gopro.open(timeout=10, retries=3)
-        # A previous session may have left the preview running, which blocks
-        # setting changes.
-        await self._stop_preview()
-        _check(
-            await self.gopro.http_command.load_preset_group(
-                group=proto.EnumPresetGroup.PRESET_GROUP_ID_VIDEO
-            )
-        )
-        self._backend = HeroBackend(self.gopro, self.catalog)
-        await self._backend.apply_mode(mode)
-        await self._start_preview()
-        self._keep_alive_task = self._loop.create_task(self._keep_alive())
-        # get_camera_name is not supported by HERO10 firmware (404)
-        return self.gopro.identifier
+        serial = None
+        if self.fpv.spec.serial is None and self._exclude_serial:
+            serial = pick_serial(await discover_serials(), self._exclude_serial)
+        return await self.fpv.connect(mode, serial)
 
     async def set_mode(self, mode: VideoMode) -> None:
         """Change the recording mode, restarting the preview around it."""
-        await self._stop_preview()
-        try:
-            assert self._backend is not None, "connect() must run before set_mode()"
-            await self._backend.apply_mode(mode)
-        finally:
-            await self._start_preview()
+        await self.fpv.set_mode(mode)
 
     async def start_recording(
         self,
@@ -351,33 +353,13 @@ class GoProController:
         self._watermarks = shotcut_watermark.watermarks_for(image)
         self._fadein_image = fadein_image
         self._fadeout_image = fadeout_image
-        self._media_before = await self._media_filenames()
-        await self._stop_preview()
-        try:
-            shutter_sent = time.monotonic()
-            _check(
-                await self.gopro.http_command.set_shutter(
-                    shutter=constants.Toggle.ENABLE
-                )
-            )
-            shutter_ok = time.monotonic()
-        except Exception:
-            await self._start_preview()
-            raise
-        self._recording = True
-        return shutter_sent, shutter_ok
+        times = await self.fpv.start_shutter()
+        return times.sent, times.ok
 
     async def stop_recording(self) -> list[str]:
         """Stop recording, resume the preview and return the new media files on the
         camera."""
-        _check(
-            await self.gopro.http_command.set_shutter(shutter=constants.Toggle.DISABLE)
-        )
-        self._recording = False
-        # Waits internally until the camera has finished encoding the file.
-        # Long recordings are split into several chapter files.
-        new_files = sorted((await self._media_filenames()) - self._media_before)
-        await self._start_preview()
+        _times, new_files = await self.fpv.stop_shutter()
         return new_files
 
     async def download(
@@ -403,11 +385,7 @@ class GoProController:
             qr_file = self._clip_dir / f"{base}_qr.png"
 
             progress(f"Downloading {camera_file} {label}…")
-            _check(
-                await self.gopro.http_command.download_file(
-                    camera_file=camera_file, local_file=original
-                )
-            )
+            await self.fpv.download(camera_file, original)
             key = watermarked.relative_to(self.output_dir).as_posix()
             clips.append(
                 Clip(
@@ -426,62 +404,14 @@ class GoProController:
 
     async def shutdown(self) -> None:
         """Stop any recording, the preview stream and the loop."""
-        if self._keep_alive_task is not None:
-            self._keep_alive_task.cancel()
-        if self._gopro is not None:
-            try:
-                if self._recording:
-                    await self.gopro.http_command.set_shutter(
-                        shutter=constants.Toggle.DISABLE
-                    )
-                await self.gopro.http_command.set_preview_stream(
-                    mode=constants.Toggle.DISABLE
-                )
-                await self.gopro.close()
-            except Exception:  # pylint: disable=broad-except
-                logger.exception("Error while closing the GoPro connection")
+        await self.fpv.close()
         self._loop.call_soon(self._loop.stop)
-
-    async def _stop_preview(self) -> None:
-        # Not checked: the camera returns an error if no stream is running.
-        await self.gopro.http_command.set_preview_stream(mode=constants.Toggle.DISABLE)
-
-    async def _start_preview(self) -> None:
-        # Callers stop the preview first: starting while it is running fails.
-        _check(
-            await self.gopro.http_command.set_preview_stream(
-                mode=constants.Toggle.ENABLE, port=self.port
-            )
-        )
-
-    async def _media_filenames(self) -> set[str]:
-        return {
-            item.filename
-            for item in (await self.gopro.http_command.get_media_list()).data.files
-        }
-
-    async def _keep_alive(self) -> None:
-        while True:
-            await asyncio.sleep(KEEP_ALIVE_PERIOD_S)
-            # Commands block while encoding, and the camera stays awake while
-            # recording anyway.
-            if self._recording:
-                continue
-            try:
-                await self.gopro.http_command.set_keep_alive()
-            except Exception:  # pylint: disable=broad-except
-                logger.warning("Keep alive failed", exc_info=True)
 
 
 def _timing_print(message: str) -> None:
     """Recording/motion timing line, printed to the terminal for calibration."""
     print(f"[timing] {message}", flush=True)
     logger.debug("timing: %s", message)
-
-
-def _check(response: Any) -> None:
-    if not response.ok:
-        raise RuntimeError(f"{response.identifier} failed: {response.status}")
 
 
 def folder_error(name: str) -> str | None:

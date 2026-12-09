@@ -22,7 +22,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from sw.camera import hero10_table as table
-from sw.camera.gopro_hero10 import state_mismatches
+from sw.camera.gopro_backend import state_mismatches
 from sw.camera.modes import VideoMode
 
 
@@ -69,6 +69,7 @@ def compare_state(expected: ProbeCase, state: Mapping[Any, Any]) -> tuple[str, .
     return state_mismatches(
         VideoMode(expected.ratio, expected.resolution, expected.fps, expected.lens),
         state,
+        table,
     )
 
 
