@@ -50,6 +50,13 @@ class FakeWired:
     async def open(self, timeout=None, retries=None):
         self.log.append("open")
 
+    async def _get_json(self, message, **kwargs):
+        # Raw settings (HttpSetting) go through here.
+        self.log.append(message.build_url(**kwargs))
+        return Resp(self.setting_ok)
+
+    setting_ok = True
+
     async def close(self):
         self.log.append("close")
 
@@ -253,3 +260,46 @@ def test_download_and_close():
 def test_pick_serial_says_when_no_camera_is_found_at_all():
     with pytest.raises(RuntimeError, match="no GoPro found on USB"):
         gc.pick_serial([], "456")
+
+
+# -- beeps --------------------------------------------------------------------------
+
+HERO13 = model_by_name("hero13")
+
+
+def test_connect_sets_the_beeps_before_selecting_video():
+    camera = _camera(beeps="off")
+    run(camera.connect(None))
+    assert commands(camera) == [
+        "preview_off",
+        "gopro/camera/setting?setting=87&option=0",
+        "load_preset",
+        "preview_on",
+    ]
+
+
+def test_hero13_beeps_use_its_own_setting_at_full_volume():
+    camera = _camera(model=HERO13, beeps="high")
+    run(camera.connect(None))
+    assert "gopro/camera/setting?setting=216&option=100" in commands(camera)
+
+
+def test_a_model_that_cannot_mute_uses_its_quietest_level(caplog):
+    camera = _camera(model=HERO13, beeps="off")
+    run(camera.connect(None))
+    assert "gopro/camera/setting?setting=216&option=70" in commands(camera)
+    assert "cannot set its beeps to off; using low" in caplog.text
+
+
+def test_no_beep_level_leaves_the_camera_alone():
+    camera = _camera()
+    run(camera.connect(None))
+    assert not [c for c in commands(camera) if "setting=" in c]
+
+
+def test_a_refused_beep_setting_does_not_stop_the_connect(monkeypatch, caplog):
+    monkeypatch.setattr(FakeWired, "setting_ok", False)
+    camera = _camera(beeps="off")
+    run(camera.connect(None))
+    assert camera.connected and commands(camera)[-1] == "preview_on"
+    assert "Could not set the beeps of TPV camera" in caplog.text

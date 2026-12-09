@@ -14,7 +14,12 @@ from typing import Any
 
 from sw.camera.gopro_camera import CameraSpec, same_camera
 from sw.camera.mode_persistence import mode_from_dict
-from sw.camera.models import DEFAULT_FPV_MODEL, CameraModel, model_by_name
+from sw.camera.models import (
+    BEEP_LEVELS,
+    DEFAULT_FPV_MODEL,
+    CameraModel,
+    model_by_name,
+)
 from sw.camera.modes import VideoMode
 from sw.camera.take import DEFAULT_PREROLL_KEEP_S, PREROLL_KEEP_RANGE_S, TPV
 from sw.camera.tpv_worker import Deadlines
@@ -27,6 +32,10 @@ DEFAULT_TPV_MODEL = "hero13"
 DEFAULT_PREROLL_MAX_S = 120.0
 PREROLL_MAX_RANGE_S = (5.0, 1800.0)
 DEADLINE_RANGE_S = (0.5, 600.0)
+# The FPV camera's beeps warn the people near the robot that a shot starts and
+# ends; the TPV camera on its tripod stays silent.
+DEFAULT_FPV_BEEPS = "high"
+DEFAULT_TPV_BEEPS = "off"
 
 
 @dataclass(frozen=True)
@@ -45,6 +54,7 @@ class RigConfig:
     tpv: TpvConfig | None
     # Pre-roll kept in the rendered video; stored in every take's manifest.
     preroll_keep_s: float = DEFAULT_PREROLL_KEEP_S
+    fpv_beeps: str | None = DEFAULT_FPV_BEEPS
 
 
 @dataclass(frozen=True)
@@ -123,6 +133,21 @@ def _bool(block: dict, key: str, default: bool | None, where: str) -> bool | Non
     return default
 
 
+def _beeps(block: dict, default: str, where: str) -> str | None:
+    """The block's beep level; null keeps the camera's own setting."""
+    value = block.get("beeps", default)
+    if value is None or value in BEEP_LEVELS:
+        return value
+    logger.warning(
+        "Ignoring invalid %s.beeps %r (one of %s or null); using %s",
+        where,
+        value,
+        ", ".join(BEEP_LEVELS),
+        default,
+    )
+    return default
+
+
 def load_rig_config(data: dict, overrides: Overrides = Overrides()) -> RigConfig:
     """Resolve both roles from the config file and the command line."""
     fpv_block = _block(data, "fpv_camera")
@@ -178,7 +203,8 @@ def load_rig_config(data: dict, overrides: Overrides = Overrides()) -> RigConfig
                 )
     elif tpv_block:
         logger.info("TPV camera disabled on the command line (--no-tpv)")
-    return RigConfig(fpv_model, fpv_serial, fpv_port, tpv, preroll_keep_s)
+    fpv_beeps = _beeps(fpv_block, DEFAULT_FPV_BEEPS, "fpv_camera")
+    return RigConfig(fpv_model, fpv_serial, fpv_port, tpv, preroll_keep_s, fpv_beeps)
 
 
 def _load_tpv(
@@ -258,6 +284,7 @@ def _load_tpv(
         port=port,
         preview=bool(preview),
         pause_preview_while_recording=pause,
+        beeps=_beeps(block, DEFAULT_TPV_BEEPS, where),
     )
     return TpvConfig(
         spec=spec,

@@ -12,11 +12,38 @@ and build_catalog(), like sw/camera/hero10_table.py.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from types import ModuleType
 
 from sw.camera import hero10_table, hero13_table
 from sw.camera.modes import ModeCatalog
+
+BEEP_LEVELS = ("off", "low", "medium", "high")
+
+
+@dataclass(frozen=True)
+class BeepSetting:
+    """How a model sets the volume of its beeps (shutter start/stop, etc.).
+
+    Attributes:
+        setting_id: Camera setting ID.
+        options: (level, option value) pairs, quietest first; levels are from
+            BEEP_LEVELS. A model without "off" cannot mute its beeps.
+    """
+
+    setting_id: int
+    options: tuple[tuple[str, int], ...]
+
+    def option_for(self, level: str) -> tuple[str, int]:
+        """The (level, option) pair to send for `level`: the level itself if the
+        model has it, otherwise its quietest level (asking for "off" on a model
+        that cannot mute) or its loudest one."""
+        levels = dict(self.options)
+        if level in levels:
+            return level, levels[level]
+        if BEEP_LEVELS.index(level) < BEEP_LEVELS.index(self.options[0][0]):
+            return self.options[0]
+        return self.options[-1]
 
 
 @dataclass(frozen=True)
@@ -33,6 +60,7 @@ class CameraModel:
             used to check that the configured model is the connected one.
         fixed_preview_port: The UDP port the camera always streams its preview
             to, ignoring the port it is asked for; None if it honours it.
+        beeps: How to set the beep volume; None if the model has no such setting.
     """
 
     name: str
@@ -41,6 +69,7 @@ class CameraModel:
     pause_preview_while_recording: bool = True
     info_names: tuple[str, ...] = ()
     fixed_preview_port: int | None = None
+    beeps: BeepSetting | None = field(default=None)
 
     def build_catalog(self) -> ModeCatalog:
         return self.table.build_catalog()
@@ -62,6 +91,9 @@ MODELS: dict[str, CameraModel] = {
         # It streams the preview to 8554 whatever port it is asked for
         # (hardware check, 2026-12-09).
         fixed_preview_port=8554,
+        # Legacy "Beeps" setting 87; the camera accepts 0, 40, 70 and 100
+        # (hardware check, 2026-12-10).
+        beeps=BeepSetting(87, (("off", 0), ("low", 40), ("medium", 70), ("high", 100))),
     ),
     "hero13": CameraModel(
         name="hero13",
@@ -70,6 +102,9 @@ MODELS: dict[str, CameraModel] = {
         # Its preview stops while it records (hardware check, 2026-12-09); it
         # comes back afterwards on its own, so pausing loses nothing.
         pause_preview_while_recording=True,
+        # Open GoPro "Beep Volume" setting 216; the camera refuses 0, so it
+        # cannot be muted over USB (hardware check, 2026-12-10).
+        beeps=BeepSetting(216, (("low", 70), ("medium", 85), ("high", 100))),
     ),
 }
 

@@ -191,3 +191,28 @@ def test_two_hero10s_cannot_share_the_preview_port():
     )
     assert rig.tpv is None
     assert rig.fpv_port == 8554
+
+
+def test_only_the_fpv_camera_beeps_by_default():
+    rig = load_rig_config({"tpv_camera": TPV_BLOCK})
+    assert rig.fpv_beeps == "high"
+    assert rig.tpv.spec.beeps == "off"
+
+
+def test_beeps_can_be_set_per_role_or_left_to_the_camera():
+    rig = load_rig_config(
+        {
+            "fpv_camera": {"beeps": "medium"},
+            "tpv_camera": {**TPV_BLOCK, "beeps": None},
+        }
+    )
+    assert rig.fpv_beeps == "medium"
+    assert rig.tpv.spec.beeps is None
+
+
+def test_an_invalid_beep_level_falls_back_to_the_role_default(caplog):
+    rig = load_rig_config(
+        {"fpv_camera": {"beeps": "loud"}, "tpv_camera": {**TPV_BLOCK, "beeps": 3}}
+    )
+    assert (rig.fpv_beeps, rig.tpv.spec.beeps) == ("high", "off")
+    assert "Ignoring invalid fpv_camera.beeps 'loud'" in caplog.text

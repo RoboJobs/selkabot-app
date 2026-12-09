@@ -212,7 +212,8 @@ Consumers, all updated and tested in this PR:
 "fpv_camera": {                           // optional; without it: HERO10, --serial/auto, port 8554 (today's behaviour)
   "model": "hero10",
   "serial": null,                         // null: auto-discover (the camera that isn't the TPV one)
-  "port": 8554
+  "port": 8554,
+  "beeps": "high"                         // off | low | medium | high | null (camera's own)
 },
 "tpv_camera": {
   "enabled": true,
@@ -225,7 +226,8 @@ Consumers, all updated and tested in this PR:
   "video_mode": {"ratio": "16:9", "resolution": "4K", "fps": 60, "lens": "Wide", "zoom": 0},
   "preroll_keep_s": 2.5,                  // parameter: pre-roll kept in the rendered video (0–10 s)
   "preroll_max_s": 120,                   // auto-cancel a forgotten pre-roll
-  "deadlines_s": {"connect": 40, "start": 5, "stop": 8, "preview": 5}  // reporting deadlines
+  "deadlines_s": {"connect": 40, "start": 5, "stop": 8, "preview": 5},  // reporting deadlines
+  "beeps": "off"                          // the TPV camera is silent by default
 }
 ```
 - CLI: `--fpv-serial`/`--fpv-model` (`--serial` stays as an alias), `--tpv-serial`/`--tpv-model`, `--no-tpv`, and `--tpv-preroll-keep SECONDS`.
@@ -277,3 +279,4 @@ Two draft files were written before the design step and are not used anywhere ye
 | 13 | `fpv`/`tpv` are the only role names. The draft files are rewritten with no migration (review). |
 | 14 | (Phase 6) The TPV preview checkbox also works while the TPV camera is unavailable, to give its space back to the FPV preview. |
 | 15 | (Phase 6) The TPV download starts after the FPV download, and a take can start while it runs (that take is FPV-only). |
+| 16 | (2026-12-10) Only the FPV camera beeps: `beeps` per role, set at connect, default `high` for FPV and `off` for TPV. The HERO10 uses legacy setting 87 (0/40/70/100); the HERO13 uses setting 216 (70/85/100, no mute), so `off` on a HERO13 falls back to `low`. Best effort: a refused setting never fails the connect. |

@@ -151,7 +151,8 @@ uv run python -m sw.livestream --fpv-model hero13 --fpv-serial 456 --no-tpv
 
 ### Config keys
 
-- `"fpv_camera"` (optional): `{"model": "hero10", "serial": null, "port": 8554}`.
+- `"fpv_camera"` (optional): `{"model": "hero10", "serial": null, "port": 8554,
+  "beeps": "high"}`.
 - `"tpv_camera"`: `{"enabled": true, "model": "hero13", "serial": "123",
   "port": 8556, "label": "TPV camera", "preview": true,
   "pause_preview_while_recording": true, "video_mode": {...},
@@ -160,3 +161,9 @@ uv run python -m sw.livestream --fpv-model hero13 --fpv-serial 456 --no-tpv
   `video_mode` is the TPV camera's fixed recording mode (the window's mode rows
   are the FPV camera's). `preroll_keep_s` (0–10 s, `--tpv-preroll-keep`) is how
   much pre-roll the rendered video keeps; it is stored in every manifest.
+- `"beeps"` in either block: `"off"`, `"low"`, `"medium"`, `"high"`, or `null`
+  to keep the camera's own setting. It is set every time the camera connects.
+  By default only the FPV camera beeps (`"high"`), to warn the people near the
+  robot when a shot starts and ends, and the TPV camera is silent (`"off"`).
+  The HERO13 cannot mute its beeps over USB, so `"off"` on a HERO13 means
+  `"low"`, with a warning in the log.

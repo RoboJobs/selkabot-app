@@ -26,3 +26,13 @@ def test_reported_name_matching_ignores_case_and_spaces():
     model = model_by_name("hero10")
     assert model.matches_reported(" hero10 black ")
     assert not model.matches_reported("HERO13 Black")
+
+
+def test_beep_levels_fall_back_to_what_the_model_offers():
+    hero10, hero13 = model_by_name("hero10").beeps, model_by_name("hero13").beeps
+    assert hero10.option_for("off") == ("off", 0)
+    assert hero10.option_for("high") == ("high", 100)
+    # The HERO13 refuses 0: "off" becomes its quietest level.
+    assert hero13.option_for("off") == ("low", 70)
+    assert hero13.option_for("medium") == ("medium", 85)
+    assert hero13.option_for("high") == ("high", 100)

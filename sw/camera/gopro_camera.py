@@ -32,6 +32,7 @@ from typing import Any
 import zeroconf
 import zeroconf.asyncio
 from open_gopro import WiredGoPro
+from open_gopro.api.builders import HttpSetting
 from open_gopro.models import constants, proto
 
 from sw.camera.gopro_backend import GoProBackend
@@ -60,6 +61,8 @@ class CameraSpec:
         preview: Start the preview when connecting.
         pause_preview_while_recording: Stop the preview around each recording.
             None: the model's default.
+        beeps: Beep volume set at connect, one of models.BEEP_LEVELS. None:
+            keep the camera's own setting.
     """
 
     role: str
@@ -69,6 +72,7 @@ class CameraSpec:
     port: int
     preview: bool = True
     pause_preview_while_recording: bool | None = None
+    beeps: str | None = None
 
     @property
     def pauses_preview(self) -> bool:
@@ -183,6 +187,7 @@ class GoProCamera:
         # setting changes.
         await self._stop_preview()
         await self._sync_clock()
+        await self._set_beeps()
         _check(
             await gopro.http_command.load_preset_group(
                 group=proto.EnumPresetGroup.PRESET_GROUP_ID_VIDEO
@@ -330,6 +335,37 @@ class GoProCamera:
             )
         except Exception:  # pylint: disable=broad-except
             logger.warning("Could not set the clock of %s", self.spec.label)
+
+    async def _set_beeps(self) -> None:
+        """Set the beep volume the spec asks for. Best effort: a failure is only
+        logged, so it never stops the camera from connecting."""
+        level, setting = self.spec.beeps, self.spec.model.beeps
+        if level is None:
+            return
+        if setting is None:
+            logger.warning(
+                "The %s has no beep setting; %s beeps left as they are",
+                self.spec.model.display_name,
+                self.spec.label,
+            )
+            return
+        used, option = setting.option_for(level)
+        if used != level:
+            logger.warning(
+                "The %s cannot set its beeps to %s; using %s for the %s",
+                self.spec.model.display_name,
+                level,
+                used,
+                self.spec.label,
+            )
+        try:
+            _check(await HttpSetting(self.gopro, setting.setting_id).set(option))
+        except Exception:  # pylint: disable=broad-except
+            logger.warning(
+                "Could not set the beeps of %s", self.spec.label, exc_info=True
+            )
+        else:
+            logger.info("%s beeps: %s", self.spec.label, used)
 
     async def _media_filenames(self) -> set[str]:
         return {
