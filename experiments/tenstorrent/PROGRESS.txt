@@ -1,0 +1,38 @@
+Tenstorrent effects checkpoint — 2026-12-10
+
+Working baseline, saved before character-transformation experiments.
+
+1. sw/ttfx_tenstorrent.py: SegFormer person segmentation on P100a through TTNN.
+   Effects: bokeh (background blur), pop (color people, desaturated background).
+   Environment: /home/juan/repos/tt-metal/.venv; PYTHONPATH=/home/juan/repos/tt-metal
+   Example: TT_METAL_ARCH_NAME=blackhole PYTHONPATH=/home/juan/repos/tt-metal /home/juan/repos/tt-metal/.venv/bin/python -m sw.ttfx_tenstorrent --in INPUT.mp4 --out OUTPUT.mp4 --effect pop --max-frames 8
+   User feedback: works, but basic; bokeh too slow and visually unappealing.
+
+2. sw/ttfx_faststyle_tt.py: PyTorch Fast Neural Style, TT-XLA BF16 on P100a.
+   Styles: mosaic, candy, rain_princess, udnie.
+   Environment: /home/juan/.venvs/tt-xla-style (pjrt-plugin-tt 1.4.0).
+   Example: TT_METAL_ARCH_NAME=blackhole /home/juan/.venvs/tt-xla-style/bin/python -m sw.ttfx_faststyle_tt --in INPUT.mp4 --out OUTPUT.mp4 --style rain_princess --size 1024 --max-frames 8
+   Videos now always limited to first second; --max-frames can shorten this.
+   Warm inference measured ~0.31s at 512 square, ~1.15s at 1024 square.
+   Cold graph compile takes tens of seconds. Timings exclude initialization.
+   Aspect-preserving resize, square padding, crop, upscale to original frame.
+   H264 MP4 tested successfully through sw.shotcut_pipeline.edit_clip.
+   User feedback: better than segmentation but not convincing character conversion.
+
+3. sw/ttfx_animegan_tt.py: AnimeGANv2; paprika, face_paint_512_v2,
+   face_paint_512_v1, celeba_distill; same TT-XLA environment. 512 square.
+   Warm ~0.7s on tested shape; 1024 experiment exhausted device memory.
+   Videos need explicit --max-frames to avoid full processing.
+
+Samples: /home/juan/Pictures/tenstorrent-faststyle-*.png and *.mp4.
+Shotcut sample was a repeated still, not motion-quality validation.
+gangnam2.mp4 has black sidebars: full-frame 512 inference reduces actual
+portrait content to ~162x288. 69.mp4 is 2560x1440 at 60fps, without sidebars.
+New target: fewer than 10 transformed frames for brief cartoon/anime/game
+character transitions. Prefer quality over sustained video throughput.
+Neural inference must use P100a; reserve CPU for IO/composition.
+
+References:
+https://github.com/pytorch/examples/tree/main/fast_neural_style
+https://github.com/bryandlee/animegan2-pytorch
+https://docs.tenstorrent.com/tt-forge/model-bring-up-guide.html
