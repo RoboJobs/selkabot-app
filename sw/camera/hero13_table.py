@@ -7,6 +7,7 @@ resolution values as the HERO10.
 
 Verified on a HERO13 Black (firmware H24.01.02.10.00) with
 `uv run python -m sw.camera_probe --model hero13`. The camera rejects:
+- 5.3K at 120 fps (16:9 5.3K is 30 and 60 fps only);
 - 2.7K below 240 fps (on the HERO13, 16:9 2.7K is the 240 fps mode only);
 - the Linear + Horizon Leveling lens, with HyperSmooth off (GoPro's horizon
   leveling needs HyperSmooth). A tripod camera does not need it.
@@ -37,12 +38,14 @@ from sw.camera.modes import NO_ZOOM, ModeCatalog, VideoMode
 _LENSES = (LENS_WIDE, LENS_LINEAR)
 
 ROWS: tuple[TableRow, ...] = (
+    TableRow(RATIO_16_9, "5.3K", (30, 60), _LENSES, _LENSES),
     TableRow(RATIO_16_9, "4K", (30, 60, 120), _LENSES, _LENSES),
     TableRow(RATIO_16_9, "2.7K", (240,), _LENSES, _LENSES),
     TableRow(RATIO_16_9, "1080", (30, 60, 120, 240), _LENSES, _LENSES),
 )
 
 RESOLUTION_ENUM: dict[tuple[str, str], VideoResolution] = {
+    (RATIO_16_9, "5.3K"): VideoResolution.NUM_5_3K,
     (RATIO_16_9, "4K"): VideoResolution.NUM_4K,
     (RATIO_16_9, "2.7K"): VideoResolution.NUM_2_7K,
     (RATIO_16_9, "1080"): VideoResolution.NUM_1080,

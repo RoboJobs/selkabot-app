@@ -15,7 +15,7 @@ def test_catalog_contains_the_default_and_only_16_9_modes():
     catalog = t.build_catalog()
     assert catalog.is_valid(t.DEFAULT_MODE)
     assert {m.ratio for m in catalog.modes} == {"16:9"}
-    assert {m.resolution for m in catalog.modes} == {"4K", "2.7K", "1080"}
+    assert {m.resolution for m in catalog.modes} == {"5.3K", "4K", "2.7K", "1080"}
 
 
 def test_every_mode_maps_to_distinct_camera_values():
@@ -27,6 +27,12 @@ def test_every_mode_maps_to_distinct_camera_values():
 def test_enum_maps_have_no_duplicate_camera_values():
     for enum_map in (t.RESOLUTION_ENUM, t.FPS_ENUM, t.LENS_ENUM):
         assert len(set(enum_map.values())) == len(enum_map)
+
+
+def test_5_3k_offers_30_and_60_fps_only():
+    catalog = t.build_catalog()
+    fps = {m.fps for m in catalog.modes if m.resolution == "5.3K"}
+    assert fps == {30, 60}
 
 
 def test_zoom_follows_the_rows():

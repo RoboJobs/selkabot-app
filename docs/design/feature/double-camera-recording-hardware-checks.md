@@ -131,7 +131,7 @@ and watermarking were skipped.
 
 | Check | Result | Notes |
 |---|---|---|
-| 0 HERO13 table | pass after fixes | The HERO13 rejects 2.7K below 240 fps, and Linear+HL with HyperSmooth off. The table is now 4K 30/60/120, 2.7K 240, 1080 30/60/120/240, Wide/Linear: 16/16 accepted by the probe. Through the app's backend with zoom 0 and 20 %: 32/32. |
+| 0 HERO13 table | pass after fixes | The HERO13 rejects 2.7K below 240 fps, and Linear+HL with HyperSmooth off. The table is now 4K 30/60/120, 2.7K 240, 1080 30/60/120/240, Wide/Linear: 16/16 accepted by the probe. Through the app's backend with zoom 0 and 20 %: 32/32. 2026-12-10: 5.3K added at 30/60 fps (Wide/Linear, zoom 0 and 20 %: 8/8); the camera refuses 5.3K 120. |
 | a FPV only | pass | Connects in ~1 s, the shutter answers in 0.4 s, the download finishes 4.4 s after Stop. The manifest is `complete`, with no `tpv` key. The preview pauses during the recording and comes back. |
 | b pre-roll + Start | pass (no motion, no clap) | The pre-roll starts 1.6 s after the button press; Start joins the take. FPV download 4.4 s after Stop, TPV 11.2 s. The manifest is `complete`: `tpv_offset_s` 3.70, `tpv_trim_s` 1.20. **Sync not measured**: no clap, and the HERO10 clips are silent (see the findings below). |
 | c TPV link lost | pass after fix | Simulated by taking the HERO13's USB network down (`nmcli device disconnect`) mid-take. The FPV take finished normally. The TPV Stop got no answer, so the state became `unknown` and the take settled. **Reset TPV** reconnected in 7.5 s once the link was back. The manifest now marks the TPV `unknown` with a `stop_error` (fixed). |
