@@ -72,6 +72,9 @@ class ClockSync:
     Attributes:
         set_at: Host time the accepted command was sent, ISO 8601 with ms.
         rtt_ms: How long the camera took to answer that command.
+        lead_ms: How long after the whole second the command was sent. The clock
+            is set to that second, so this much of its error is in the setting
+            itself. None when not recorded.
         attempts: Commands sent (1 unless an answer was slow).
         ok: The answer came within CLOCK_MAX_RTT_S, so the clock is trusted.
     """
@@ -80,6 +83,7 @@ class ClockSync:
     rtt_ms: float
     attempts: int
     ok: bool
+    lead_ms: float | None = None
 
     @classmethod
     def from_dict(cls, raw: Any) -> ClockSync | None:
@@ -93,6 +97,7 @@ class ClockSync:
                 rtt_ms=float(raw["rtt_ms"]),
                 attempts=int(raw["attempts"]),
                 ok=bool(raw["ok"]),
+                lead_ms=None if raw.get("lead_ms") is None else float(raw["lead_ms"]),
             )
         except (KeyError, TypeError, ValueError):
             return None
@@ -101,6 +106,7 @@ class ClockSync:
         return {
             "set_at": self.set_at,
             "rtt_ms": self.rtt_ms,
+            "lead_ms": self.lead_ms,
             "attempts": self.attempts,
             "ok": self.ok,
         }

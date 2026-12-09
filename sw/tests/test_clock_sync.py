@@ -34,22 +34,35 @@ def waits(monkeypatch):
     return seen
 
 
+class Clock:
+    """Scripted reads: `ticks` for time.monotonic, `epochs` for time.time. When a
+    list runs out, the real clock is used."""
+
+    def __init__(self) -> None:
+        self.ticks: list[float] = []
+        self.epochs: list[float] = []
+
+
 @pytest.fixture
 def clock(monkeypatch):
-    """Scripted monotonic times: pairs of (start, end) for each command. Only the
-    camera module's view of `time` is replaced, so the event loop is untouched."""
-    ticks: list[float] = []
+    """Only the camera module's view of `time` is replaced, so the event loop is
+    untouched."""
+    scripted = Clock()
     real = gc.time
+
+    def epoch() -> float:
+        return scripted.epochs.pop(0) if scripted.epochs else real.time()
+
     monkeypatch.setattr(
         gc,
         "time",
         SimpleNamespace(
-            time=real.time,
+            time=epoch,
             localtime=real.localtime,
-            monotonic=lambda: ticks.pop(0),
+            monotonic=lambda: scripted.ticks.pop(0),
         ),
     )
-    return ticks
+    return scripted
 
 
 def _record_dates(camera):
@@ -72,20 +85,37 @@ def test_delay_lands_just_after_the_next_whole_second():
 def test_fast_answer_is_accepted_at_the_first_attempt(waits, clock):
     camera = _camera()
     sent = _record_dates(camera)
-    clock.extend([0.0, 0.040])  # 40 ms
+    clock.epochs.extend([100.0, 100.02])
+    clock.ticks.extend([0.0, 0.040])  # 40 ms
     sync = asyncio.run(camera._sync_clock())
     assert sync is not None
     assert sync.ok and sync.attempts == 1 and sync.rtt_ms == 40.0
+    assert sync.lead_ms is not None and sync.lead_ms < 150
     assert camera.clock is sync
     assert len(waits) == 1 and 0 < waits[0] <= 1.02
     assert len(sent) == 1
     assert sent[0].microsecond == 0  # the whole second that was just passed
 
 
+def test_a_command_woken_late_is_not_sent_and_the_next_second_is_used(waits, clock):
+    camera = _camera()
+    sent = _record_dates(camera)
+    # First wait ends 0.5 s after the second: skipped. Second wait ends 30 ms after.
+    clock.epochs.extend([100.0, 100.5, 100.5, 101.03])
+    clock.ticks.extend([0.0, 0.040])
+    sync = asyncio.run(camera._sync_clock())
+    assert len(sent) == 1  # the late one was never sent
+    assert sent[0].microsecond == 0
+    assert sync.ok and sync.attempts == 2
+    assert sync.lead_ms == pytest.approx(30.0)
+    assert len(waits) == 2
+
+
 def test_slow_answer_is_sent_again_at_the_next_second(waits, clock):
     camera = _camera()
     sent = _record_dates(camera)
-    clock.extend([0.0, 0.200, 10.0, 10.050])  # 200 ms, then 50 ms
+    clock.epochs.extend([100.0, 100.02, 101.0, 101.02])
+    clock.ticks.extend([0.0, 0.200, 10.0, 10.050])  # 200 ms, then 50 ms
     sync = asyncio.run(camera._sync_clock())
     assert sync.ok and sync.attempts == 2 and sync.rtt_ms == 50.0
     assert len(sent) == 2
@@ -95,7 +125,8 @@ def test_slow_answer_is_sent_again_at_the_next_second(waits, clock):
 def test_clock_that_never_answers_fast_is_kept_but_not_trusted(waits, clock):
     camera = _camera()
     _record_dates(camera)
-    clock.extend([0.0, 0.3, 10.0, 10.3, 20.0, 20.3])
+    clock.epochs.extend([100.0, 100.02, 101.0, 101.02, 102.0, 102.02])
+    clock.ticks.extend([0.0, 0.3, 10.0, 10.3, 20.0, 20.3])
     sync = asyncio.run(camera._sync_clock())
     assert sync.attempts == gc.CLOCK_MAX_ATTEMPTS
     assert sync.ok is False
@@ -103,7 +134,8 @@ def test_clock_that_never_answers_fast_is_kept_but_not_trusted(waits, clock):
 
 def test_a_refused_clock_command_leaves_no_clock(waits, clock):
     camera = _camera()
-    clock.append(0.0)
+    clock.epochs.extend([100.0, 100.02])
+    clock.ticks.append(0.0)
 
     async def refuse(**kwargs):
         raise RuntimeError("camera busy")

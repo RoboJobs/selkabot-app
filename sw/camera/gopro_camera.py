@@ -147,6 +147,9 @@ def _check(response: Any) -> None:
 CLOCK_LEAD_S = 0.02
 # An answer slower than this means the clock may be late: the command is sent again.
 CLOCK_MAX_RTT_S = 0.150
+# A command sent later than this after the second boundary would set the clock
+# that much late, so it is not sent; the next second is used instead.
+CLOCK_MAX_LEAD_S = 0.150
 CLOCK_MAX_ATTEMPTS = 3
 
 
@@ -349,6 +352,15 @@ class GoProCamera:
         sync: ClockSync | None = None
         for attempt in range(1, CLOCK_MAX_ATTEMPTS + 1):
             await _wait(delay_to_next_second(time.time()))
+            now_epoch = time.time()
+            lead = now_epoch - math.floor(now_epoch)
+            if lead > CLOCK_MAX_LEAD_S:
+                logger.info(
+                    "Clock command for %s woke %.0f ms late; using the next second",
+                    self.spec.label,
+                    lead * 1000,
+                )
+                continue
             sent = datetime.now().astimezone()
             offset = sent.utcoffset()
             started = time.monotonic()
@@ -368,6 +380,7 @@ class GoProCamera:
             sync = ClockSync(
                 set_at=sent.isoformat(timespec="milliseconds"),
                 rtt_ms=round(rtt * 1000, 1),
+                lead_ms=round(lead * 1000, 1),
                 attempts=attempt,
                 ok=rtt <= CLOCK_MAX_RTT_S,
             )
