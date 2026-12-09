@@ -1,4 +1,4 @@
-"""Tests for GoProController's mode handling, against a fake WiredGoPro."""
+"""Tests for GoProController (the FPV camera), against a fake WiredGoPro."""
 
 from types import SimpleNamespace
 
@@ -6,6 +6,7 @@ import pytest
 from open_gopro.models.constants import SettingId, StatusId, constants
 
 from sw import livestream as l
+from sw.camera import gopro_camera
 from sw.camera import hero10_table as table
 from sw.camera.modes import NO_ZOOM, VideoMode
 
@@ -22,11 +23,13 @@ class FakeWired:
 
     instances: list["FakeWired"] = []
     reject: str | None = None  # setting name to refuse, e.g. "resolution"
+    model_name: str | None = None  # what get_camera_info reports; None: 404
 
     def __init__(self, serial) -> None:
         self.identifier = "GP-FAKE"
         self.log: list[object] = []
         self.state: dict = {}
+        self.media = {"GX010001.MP4"}
         FakeWired.instances.append(self)
         self.http_setting = SimpleNamespace(
             video_resolution=_Setting(self, "resolution", SettingId.VIDEO_RESOLUTION),
@@ -80,6 +83,35 @@ class _Command:
     async def set_keep_alive(self):
         return Resp(True)
 
+    async def get_camera_info(self):
+        self._gopro.log.append("camera_info")
+        if FakeWired.model_name is None:
+            return Resp(False)  # the HERO10 answers 404
+        resp = Resp(True)
+        resp.data = SimpleNamespace(model_name=FakeWired.model_name)
+        return resp
+
+    async def set_date_time(self, date_time, tz_offset=0, is_dst=False):
+        self._gopro.log.append("set_date_time")
+        return Resp(True)
+
+    async def set_shutter(self, shutter):
+        on = shutter == constants.Toggle.ENABLE
+        self._gopro.log.append("shutter_on" if on else "shutter_off")
+        if not on:
+            self._gopro.media.add("GX010002.MP4")
+        return Resp(True)
+
+    async def get_media_list(self):
+        files = [SimpleNamespace(filename=f) for f in sorted(self._gopro.media)]
+        resp = Resp(True)
+        resp.data = SimpleNamespace(files=files)
+        return resp
+
+    async def download_file(self, camera_file, local_file):
+        self._gopro.log.append(f"download {camera_file} -> {local_file.name}")
+        return Resp(True)
+
     async def set_digital_zoom(self, percent):
         self._gopro.log.append("zoom")
         self._gopro.state[StatusId.ZOOM_LEVEL] = percent
@@ -93,14 +125,15 @@ class _Command:
 def controller(tmp_path, monkeypatch):
     FakeWired.instances = []
     FakeWired.reject = None
-    monkeypatch.setattr(l, "WiredGoPro", FakeWired)
+    FakeWired.model_name = None
+    monkeypatch.setattr(gopro_camera, "WiredGoPro", FakeWired)
     ctl = l.GoProController(tmp_path, port=8554, serial=None)
     yield ctl
     ctl.submit(ctl.shutdown()).result(timeout=5)
 
 
 def _commands(gopro: FakeWired) -> list[object]:
-    return [c for c in gopro.log if c != "open"]
+    return [c for c in gopro.log if c not in ("open", "camera_info", "set_date_time")]
 
 
 def test_catalog_is_the_hero10_catalog(controller):
@@ -156,3 +189,53 @@ def test_set_mode_restarts_preview_even_when_the_camera_refuses(controller):
 def test_set_mode_before_connect_is_an_error(controller):
     with pytest.raises(AssertionError):
         controller.submit(controller.set_mode(table.DEFAULT_MODE)).result(timeout=5)
+
+
+def test_connect_checks_the_model_and_sets_the_clock(controller):
+    controller.submit(controller.connect(table.DEFAULT_MODE)).result(timeout=5)
+    log = FakeWired.instances[-1].log
+    assert log[:4] == ["open", "camera_info", "preview_off", "set_date_time"]
+
+
+def test_connect_refuses_a_camera_of_another_model(controller):
+    FakeWired.model_name = "HERO13 Black"
+    with pytest.raises(RuntimeError, match="fpv_camera.model is hero10"):
+        controller.submit(controller.connect(table.DEFAULT_MODE)).result(timeout=5)
+
+
+def test_connect_accepts_a_matching_reported_model(controller):
+    FakeWired.model_name = "HERO10 Black"
+    assert controller.submit(controller.connect(table.DEFAULT_MODE)).result(timeout=5)
+
+
+def test_catalog_follows_the_fpv_model(controller):
+    assert controller.catalog is controller.fpv.catalog
+
+
+def test_stop_returns_new_files_with_stop_timing_and_download_uses_fpv_names(
+    controller, tmp_path
+):
+    controller.submit(controller.connect(table.DEFAULT_MODE)).result(timeout=5)
+    clip_dir = tmp_path / "event"
+    controller.submit(controller.start_recording(clip_dir, None, None, None)).result(
+        timeout=5
+    )
+    stopped = controller.submit(controller.stop_recording()).result(timeout=5)
+    assert stopped.files == ["GX010002.MP4"]
+    assert stopped.stop.sent <= stopped.stop.ok
+    manifest = clip_dir / "20261209_152951_take.json"
+    clips = controller.submit(
+        controller.download(
+            stopped.files,
+            lambda message: None,
+            stamp="20261209_152951",
+            take_manifest=manifest,
+        )
+    ).result(timeout=5)
+    (clip,) = clips
+    assert clip.original.name == "20261209_152951_fpv_GX010002_original.mp4"
+    assert clip.watermarked.name == "20261209_152951_fpv_GX010002_watermarked.mp4"
+    assert clip.key == "event/20261209_152951_fpv_GX010002_watermarked.mp4"
+    assert clip.take_manifest == manifest
+    log = FakeWired.instances[-1].log
+    assert "download GX010002.MP4 -> 20261209_152951_fpv_GX010002_original.mp4" in log

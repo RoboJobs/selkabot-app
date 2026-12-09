@@ -16,6 +16,7 @@ import pytest
 from sw import livestream as l
 from sw.camera import hero10_table as table
 from sw.camera.mode_picker import ModePicker
+from sw.camera.models import model_by_name
 from sw.camera.modes import VideoMode
 
 pytestmark = pytest.mark.gui
@@ -177,6 +178,7 @@ def test_full_window_locks_the_selector_until_connected_then_enables_it(
 
     class FakeController:
         catalog = table.build_catalog()
+        fpv_model = model_by_name("hero10")
         port = 8554
 
         output_dir = tmp_path
@@ -256,6 +258,7 @@ def test_window_starts_on_the_saved_mode(root, monkeypatch, tmp_path):
 
     class FakeController:
         catalog = table.build_catalog()
+        fpv_model = model_by_name("hero10")
         port = 8554
         output_dir = tmp_path
 

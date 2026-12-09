@@ -105,3 +105,67 @@ uv run python -m sw.livestream --no-robot    # recording only
 - `"robot"` (all optional): `{"ip": "192.168.58.2", "start_tolerance_deg": 0.5,
   "move_to_start_speed_pct": 25, "safe_default_speed_pct": 10,
   "pre_roll_s": 0.5, "post_roll_s": 1.0, "auto_stop_after_motion": true}`.
+
+## Two cameras (FPV + TPV)
+
+The **FPV** camera (first person view) is the GoPro on the robot; it films the
+subject and is required. The optional **TPV** camera (third person view) is a
+GoPro on a tripod that films the robot. Either model (HERO10, HERO13) can fill
+either role. Design: `docs/design/feature/double-camera-recording.md`.
+
+The TPV camera never holds up the FPV camera: it runs on its own thread, and if
+it is missing, hangs or fails, the app records with the FPV camera alone.
+
+### Setup
+
+1. Plug both cameras in over USB.
+2. Put the TPV camera's serial (at least its last 3 digits) in
+   `tpv_camera.serial`, or pass `--tpv-serial`. Without it the app runs
+   FPV-only and logs what to set.
+3. The FPV camera is found automatically (the one that is not the TPV camera);
+   set `fpv_camera.serial` or `--fpv-serial` to pin it.
+
+```bash
+uv run python -m sw.livestream --tpv-serial 123          # both cameras
+uv run python -m sw.livestream --no-tpv                  # FPV only
+uv run python -m sw.livestream --fpv-model hero13 --fpv-serial 456 --no-tpv
+```
+
+### In the window
+
+- Both previews show side by side or stacked, whichever is bigger. The
+  **TPV preview** checkbox turns the TPV camera's preview stream off (and back
+  on); the FPV preview then fills the area.
+- The TPV row shows the TPV camera's state. **Reconnect TPV** appears after a
+  failure and **Reset TPV** when it stopped answering; both work only between
+  takes.
+- **Pre-roll start** starts only the TPV camera, while the director prepares
+  the scene. **Start recording** then starts the FPV camera (and the motion) as
+  usual, in the same take. **Cancel pre-roll** discards it. A forgotten
+  pre-roll is cancelled after `preroll_max_s`.
+- Without a pre-roll, Start recording starts both cameras.
+- Files: `<stamp>_fpv_<GX…>_original.mp4` (watermarked and uploaded as before),
+  `<stamp>_tpv_<GX…>_original.mp4` (downloaded after the FPV file, never
+  uploaded), and `<stamp>_take.json`, the take manifest the renderer reads
+  (times, files, errors, and how much TPV pre-roll to cut).
+
+### Config keys
+
+- `"fpv_camera"` (optional): `{"model": "hero10", "serial": null, "port": 8554,
+  "beeps": "high"}`.
+- `"tpv_camera"`: `{"enabled": true, "model": "hero13", "serial": "123",
+  "port": 8556, "label": "TPV camera", "preview": true,
+  "pause_preview_while_recording": true, "video_mode": {...},
+  "preroll_keep_s": 2.5, "preroll_max_s": 120,
+  "deadlines_s": {"connect": 40, "start": 5, "stop": 8, "preview": 5}}`.
+  `video_mode` is the TPV camera's fixed recording mode (the window's mode rows
+  are the FPV camera's). `preroll_keep_s` (0–10 s, `--tpv-preroll-keep`) is how
+  much pre-roll the rendered video keeps; it is stored in every manifest.
+- `"beeps"` in either block: `"off"`, `"low"`, `"medium"`, `"high"`, or `null`
+  to keep the camera's own setting. It is set every time the camera connects.
+  By default only the FPV camera beeps (`"high"`), to warn the people near the
+  robot when a shot starts and ends, and the TPV camera is silent (`"off"`).
+  The HERO13 cannot mute its beeps over USB, so `"off"` on a HERO13 means
+  `"low"`, with a warning in the log.
+  The HERO13 also plays no start beep when recording is started over USB (only
+  the stop beep), so use the HERO10 as the FPV camera if the start beep matters.

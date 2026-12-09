@@ -7,10 +7,21 @@ from types import SimpleNamespace
 import pytest
 from open_gopro.models.constants import SettingId, StatusId
 
-from sw.camera import gopro_hero10 as hero
+from sw.camera import gopro_backend as hero
 from sw.camera import hero10_table as table
 from sw.camera.base import CameraBackend
+from sw.camera.models import model_by_name
 from sw.camera.modes import VideoMode
+
+HERO10 = model_by_name("hero10")
+
+
+@pytest.fixture(autouse=True)
+def fast_settle(monkeypatch):
+    """Readback and zoom retries wait for the camera; keep them short here."""
+    monkeypatch.setattr(hero, "ZOOM_SETTLE_S", 0.05)
+    monkeypatch.setattr(hero, "ZOOM_RETRY_S", 0.001)
+    monkeypatch.setattr(hero, "STATE_RETRY_S", 0.001)
 
 
 class Resp:
@@ -110,7 +121,7 @@ def _mode(zoom=0):
 @sync
 async def test_settings_are_sent_in_order_with_zoom_last():
     gopro = FakeGoPro()
-    await hero.HeroBackend(gopro).apply_mode(_mode(42))
+    await hero.GoProBackend(gopro, HERO10).apply_mode(_mode(42))
     assert gopro.log == [
         ("resolution", table.RESOLUTION_ENUM[("16:9", "4K")]),
         ("fps", table.FPS_ENUM[120]),
@@ -122,7 +133,7 @@ async def test_settings_are_sent_in_order_with_zoom_last():
 @sync
 async def test_no_zoom_is_sent_as_zero_on_a_zoom_lens():
     gopro = FakeGoPro()
-    await hero.HeroBackend(gopro).apply_mode(_mode(0))
+    await hero.GoProBackend(gopro, HERO10).apply_mode(_mode(0))
     assert gopro.log[-1] == ("zoom", 0)
     assert len(gopro.log) == 4
 
@@ -131,14 +142,14 @@ async def test_no_zoom_is_sent_as_zero_on_a_zoom_lens():
 async def test_full_range_is_accepted_and_read_back():
     for percent in (1, 50, 100):
         gopro = FakeGoPro()
-        await hero.HeroBackend(gopro).apply_mode(_mode(percent))
+        await hero.GoProBackend(gopro, HERO10).apply_mode(_mode(percent))
         assert gopro.log[-1] == ("zoom", percent)
 
 
 @sync
 async def test_lens_without_zoom_sends_no_zoom_command():
     gopro = FakeGoPro()
-    await hero.HeroBackend(gopro).apply_mode(
+    await hero.GoProBackend(gopro, HERO10).apply_mode(
         VideoMode("16:9", "2.7K", 120, "SuperView", 0)
     )
     assert [name for name, _ in gopro.log] == ["resolution", "fps", "lens"]
@@ -151,7 +162,7 @@ async def test_lens_without_zoom_sends_no_zoom_command():
 async def test_invalid_mode_is_refused_without_sending_anything():
     gopro = FakeGoPro()
     with pytest.raises(ValueError):
-        await hero.HeroBackend(gopro).apply_mode(
+        await hero.GoProBackend(gopro, HERO10).apply_mode(
             VideoMode("4:3", "5.3K", 60, "Wide", 0)
         )
     assert gopro.log == []
@@ -161,7 +172,7 @@ async def test_invalid_mode_is_refused_without_sending_anything():
 async def test_zoom_on_a_lens_without_zoom_is_refused_without_sending_anything():
     gopro = FakeGoPro()
     with pytest.raises(ValueError):
-        await hero.HeroBackend(gopro).apply_mode(
+        await hero.GoProBackend(gopro, HERO10).apply_mode(
             VideoMode("16:9", "2.7K", 120, "SuperView", 30)
         )
     assert gopro.log == []
@@ -171,7 +182,7 @@ async def test_zoom_on_a_lens_without_zoom_is_refused_without_sending_anything()
 async def test_zoom_above_100_is_refused_without_sending_anything():
     gopro = FakeGoPro()
     with pytest.raises(ValueError):
-        await hero.HeroBackend(gopro).apply_mode(_mode(101))
+        await hero.GoProBackend(gopro, HERO10).apply_mode(_mode(101))
     assert gopro.log == []
 
 
@@ -182,7 +193,7 @@ async def test_zoom_above_100_is_refused_without_sending_anything():
 async def test_rejected_setting_stops_the_sequence():
     gopro = FakeGoPro(reject="resolution")
     with pytest.raises(RuntimeError, match="video resolution"):
-        await hero.HeroBackend(gopro).apply_mode(_mode())
+        await hero.GoProBackend(gopro, HERO10).apply_mode(_mode())
     assert gopro.log == [("resolution", table.RESOLUTION_ENUM[("16:9", "4K")])]
 
 
@@ -190,7 +201,7 @@ async def test_rejected_setting_stops_the_sequence():
 async def test_readback_detects_a_setting_the_camera_changed():
     gopro = FakeGoPro(override={"fps": table.FPS_ENUM[60]})
     with pytest.raises(RuntimeError, match="fps"):
-        await hero.HeroBackend(gopro).apply_mode(_mode())
+        await hero.GoProBackend(gopro, HERO10).apply_mode(_mode())
 
 
 @sync
@@ -205,7 +216,7 @@ async def test_readback_detects_a_missing_setting():
 
     gopro.http_command.get_camera_state = without_lens
     with pytest.raises(RuntimeError, match="lens: not reported"):
-        await hero.HeroBackend(gopro).apply_mode(_mode())
+        await hero.GoProBackend(gopro, HERO10).apply_mode(_mode())
 
 
 @sync
@@ -220,7 +231,7 @@ async def test_readback_detects_a_zoom_level_the_camera_did_not_keep():
 
     gopro.http_command.get_camera_state = zoom_reset
     with pytest.raises(RuntimeError, match="zoom level"):
-        await hero.HeroBackend(gopro).apply_mode(_mode(42))
+        await hero.GoProBackend(gopro, HERO10).apply_mode(_mode(42))
 
 
 # --- mapping, zoom status and protocol -------------------------------------
@@ -228,12 +239,12 @@ async def test_readback_detects_a_zoom_level_the_camera_did_not_keep():
 
 def test_every_catalog_mode_maps_to_camera_values():
     for mode in table.build_catalog().modes:
-        assert None not in hero.camera_values(mode)
+        assert None not in hero.camera_values(mode, table)
 
 
 def test_camera_values_identify_each_catalog_mode():
     modes = table.build_catalog().modes
-    assert len({hero.camera_values(m) for m in modes}) == len(modes)
+    assert len({hero.camera_values(m, table) for m in modes}) == len(modes)
 
 
 def test_state_mismatches_is_empty_for_a_matching_state():
@@ -242,17 +253,17 @@ def test_state_mismatches_is_empty_for_a_matching_state():
         SettingId.FRAMES_PER_SECOND: table.FPS_ENUM[120],
         SettingId.VIDEO_LENS: table.LENS_ENUM["Wide"],
     }
-    assert hero.state_mismatches(_mode(), state) == ()
+    assert hero.state_mismatches(_mode(), state, table) == ()
 
 
 def test_zoom_mismatches_are_empty_for_a_matching_zoom_status():
     state = {StatusId.ZOOM_AVAILABLE: True, StatusId.ZOOM_LEVEL: 42}
-    assert hero.zoom_mismatches(_mode(42), state) == ()
+    assert hero.zoom_mismatches(_mode(42), state, table) == ()
 
 
 def test_zoom_mismatches_report_wrong_level_and_availability():
     state = {StatusId.ZOOM_AVAILABLE: False, StatusId.ZOOM_LEVEL: 10}
-    problems = hero.zoom_mismatches(_mode(42), state)
+    problems = hero.zoom_mismatches(_mode(42), state, table)
     assert len(problems) == 2
     assert problems[0].startswith("zoom available") and problems[1].startswith(
         "zoom level"
@@ -260,4 +271,57 @@ def test_zoom_mismatches_report_wrong_level_and_availability():
 
 
 def test_backend_satisfies_the_camera_backend_protocol():
-    assert isinstance(hero.HeroBackend(FakeGoPro()), CameraBackend)
+    assert isinstance(hero.GoProBackend(FakeGoPro(), HERO10), CameraBackend)
+
+
+# --- zoom right after a mode change (seen on a HERO13) -------------------------
+
+
+@sync
+async def test_zoom_is_retried_until_the_camera_accepts_it(monkeypatch):
+    monkeypatch.setattr(hero, "ZOOM_RETRY_S", 0.001)
+    gopro = FakeGoPro()
+    real = gopro.http_command.set_digital_zoom
+    answers = iter([Resp(False), Resp(False)])
+
+    async def settling(*, percent):
+        try:
+            return next(answers)  # still settling after the lens change
+        except StopIteration:
+            return await real(percent=percent)
+
+    gopro.http_command.set_digital_zoom = settling
+    await hero.GoProBackend(gopro, HERO10).apply_mode(_mode(30))
+    assert gopro.state[StatusId.ZOOM_LEVEL] == 30
+
+
+@sync
+async def test_zoom_still_rejected_after_settling_fails(monkeypatch):
+    monkeypatch.setattr(hero, "ZOOM_SETTLE_S", 0.05)
+    monkeypatch.setattr(hero, "ZOOM_RETRY_S", 0.001)
+    gopro = FakeGoPro()
+
+    async def never(*, percent):
+        return Resp(False)
+
+    gopro.http_command.set_digital_zoom = never
+    with pytest.raises(RuntimeError, match="digital zoom"):
+        await hero.GoProBackend(gopro, HERO10).apply_mode(_mode())
+
+
+@sync
+async def test_readback_waits_for_the_zoom_status_to_settle():
+    gopro = FakeGoPro()
+    real = gopro.http_command.get_camera_state
+    stale = iter([{StatusId.ZOOM_AVAILABLE: False}, {StatusId.ZOOM_LEVEL: 0}])
+
+    async def settling():
+        response = await real()
+        response.data.update(next(stale, {}))  # first reads are stale
+        return response
+
+    gopro.http_command.get_camera_state = settling
+    await hero.GoProBackend(gopro, HERO10).apply_mode(_mode(25))
+    assert gopro.state[StatusId.ZOOM_LEVEL] == 25
+    # The dropped level (stale read 2) was sent again.
+    assert gopro.log.count(("zoom", 25)) == 2

@@ -19,6 +19,8 @@ import pytest
 
 from sw import livestream as l
 from sw.camera import hero10_table as table
+from sw.camera import take
+from sw.camera.models import model_by_name
 from sw.robot.motion_runner import MotionError, MotionStopped, RunnerState
 from sw.robot.schema import RobotSettings, motion_config_from_dict
 from sw.robot.ui_state import UiState
@@ -56,6 +58,7 @@ class FakeController:
     them by coroutine name ("start_recording", "stop_recording", ...)."""
 
     catalog = table.build_catalog()
+    fpv_model = model_by_name("hero10")
     port = 8554
 
     def __init__(self, output_dir: Path, log: list) -> None:
@@ -70,6 +73,9 @@ class FakeController:
         return None
 
     async def stop_recording(self):
+        return l.StoppedRecording([])
+
+    async def download(self, *args, **kwargs):
         return []
 
     async def shutdown(self):
@@ -493,7 +499,7 @@ def test_motion_done_stops_the_recording(make_app):
     controller.resolve("start_recording")
     pump(ui)
     assert "stop_recording" in controller.pending
-    controller.resolve("stop_recording", [])
+    controller.resolve("stop_recording", l.StoppedRecording([]))
     pump(ui)
     assert ui._ui_state is UiState.IDLE
 
@@ -539,7 +545,7 @@ def test_stop_during_a_motion_stops_the_robot_before_the_recording(make_app):
     pump(ui)
     ui._on_record()
     assert log.count(("gopro", "stop_recording")) == 1
-    controller.resolve("stop_recording", [])
+    controller.resolve("stop_recording", l.StoppedRecording([]))
     pump(ui)
     assert ui._ui_state is UiState.IDLE
 
@@ -554,7 +560,7 @@ def test_motion_failure_stops_robot_and_recording_then_faults(make_app):
     pump(ui)
     assert ("stop",) in robot_calls(log)
     assert "stop_recording" in controller.pending
-    controller.resolve("stop_recording", [])
+    controller.resolve("stop_recording", l.StoppedRecording([]))
     pump(ui)
     assert ui._ui_state is UiState.FAULT
 
@@ -621,3 +627,62 @@ def test_portrait_motions_are_marked_on_their_button(make_app, monkeypatch):
     portrait = dataclasses.replace(ui.motions["other"], format="portrait")
     ui.motions["other"] = portrait
     assert ui._motion_label("other") == "other (portrait)"
+
+
+# -- take manifest (FPV-only) ----------------------------------------------------
+
+
+def _record_and_stop(ui, controller, files=("GX010002.MP4",)):
+    ui._on_record()
+    controller.resolve("start_recording", (10.0, 10.5))
+    pump(ui)
+    ui._on_record()
+    controller.resolve(
+        "stop_recording",
+        l.StoppedRecording(list(files), take.ShutterTimes(20.0, 20.4)),
+    )
+    pump(ui)
+
+
+def test_fpv_only_take_writes_its_manifest_in_stages(make_app, tmp_path):
+    ui, controller, _, _ = make_app(runner=None)
+    ui.postprocessor.submit = lambda clip: None  # no watermarking here
+    _record_and_stop(ui, controller)
+    stamp = ui._takes.take.stamp
+    manifest = tmp_path / "default" / f"{stamp}_take.json"
+    first = take.read_take(manifest)
+    assert first.status is take.Status.DOWNLOADING
+    assert first.fpv.start == take.ShutterTimes(-0.5, 0.0)
+    assert first.fpv.stop == take.ShutterTimes(9.5, 9.9)
+    assert first.tpv is None
+
+    original = tmp_path / "default" / f"{stamp}_fpv_GX010002_original.mp4"
+    clip = l.Clip(
+        original, original, original, "k", [], None, None, take_manifest=manifest
+    )
+    controller.resolve("download", [clip])
+    pump(ui)
+    final = take.read_take(manifest)
+    assert final.status is take.Status.COMPLETE
+    assert final.fpv.local_files == [original]
+    assert ui._takes.take is None
+
+
+def test_failed_fpv_download_leaves_an_incomplete_manifest(make_app, tmp_path):
+    ui, controller, _, _ = make_app(runner=None)
+    _record_and_stop(ui, controller)
+    manifest = ui._takes.take.manifest_path
+    controller.resolve("download", error=RuntimeError("USB reset"))
+    pump(ui)
+    final = take.read_take(manifest)
+    assert final.status is take.Status.INCOMPLETE
+    assert final.fpv.download_error == "USB reset"
+
+
+def test_failed_fpv_start_writes_no_manifest(make_app, tmp_path):
+    ui, controller, _, _ = make_app(runner=None)
+    ui._on_record()
+    controller.resolve("start_recording", error=RuntimeError("camera busy"))
+    pump(ui)
+    assert ui._takes.take is None
+    assert not list(tmp_path.rglob("*_take.json"))
