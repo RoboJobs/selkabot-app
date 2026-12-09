@@ -1,5 +1,17 @@
 # Design: one video from two cameras (robot camera + tripod camera)
 
+> **Progress (2026-12-10):**
+> - Step 1 (offset from metadata) is implemented: `1be3f47`, `efb87d0`.
+> - **Open, to do later:** (a) the rig measurement of step 2, at least five
+>   two-camera takes compared with `sw/take_sync_check.py`. Only one post-fix
+>   take exists so far (`videos/synctest/20261210_054004`, timecode − sound =
+>   −0.085 s). It was blocked by the HERO13's battery. (b) Re-setting the
+>   clocks between takes, which needs a new TPV command and an FPV hook.
+> - The timecode labels were about 18 s behind the host clock while the file
+>   creation times were correct. The offset between cameras is unaffected, but
+>   the cause is unexplained.
+> - Next code step: step 3 (shot planner), which needs no hardware.
+
 > Status: v5, after the architecture review of 2026-12-10 (see "Review
 > response" at the end). Nothing is implemented yet. Branch:
 > `feature/double-camera-shotcut-pipeline`.
