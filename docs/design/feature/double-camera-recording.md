@@ -246,7 +246,7 @@ Two draft files were written before the design step and are not used anywhere ye
 4. **HERO13 table + probe:** `hero13_table.py` and `--model`. The operator runs the probe on the camera, and rejected rows are removed.
 5. **TPV worker:** `tpv_worker.py` (thread, loop, queue, reporting deadlines, late results, abandon), connect/reconnect/reset, config and CLI. Single-camera guarantee tests with a TPV fake that hangs or fails.
 6. **UI:** `PreviewPane`, layout, TPV row, Pre-roll start/cancel, status texts, all driven by `tpv_state`.
-7. **Hardware check (operator):**
+7. **Hardware check (operator):** step by step in `double-camera-recording-hardware-checks.md`.
    - (a) FPV only, with no TPV block.
    - (b) Both cameras: pre-roll, then Start with motion. Check the files and the manifest, and check `tpv_offset_s` against a hand clap seen by both cameras.
    - (c) Unplug the TPV camera during a take: FPV finishes, the TPV outcome is `failed`/`unknown`, and Reconnect works after the take.
