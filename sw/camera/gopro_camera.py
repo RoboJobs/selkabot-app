@@ -23,6 +23,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -42,6 +43,8 @@ logger = logging.getLogger(__name__)
 
 MDNS_SERVICE = "_gopro-web._tcp.local."
 KEEP_ALIVE_PERIOD_S = 3.0
+# Consecutive keep-alive failures after which the connection counts as lost.
+KEEP_ALIVE_FAILURES_LOST = 3
 
 
 @dataclass(frozen=True)
@@ -143,6 +146,9 @@ class GoProCamera:
         self._backend: GoProBackend | None = None
         self._media_before: set[str] = set()
         self._keep_alive_task: asyncio.Task | None = None
+        # Called (on the camera's loop) once the keep-alive keeps failing; again
+        # only after it has succeeded in between.
+        self.on_connection_lost: Callable[[str], None] | None = None
 
     @property
     def gopro(self) -> WiredGoPro:
@@ -328,6 +334,7 @@ class GoProCamera:
         }
 
     async def _keep_alive(self) -> None:
+        failures = 0
         while True:
             await asyncio.sleep(KEEP_ALIVE_PERIOD_S)
             # Commands block while encoding, and the camera stays awake while
@@ -335,8 +342,13 @@ class GoProCamera:
             if self.recording:
                 continue
             try:
-                await self.gopro.http_command.set_keep_alive()
-            except Exception:  # pylint: disable=broad-except
+                _check(await self.gopro.http_command.set_keep_alive())
+            except Exception as e:  # pylint: disable=broad-except
+                failures += 1
                 logger.warning(
                     "Keep alive of %s failed", self.spec.label, exc_info=True
                 )
+                if failures == KEEP_ALIVE_FAILURES_LOST and self.on_connection_lost:
+                    self.on_connection_lost(f"no answer from the camera ({e})")
+            else:
+                failures = 0

@@ -280,3 +280,27 @@ def test_recorder_discard_writes_nothing(tmp_path):
     recorder.discard()
     assert recorder.close() is None
     assert not list(tmp_path.iterdir())
+
+
+def test_recorder_keeps_the_take_downloading_until_every_part_is_released(tmp_path):
+    recorder = TakeRecorder()
+    current = recorder.begin(tmp_path, 2.5, {FPV: _fpv(tmp_path)})
+    recorder.join(current, _tpv(tmp_path))
+    assert current.pending == {FPV, TPV}
+    path = recorder.release(FPV)
+    assert recorder.take is None  # the next Start opens a new take
+    assert read_take(path).status is Status.DOWNLOADING  # TPV still pending
+    path = recorder.release(TPV, current)
+    assert read_take(path).status is Status.COMPLETE
+
+
+def test_recorder_late_result_rewrites_a_finished_take(tmp_path):
+    recorder = TakeRecorder()
+    current = recorder.begin(tmp_path, 2.5, {FPV: _fpv(tmp_path)})
+    recorder.join(current, _tpv(tmp_path, stop=None))
+    recorder.release(FPV)
+    path = recorder.release(TPV, current)
+    assert read_take(path).status is Status.INCOMPLETE  # TPV stop unconfirmed
+    current.tpv.stop = ShutterTimes(116.0, 116.3)  # the late answer
+    recorder.save(current)
+    assert read_take(path).status is Status.COMPLETE

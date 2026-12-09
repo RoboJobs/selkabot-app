@@ -70,8 +70,15 @@ from sw.camera.gopro_camera import (
 )
 from sw.camera.mode_persistence import load_mode, save_mode
 from sw.camera.mode_picker import ModePicker
-from sw.camera.models import DEFAULT_FPV_MODEL, CameraModel, model_by_name
+from sw.camera.models import DEFAULT_FPV_MODEL, MODELS, CameraModel, model_by_name
 from sw.camera.modes import AXES, ModeCatalog, VideoMode
+from sw.camera.rig_config import Overrides, TpvConfig, load_rig_config
+from sw.camera.tpv_coordinator import TpvCoordinator
+from sw.camera.tpv_state import Cmd as TpvCmd
+from sw.camera.tpv_state import Ev as TpvEv
+from sw.camera.tpv_state import TpvState, fpv_suffix
+from sw.camera.tpv_worker import Kind as ReportKind
+from sw.camera.tpv_worker import Report
 from sw.robot import ui_state as us
 from sw.robot.motion_runner import MotionRunner, RunnerState
 from sw.robot.schema import (
@@ -110,6 +117,8 @@ CONFIG_FILE = Path(__file__).resolve().parent / "livestream_config.json"
 MOTIONS_DIR = Path(__file__).resolve().parent / "robot" / "motions"
 ROBOT_CHECK_TIMEOUT_S = 20.0  # startup check; the SDK can hang on a dead link
 ROBOT_REFRESH_TICKS = 30  # re-evaluate "at start" every ~0.5 s of _poll
+# How long closing the window waits for the TPV camera before leaving it.
+TPV_CLOSE_TIMEOUT_S = 5.0
 DISPLAY_WIDTH = 960
 VIDEO_MIN_HEIGHT = (
     180  # the preview never shrinks below this, so the controls stay visible
@@ -724,6 +733,8 @@ class LivestreamApp:
         broken_motions: dict[str, str] | None = None,
         motion: str = "",
         robot_settings: RobotSettings | None = None,
+        tpv: TpvConfig | None = None,
+        preroll_keep_s: float = take.DEFAULT_PREROLL_KEEP_S,
     ) -> None:
         self.root = root
         self.controller = controller
@@ -756,6 +767,8 @@ class LivestreamApp:
         # The open take and its manifest (single writer, Tk thread only).
         self._takes = take.TakeRecorder()
         self._fpv_serial: str | None = None
+        self.preroll_keep_s = preroll_keep_s
+        self._init_tpv(tpv)
         self._photo: ImageTk.PhotoImage | None = None
         self._last_frame: Any = None
         self._qr_window: tk.Toplevel | None = None
@@ -877,6 +890,8 @@ class LivestreamApp:
         )
         if self.motion_runner is not None:
             self._start_robot_check()
+        if self.tpv is not None:
+            self.tpv.start()
         self._set_minimum_size()
         root.after(15, self._poll)
 
@@ -1216,15 +1231,20 @@ class LivestreamApp:
             watermark_image = image or None
         fadein_path = self._fade_image_path(self.fadein_image)
         fadeout_path = self._fade_image_path(self.fadeout_image)
+        # The TPV camera starts now too, if it is ready; never awaited.
+        self._tpv_event(TpvEv.FPV_START_REQUESTED)
         self._begin_take(clip_dir)
 
         def started(result: None) -> None:
             self._on_recording_started(result)
+            self._tpv_event(TpvEv.FPV_STARTED)
             if on_started:
                 on_started()
 
         def failed(error: Exception) -> None:
             self._takes.discard()  # nothing was recorded
+            self._tpv_take = None
+            self._tpv_event(TpvEv.FPV_START_FAILED)
             if on_failed:
                 on_failed(error)
 
@@ -1247,7 +1267,22 @@ class LivestreamApp:
             label="FPV camera",
             serial=self._fpv_serial,
         )
-        self._takes.begin(clip_dir, take.DEFAULT_PREROLL_KEEP_S, {take.FPV: fpv})
+        current = self._takes.begin(clip_dir, self.preroll_keep_s, {take.FPV: fpv})
+        # A TPV camera can only join when idle, so the previous take's TPV part
+        # (if any) is finished by then; otherwise keep that take for its results.
+        if self.tpv is not None and self.tpv.tpv.in_take:
+            spec = self.tpv.config.spec
+            self._takes.join(
+                current,
+                take.CameraTake(
+                    role=take.TPV,
+                    model=spec.model.name,
+                    label=spec.label,
+                    serial=self.tpv.serial,
+                    preroll=self.tpv.tpv.preroll,
+                ),
+            )
+            self._tpv_take = current
 
     def _stop_recording(self) -> None:
         """Stop the GoPro recording, at most once per recording."""
@@ -1289,6 +1324,7 @@ class LivestreamApp:
 
     def _on_recording_stopped(self, stopped: StoppedRecording) -> None:
         self._recording = False
+        self._tpv_event(TpvEv.FPV_STOPPED)
         if self._ui_state is us.UiState.STOPPING:
             self._robot_event(us.Ev.RECORDING_STOPPED)
         camera_files = stopped.files
@@ -1309,6 +1345,7 @@ class LivestreamApp:
             if current is not None:
                 current.fpv.download_error = "no new file was found on the camera"
             self._takes.close()
+            self._maybe_download_tpv()
             self.status.set(
                 "Recording stopped, but no new file was found on the camera."
             )
@@ -1325,6 +1362,7 @@ class LivestreamApp:
                     entry.local_file = clip.original
                     entry.downloaded = True
                 self._takes.close()
+            self._maybe_download_tpv()
             link = ""
             clips = [
                 dataclasses.replace(c, slow_motion_percent=percent, exposure=exposure)
@@ -1349,6 +1387,7 @@ class LivestreamApp:
             if current is not None and current is self._takes.take:
                 current.fpv.download_error = str(error)
                 self._takes.close()
+            self._maybe_download_tpv()
 
         self._run(
             self.controller.download(
@@ -1376,6 +1415,142 @@ class LivestreamApp:
 
     def _on_process_error(self, clip: Clip, error: Exception) -> None:
         self.status.set(f"Error processing {clip.original.name}: {error}")
+
+    # TPV camera ---------------------------------------------------------------
+    # The optional tripod camera runs on its own worker thread
+    # (sw/camera/tpv_worker.py), driven by sw/camera/tpv_state.py through a
+    # TpvCoordinator. Nothing here waits for it: its results arrive through
+    # self._events, and the FPV flow above never depends on them.
+
+    def _init_tpv(self, config: TpvConfig | None) -> None:
+        # The take the TPV camera is recording into, kept after the FPV part is
+        # released so late TPV results and the TPV download still update it.
+        self._tpv_take: take.Take | None = None
+        self._tpv_download_ready = False
+        self.tpv: TpvCoordinator | None = None
+        if config is None:
+            return
+        self.tpv = TpvCoordinator(
+            config,
+            post=self._events.put,
+            schedule=lambda s, fn: self.root.after(int(s * 1000), fn),
+            cancel=self.root.after_cancel,
+            on_report=self._on_tpv_report,
+            on_settled=self._on_tpv_settled,
+            on_change=self._on_tpv_change,
+        )
+
+    def _tpv_event(self, kind: TpvEv, arg: Any = None) -> None:
+        if self.tpv is not None:
+            self.tpv.event(kind, arg)
+
+    def _on_tpv_change(self) -> None:
+        """Hook for the TPV controls; the status line reads the state in _poll."""
+
+    def _on_tpv_report(self, report: Report) -> None:
+        """Record a TPV result in its take (also when it arrives late)."""
+        current = self._tpv_take
+        if current is None or take.TPV not in current.cameras:
+            return
+        cam = current.tpv
+        assert cam is not None
+        cmd, ok = report.cmd, report.kind is ReportKind.DONE
+        failed = report.kind is ReportKind.FAILED
+        if cmd is TpvCmd.START:
+            if ok:
+                cam.start = report.value
+                cam.outcome = take.Outcome.RECORDED
+                cam.start_error = None
+            elif failed:
+                cam.start_error = report.error
+                if cam.outcome is not take.Outcome.RECORDED:
+                    cam.outcome = take.Outcome.FAILED
+            elif cam.outcome is take.Outcome.NOT_STARTED:
+                cam.outcome = take.Outcome.UNKNOWN  # no answer yet
+        elif cmd is TpvCmd.STOP:
+            if ok:
+                cam.stop, files = report.value
+                cam.files = [take.TakeFile(f) for f in files]
+                cam.stop_error = None
+                if files:
+                    cam.outcome = take.Outcome.RECORDED  # even if the start timed out
+                    if take.TPV not in current.pending:
+                        # A late answer after the take settled: fetch the files
+                        # once the state machine has seen the result.
+                        current.pending.add(take.TPV)
+                        self._tpv_download_ready = True
+                        self._events.put(self._maybe_download_tpv)
+            elif failed:
+                cam.stop_error = report.error
+                cam.outcome = take.Outcome.UNKNOWN  # may still be recording
+        elif cmd is TpvCmd.DOWNLOAD and report.kind is not ReportKind.DEADLINE:
+            done = set(report.value or [])
+            for entry in cam.files:
+                if entry.camera_file in done:
+                    entry.downloaded = True
+            if failed:
+                cam.download_error = report.error
+            self._release_tpv(current)
+            return
+        elif (
+            report.kind is ReportKind.LOST
+            and self.tpv is not None
+            and (self.tpv.tpv.in_take)
+        ):
+            if cam.stop is None:
+                cam.stop_error = f"connection lost: {report.error}"
+            if cam.outcome is not take.Outcome.FAILED:
+                cam.outcome = take.Outcome.UNKNOWN
+        else:
+            return
+        if current.fpv.start is not None:
+            self._takes.save(current)
+
+    def _on_tpv_settled(self, discarded: bool) -> None:
+        """The TPV part of the take is over: download its files once the FPV
+        download is done, so the TPV transfer never delays the QR code."""
+        current = self._tpv_take
+        if current is None:
+            return
+        if discarded:
+            # Only a take whose FPV recording never started is discarded.
+            self._tpv_take = None
+            return
+        cam = current.tpv
+        assert cam is not None
+        if cam.files and self.tpv is not None and self.tpv.tpv.state is TpvState.IDLE:
+            self._tpv_download_ready = True
+            self._maybe_download_tpv()
+            return
+        if cam.files:
+            cam.download_error = "the camera's state is unknown; not downloaded"
+        self._release_tpv(current)
+
+    def _maybe_download_tpv(self) -> None:
+        current = self._tpv_take
+        if current is None or not self._tpv_download_ready:
+            return
+        if take.FPV in current.pending or self.tpv is None:
+            return  # the FPV download goes first
+        self._tpv_download_ready = False
+        cam = current.tpv
+        assert cam is not None
+        state = self.tpv.tpv
+        if state.state is not TpvState.IDLE or state.in_take:
+            cam.download_error = "the TPV camera was busy; not downloaded"
+            self._release_tpv(current)
+            return
+        for entry in cam.files:
+            base = take.clip_base(current.stamp, take.TPV, entry.camera_file)
+            entry.local_file = current.clip_dir / f"{base}_original.mp4"
+        files = [(e.camera_file, e.local_file) for e in cam.files]
+        if not self.tpv.download(files):
+            cam.download_error = "the TPV camera could not start the download"
+            self._release_tpv(current)
+
+    def _release_tpv(self, current: take.Take) -> None:
+        # The take stays in self._tpv_take: a late TPV result still updates it.
+        self._takes.release(take.TPV, current)
 
     # Robot motions ------------------------------------------------------------
     # The flow is driven by sw/robot/ui_state.py; these methods feed it events
@@ -1784,9 +1959,10 @@ class LivestreamApp:
 
         if self._recording and not self._busy:
             elapsed = int(time.monotonic() - self._record_started)
+            suffix = fpv_suffix(self.tpv.tpv) if self.tpv is not None else ""
             self.status.set(
                 f"● Recording {self.picker.mode.label} — \
-                {elapsed // 60:02d}:{elapsed % 60:02d}"
+                {elapsed // 60:02d}:{elapsed % 60:02d}{suffix}"
             )
 
         self._poll_ticks += 1
@@ -1868,6 +2044,8 @@ class LivestreamApp:
             self.controller.submit(self.controller.shutdown()).result(timeout=15)
         except Exception:  # pylint: disable=broad-except
             logger.exception("Shutdown did not complete cleanly")
+        if self.tpv is not None:
+            self.tpv.close(timeout_s=TPV_CLOSE_TIMEOUT_S)
         self.postprocessor.stop()
         self.root.destroy()
 
@@ -1886,12 +2064,50 @@ def main() -> None:
         ),
     )
     parser.add_argument(
-        "--port", type=int, default=8554, help="UDP port for the preview stream"
+        "--port",
+        type=int,
+        default=None,
+        help="UDP port for the FPV preview stream (default: fpv_camera.port, 8554)",
     )
     parser.add_argument(
+        "--fpv-serial",
         "--serial",
+        dest="fpv_serial",
         default=None,
-        help="Camera serial number. Auto-discovered via mDNS if not set",
+        help=(
+            "FPV (robot) camera serial, or its last 3 digits. Default: "
+            "fpv_camera.serial, else auto-discovered via mDNS"
+        ),
+    )
+    parser.add_argument(
+        "--fpv-model",
+        choices=sorted(MODELS),
+        default=None,
+        help="FPV camera model (default: fpv_camera.model, else hero10)",
+    )
+    parser.add_argument(
+        "--tpv-serial",
+        default=None,
+        help="TPV (tripod) camera serial or its last 3 digits; enables the TPV camera",
+    )
+    parser.add_argument(
+        "--tpv-model",
+        choices=sorted(MODELS),
+        default=None,
+        help="TPV camera model (default: tpv_camera.model, else hero13)",
+    )
+    parser.add_argument(
+        "--no-tpv",
+        action="store_true",
+        help="Run with the FPV camera only, ignoring the tpv_camera config block",
+    )
+    parser.add_argument(
+        "--tpv-preroll-keep",
+        type=float,
+        default=None,
+        metavar="SECONDS",
+        help="TPV pre-roll kept in the rendered video (default: "
+        "tpv_camera.preroll_keep_s, else 2.5; 0-10)",
     )
     parser.add_argument(
         "--no-upload",
@@ -1924,6 +2140,20 @@ def main() -> None:
     flash_enabled, fades_enabled = load_effects(CONFIG_FILE)
     slow_motion_percent, exposure = load_edit_values(CONFIG_FILE)
     motion, robot_raw = load_robot_config(CONFIG_FILE)
+    rig = load_rig_config(
+        _read_config(CONFIG_FILE),
+        Overrides(
+            fpv_serial=args.fpv_serial,
+            fpv_model=args.fpv_model,
+            fpv_port=args.port,
+            tpv_serial=args.tpv_serial,
+            tpv_model=args.tpv_model,
+            no_tpv=args.no_tpv,
+            preroll_keep_s=args.tpv_preroll_keep,
+        ),
+    )
+    if rig.tpv is None:
+        logger.info("No TPV camera: recording with the FPV camera only")
     runner, settings, motions, broken = None, None, {}, {}
     if not args.no_robot:
         try:
@@ -1938,7 +2168,13 @@ def main() -> None:
     root = tk.Tk()
     LivestreamApp(
         root,
-        GoProController(args.output_dir, args.port, args.serial),
+        GoProController(
+            args.output_dir,
+            rig.fpv_port,
+            rig.fpv_serial,
+            model=rig.fpv_model,
+            exclude_serial=rig.tpv.spec.serial if rig.tpv else None,
+        ),
         upload=not args.no_upload,
         folder=folder,
         image=image,
@@ -1954,6 +2190,8 @@ def main() -> None:
         broken_motions=broken,
         motion=motion,
         robot_settings=settings,
+        tpv=rig.tpv,
+        preroll_keep_s=rig.preroll_keep_s,
     )
     root.mainloop()
 

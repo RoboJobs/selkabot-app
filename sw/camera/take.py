@@ -133,6 +133,9 @@ class Take:
     # A refined TPV offset (e.g. from audio) replaces the shutter-time estimate.
     sync_method: str = SYNC_SHUTTER_TIMES
     sync_offset_s: float | None = None
+    # Camera parts still downloading (not serialized); the final status is set
+    # once this is empty. See TakeRecorder.
+    pending: set[str] = field(default_factory=set, compare=False, repr=False)
 
     reference = FPV
 
@@ -375,7 +378,10 @@ class TakeRecorder:
         cameras: dict[str, CameraTake],
         now: datetime | None = None,
     ) -> Take:
-        """Open a take; its stamp is the wall clock time of this first start."""
+        """Open a take; its stamp is the wall clock time of this first start.
+
+        The FPV part is pending until `release(FPV)`; add others with `join`.
+        """
         now = now or datetime.now().astimezone()
         self.take = Take(
             stamp=now.strftime("%Y%m%d_%H%M%S"),
@@ -383,28 +389,47 @@ class TakeRecorder:
             clip_dir=clip_dir,
             preroll_keep_s=preroll_keep_s,
             cameras=cameras,
+            pending={FPV},
         )
         return self.take
+
+    @staticmethod
+    def join(take: Take, camera: CameraTake) -> None:
+        """Add a camera to `take`; its part stays pending until released."""
+        take.cameras[camera.role] = camera
+        take.pending.add(camera.role)
 
     def discard(self) -> None:
         """Forget the open take without writing it (nothing was recorded)."""
         self.take = None
 
-    def save(self) -> Path | None:
-        """Write the open take's manifest; None (logged) if it cannot be written."""
-        if self.take is None:
+    def save(self, take: Take | None = None) -> Path | None:
+        """Write `take`'s manifest (default: the open take); None (logged) if it
+        cannot be written. With no part pending, the final status is set first,
+        so a late result rewrites a finished take correctly."""
+        take = take or self.take
+        if take is None:
             return None
+        if not take.pending:
+            take.finish()
         try:
-            return self.take.write()
+            return take.write()
         except (OSError, ValueError) as e:
             logger.warning("Take manifest not written: %s", e)
             return None
 
-    def close(self) -> Path | None:
-        """Set the final status, write the manifest and forget the take."""
-        if self.take is None:
+    def release(self, role: str = FPV, take: Take | None = None) -> Path | None:
+        """Mark `role`'s part of `take` (default: the open take) as done and
+        write the manifest. Releasing FPV also stops it being the open take, so
+        the next Start begins a new one while the TPV part finishes."""
+        take = take or self.take
+        if take is None:
             return None
-        self.take.finish()
-        path = self.save()
-        self.take = None
-        return path
+        take.pending.discard(role)
+        if role == FPV and self.take is take:
+            self.take = None
+        return self.save(take)
+
+    def close(self) -> Path | None:
+        """Release the open take's FPV part (see `release`)."""
+        return self.release(FPV)
