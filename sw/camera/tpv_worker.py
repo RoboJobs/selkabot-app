@@ -124,6 +124,7 @@ class TpvWorker:
         self._queued_stop: _Job | None = None
         self._abandoned = False
         self._closing = False
+        self._close_future: concurrent.futures.Future | None = None
         self._loop = asyncio.new_event_loop()
         self._queue: asyncio.Queue[_Job] | None = None
         self._ready = threading.Event()
@@ -193,14 +194,16 @@ class TpvWorker:
         self._thread.join(timeout=1.0)
 
     def _submit_close(self) -> concurrent.futures.Future | None:
-        if self._loop.is_closed():
-            return None
-        coro = self._close_and_stop()
-        try:
-            return asyncio.run_coroutine_threadsafe(coro, self._loop)
-        except RuntimeError:  # the loop closed meanwhile
-            coro.close()
-            return None
+        """Schedule the close once; close() and abandon() share it."""
+        with self._lock:
+            if self._close_future is not None or self._loop.is_closed():
+                return self._close_future
+            coro = self._close_and_stop()
+            try:
+                self._close_future = asyncio.run_coroutine_threadsafe(coro, self._loop)
+            except RuntimeError:  # the loop closed meanwhile
+                coro.close()
+            return self._close_future
 
     # Worker thread --------------------------------------------------------------
 
