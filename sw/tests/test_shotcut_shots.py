@@ -202,3 +202,32 @@ def test_a_shot_without_its_camera_is_refused():
 def test_no_shots_is_refused():
     with pytest.raises(ValueError):
         build_shot_project_xml([], SOURCES, _project())
+
+
+def test_portrait_crop_is_taken_from_the_full_source_frame(tmp_path, monkeypatch):
+    """normalize_source cuts the vertical slice before scaling, at the requested
+    position, so the slice keeps the source's resolution."""
+    from sw import shotcut_pipeline as sp
+
+    seen: dict[str, str] = {}
+
+    def fake_run(cmd, duration, progress):
+        seen["vf"] = cmd[cmd.index("-vf") + 1]
+        Path(cmd[-1]).write_bytes(b"")
+
+    monkeypatch.setattr(sp, "_run_ffmpeg", fake_run)
+    monkeypatch.setattr(sp, "probe_video", lambda p: PROBE)
+    source = tmp_path / "tpv.mp4"
+    source.write_bytes(b"")
+    sp.normalize_source(
+        source,
+        Probe(3840, 2160, 60, 1, 600),
+        30,
+        1080,
+        1920,
+        cache_dir=tmp_path,
+        crop_x=0.25,
+    )
+    vf = seen["vf"]
+    assert vf.startswith("fps=30,crop=ih*1080/1920:ih:(0.2500)*(iw-ih*1080/1920):0")
+    assert "scale=1080:1920" in vf
