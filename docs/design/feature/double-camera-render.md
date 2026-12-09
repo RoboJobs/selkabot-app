@@ -15,8 +15,12 @@
 >   `1c1093c` (4a) and the melt tests (4b). A rendered test project matches the
 >   planned frame count and plays the planned camera in each stretch. Audio fades
 >   need at least two frames to ramp; a single-frame fade silenced the output.
-> - Next code step: step 5 (hook it into the app: the protected TPV step with
->   its FPV-only fallback, waiting for the TPV clip, the settings, re-render).
+> - Step 5 (app integration) is implemented: `sw/two_camera.py` (settings,
+>   waiting for the TPV clip, the render, `python -m sw.two_camera <take.json>`),
+>   a single protected step in the post-processor with the FPV-only fallback,
+>   and the "Two-camera video" checkbox. Tests inject each failure. A two-camera
+>   render of a test take was checked end to end with melt.
+> - Step 6 (review on real videos) needs the operator, see the pending list.
 
 > Status: v5, after the architecture review of 2026-12-10 (see "Review
 > response" at the end). Nothing is implemented yet. Branch:

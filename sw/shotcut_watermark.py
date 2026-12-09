@@ -209,21 +209,19 @@ def save_config(values: dict[str, Any], config_file: Path = CONFIG_FILE) -> None
         logger.exception("Could not save the config file %s", config_file)
 
 
-def motion_slowdowns(
-    motion: str,
-    percent: float,
-    motions_dir: Path,
-    offset_s: float = 0.0,
-) -> tuple[tuple[float, float], ...]:
-    """Return centered slowdown windows for each compiled motion interval."""
-    if not 0 <= percent <= 100:
-        raise ValueError("slow_motion_percent must be between 0 and 100")
+def motion_timeline(motion: str, motions_dir: Path) -> tuple[tuple[float, ...], float]:
+    """The keyframe times of a motion (design seconds) and the factor that turns them
+    into seconds of the compiled motion.
+
+    Raises:
+        ValueError: the motion has fewer than two keyframes or an invalid duration.
+    """
     motion_dir = motions_dir / motion
     design = yaml.safe_load((motion_dir / "design.yaml").read_text(encoding="utf-8"))
     keyframes = design.get("keyframes") if isinstance(design, dict) else None
     if not isinstance(keyframes, list) or len(keyframes) < 2:
         raise ValueError(f"motion {motion!r} must have at least two keyframes")
-    times = [float(keyframe["t"]) for keyframe in keyframes]
+    times = tuple(float(keyframe["t"]) for keyframe in keyframes)
     design_duration = times[-1]
     compiled_duration = design_duration
     try:
@@ -234,7 +232,19 @@ def motion_slowdowns(
         pass
     if design_duration <= 0 or compiled_duration <= 0:
         raise ValueError(f"motion {motion!r} has an invalid duration")
-    scale = compiled_duration / design_duration
+    return times, compiled_duration / design_duration
+
+
+def motion_slowdowns(
+    motion: str,
+    percent: float,
+    motions_dir: Path,
+    offset_s: float = 0.0,
+) -> tuple[tuple[float, float], ...]:
+    """Return centered slowdown windows for each compiled motion interval."""
+    if not 0 <= percent <= 100:
+        raise ValueError("slow_motion_percent must be between 0 and 100")
+    times, scale = motion_timeline(motion, motions_dir)
     fraction = percent / 100.0
     margin = (1.0 - fraction) / 2.0
     return tuple(

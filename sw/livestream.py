@@ -60,7 +60,7 @@ import cv2
 import numpy as np
 from PIL import Image, ImageTk
 
-from sw import shotcut_watermark
+from sw import shotcut_watermark, two_camera
 from sw.camera import take
 from sw.camera.clip_time import ClipTime, ClipTimeError, read_clip_time
 from sw.camera.gopro_camera import (
@@ -224,21 +224,43 @@ class PostProcessor:
             except Exception:  # pylint: disable=broad-except
                 logger.exception("Background job failed")
 
+    @staticmethod
+    def _try_two_camera(clip: Clip, settings: Any) -> bool:
+        """The protected two-camera step. Returns True when the two-camera video was
+        written to clip.watermarked. Any failure, including a take that cannot be
+        combined, returns False, and the FPV clip is then rendered alone as before."""
+        if clip.take_manifest is None:
+            return False
+        try:
+            two_camera.render_two_camera(
+                clip.take_manifest,
+                clip.watermarked,
+                settings,
+                watermarks=clip.watermarks,
+                fpv_clip=clip.original,
+            )
+        except two_camera.TwoCameraUnavailable as e:
+            logger.info("No two-camera video for %s: %s", clip.original.name, e.reason)
+        except Exception:  # pylint: disable=broad-except
+            logger.exception("Two-camera video failed for %s", clip.original.name)
+        else:
+            return True
+        return False
+
     def _process(self, clip: Clip) -> None:
         try:
-            shotcut_watermark.add_watermark(
-                clip.original,
-                clip.watermarked,
-                clip.watermarks,
-                shotcut_watermark.settings_for_recording(
-                    clip.fadein_image,
-                    clip.fadeout_image,
-                    clip.motion,
-                    clip.motion_offset_s,
-                    slow_motion_percent=clip.slow_motion_percent,
-                    exposure=clip.exposure,
-                ),
+            settings = shotcut_watermark.settings_for_recording(
+                clip.fadein_image,
+                clip.fadeout_image,
+                clip.motion,
+                clip.motion_offset_s,
+                slow_motion_percent=clip.slow_motion_percent,
+                exposure=clip.exposure,
             )
+            if not self._try_two_camera(clip, settings):
+                shotcut_watermark.add_watermark(
+                    clip.original, clip.watermarked, clip.watermarks, settings
+                )
             shared = Shared(video=clip.watermarked)
             if self.upload:
                 # The URL and QR code were made from clip.key when the download finished
@@ -938,6 +960,12 @@ class LivestreamApp:
                 self._video_host, self.tpv.config.spec.port, "TPV"
             )
             self.tpv_preview_var = tk.BooleanVar(value=self.tpv.preview_wanted)
+        # Whether to make the two-camera video (the FPV clip alone otherwise).
+        self.two_camera_var = tk.BooleanVar(
+            value=two_camera.two_camera_settings(
+                _read_config(self.config_file).get("two_camera")
+            ).enabled
+        )
         self._video_host.bind("<Configure>", lambda _e: self._layout_previews())
         self._layout_previews()
         self.fpv_pane.show_message("Connecting to GoPro...")
@@ -1646,6 +1674,14 @@ class LivestreamApp:
             command=self._on_tpv_preview_toggle,
         )
         flow.add(self._tpv_preview_checkbutton)
+        flow.add(
+            ttk.Checkbutton(
+                flow,
+                text="Two-camera video",
+                variable=self.two_camera_var,
+                command=self._on_two_camera_toggle,
+            )
+        )
         self._tpv_pane_state: TpvState | None = None
 
     def _tpv_unavailable(self) -> bool:
@@ -1780,6 +1816,13 @@ class LivestreamApp:
         self._save_tpv_value("preview", enabled)
         self._layout_previews()
         self._update_controls()
+
+    def _on_two_camera_toggle(self) -> None:
+        """Remember whether the next takes are made into two-camera videos."""
+        block = _read_config(self.config_file).get("two_camera")
+        block = dict(block) if isinstance(block, dict) else {}
+        block["enabled"] = bool(self.two_camera_var.get())
+        save_config_values(self.config_file, {"two_camera": block})
 
     def _save_tpv_value(self, key: str, value: Any) -> None:
         block = _read_config(self.config_file).get("tpv_camera")
