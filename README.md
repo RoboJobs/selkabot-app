@@ -167,3 +167,5 @@ uv run python -m sw.livestream --fpv-model hero13 --fpv-serial 456 --no-tpv
   robot when a shot starts and ends, and the TPV camera is silent (`"off"`).
   The HERO13 cannot mute its beeps over USB, so `"off"` on a HERO13 means
   `"low"`, with a warning in the log.
+  The HERO13 also plays no start beep when recording is started over USB (only
+  the stop beep), so use the HERO10 as the FPV camera if the start beep matters.

@@ -152,4 +152,13 @@ and watermarking were skipped.
 - **The HERO13 answers the start command in ~1.3 s** (the HERO10 in ~0.4 s).
   That widens `tpv_offset_window_s` to about ±0.85 s. The midpoint estimate
   still needs the clap check of b to measure its error.
+- **The HERO13 plays no start beep when recording is started over USB**
+  (firmware H24.01.02.10.00, checked by ear on 2026-12-10): it beeps when it
+  connects and when the recording stops, but not when it starts, whatever the
+  beep volume, robot, TPV camera or keep-alives. The HERO10 does beep at the
+  start. So the HERO10 stays the FPV camera, whose beeps warn the people near
+  the robot. No Open GoPro command makes the camera beep on demand.
+- **The HERO13 can drop off the USB network** (seen once, during a recording):
+  it stayed on USB but lost its network link, so Stop timed out; a power cycle
+  brought it back.
 - Still to do at the rig: b with a motion, and the clap sync measurement.

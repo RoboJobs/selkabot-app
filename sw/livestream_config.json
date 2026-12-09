@@ -24,27 +24,27 @@
   },
   "flash_enabled": true,
   "fades_enabled": true,
-  "motion": "updownup_port",
+  "motion": "updownup_land",
   "robot": {
     "pre_roll_s": 0.1,
     "camera_start_delay_s": -0.1
   },
   "fpv_camera": {
-    "model": "hero13",
-    "serial": "C3531324799910",
-    "port": 8556
+    "model": "hero10",
+    "serial": "C3461326359827",
+    "port": 8554
   },
   "tpv_camera": {
     "enabled": true,
-    "model": "hero10",
-    "serial": "C3461326359827",
-    "port": 8554,
+    "model": "hero13",
+    "serial": "C3531324799910",
+    "port": 8556,
     "label": "TPV camera",
     "preview": false,
     "pause_preview_while_recording": true,
     "video_mode": {
       "ratio": "16:9",
-      "resolution": "2.7K",
+      "resolution": "4K",
       "fps": 60,
       "lens": "Wide",
       "zoom": 0
