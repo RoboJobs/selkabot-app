@@ -124,13 +124,32 @@ Run with `--verbose` and look for the model check at connect:
 
 ## Results
 
-| Check | Date | Result | Notes |
-|---|---|---|---|
-| 0 HERO13 table | | | rows removed: |
-| a FPV only | | | |
-| b pre-roll + motion | | | measured offset error: s |
-| c unplug TPV | | | |
-| d Stop during TPV start | | | |
-| e HERO13 preview while recording | | | keep pause: yes/no |
-| f swapped roles | | | |
-| g reported models | | | HERO13 reports: |
+Run on 2026-12-09 by driving the real `LivestreamApp` from a script, with
+HERO10 C3461326359827 (FPV) and HERO13 C3531324799910 (TPV, firmware
+H24.01.02.10.00). The robot was not moved: no motion was selected. Uploads
+and watermarking were skipped.
+
+| Check | Result | Notes |
+|---|---|---|
+| 0 HERO13 table | pass after fixes | The HERO13 rejects 2.7K below 240 fps, and Linear+HL with HyperSmooth off. The table is now 4K 30/60/120, 2.7K 240, 1080 30/60/120/240, Wide/Linear: 16/16 accepted by the probe. Through the app's backend with zoom 0 and 20 %: 32/32. |
+| a FPV only | pass | Connects in ~1 s, the shutter answers in 0.4 s, the download finishes 4.4 s after Stop. The manifest is `complete`, with no `tpv` key. The preview pauses during the recording and comes back. |
+| b pre-roll + Start | pass (no motion, no clap) | The pre-roll starts 1.6 s after the button press; Start joins the take. FPV download 4.4 s after Stop, TPV 11.2 s. The manifest is `complete`: `tpv_offset_s` 3.70, `tpv_trim_s` 1.20. **Sync not measured**: no clap, and the HERO10 clips are silent (see the findings below). |
+| c TPV link lost | pass after fix | Simulated by taking the HERO13's USB network down (`nmcli device disconnect`) mid-take. The FPV take finished normally. The TPV Stop got no answer, so the state became `unknown` and the take settled. **Reset TPV** reconnected in 7.5 s once the link was back. The manifest now marks the TPV `unknown` with a `stop_error` (fixed). |
+| d Stop during TPV start | pass | Stop was pressed while the TPV camera was `starting`. The FPV camera stopped and downloaded in 2.9 s. The queued TPV Stop ran after the HERO13 confirmed its start; both files downloaded; `complete`. |
+| e HERO13 preview while recording | no live preview | With pausing off, the HERO13 stops its own preview while recording, and it comes back after the take with no power cycle. Keep `pause_preview_while_recording: true`. |
+| f swapped roles | pass after fix | The HERO10 always streams its preview to 8554, so as TPV it collided with the FPV preview (fixed: the HERO10's role gets 8554). Then both previews, files and the manifest (`fpv: hero13`, `tpv: hero10`) are correct. A HERO13 configured as `hero10` is refused: "fpv_camera.model is hero10 but the camera on C3531324799910 is a HERO13 Black". |
+| g reported models | done | The HERO13 reports "HERO13 Black". The HERO10's info request fails within 0.1 s (logged by the SDK), so its configured model is trusted. |
+
+### Findings that need the operator
+
+- **The HERO10 records silent audio.** It reports `MEDIA_MOD_STATE:
+  MICROPHONE_ONLY`, which means it records from a Media Mod or mic adapter,
+  not from its own mics. Its clips from Dec 7 had sound. Check what is
+  attached to the HERO10, or its audio settings. Without FPV audio, the
+  follow-up PR cannot sync the clips by audio.
+- **HyperSmooth is off on both cameras**, so the HERO10's Linear+HL modes are
+  rejected. They work again with HyperSmooth on.
+- **The HERO13 answers the start command in ~1.3 s** (the HERO10 in ~0.4 s).
+  That widens `tpv_offset_window_s` to about ±0.85 s. The midpoint estimate
+  still needs the clap check of b to measure its error.
+- Still to do at the rig: b with a motion, and the clap sync measurement.

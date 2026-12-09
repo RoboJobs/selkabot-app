@@ -31,13 +31,13 @@
   },
   "fpv_camera": {
     "model": "hero10",
-    "serial": null,
+    "serial": "C3461326359827",
     "port": 8554
   },
   "tpv_camera": {
     "enabled": true,
     "model": "hero13",
-    "serial": null,
+    "serial": "C3531324799910",
     "port": 8556,
     "label": "TPV camera",
     "preview": true,
