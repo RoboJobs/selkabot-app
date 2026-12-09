@@ -161,4 +161,8 @@ and watermarking were skipped.
 - **The HERO13 can drop off the USB network** (seen once, during a recording):
   it stayed on USB but lost its network link, so Stop timed out; a power cycle
   brought it back.
-- Still to do at the rig: b with a motion, and the clap sync measurement.
+- b with a motion: pass (2026-12-10, take `20261210_024542`, motion
+  `updownup_land`, HERO13 FPV + HERO10 TPV): both clips recorded and
+  downloaded, the manifest is `complete`, `motion_offset_s` 0.486.
+- Still to do at the rig: the clap sync measurement (needs sound on both
+  cameras; the HERO10 records sound again since its Media Mod was removed).
