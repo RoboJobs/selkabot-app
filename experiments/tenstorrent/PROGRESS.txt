@@ -95,3 +95,31 @@ Successful diffusion milestone:
 Shotcut validation: sw.shotcut_pipeline.edit_clip rendered the four-frame
 1024x1024, 12fps anime MP4 successfully to
 /home/juan/Pictures/69-anime-shotcut.mp4 (H264).
+
+Five-video background-preserving sample batch (2026-12-10)
+- Sources/timestamps: 82 at 8s (skips first 7s), GamiphyAI_KSGC at 8s
+  (actual file under Videos), GX012198 at 15s, GX012206 at 10s, GX012211 at 22s.
+- 30 native TTNN Animagine outputs: two prompts x three frames x five videos.
+  Warm inference 2.63-3.21s, median 2.96s, excluding file encoding/compositing.
+- SegFormer masks also run on P100a; manual mask cleanup removes festival
+  decoration/signage false positives. Feather is inward, never outward.
+- Exact outside-mask source pixel equality verified on all 30 1024-square
+  composite PNGs. Full-resolution original frames retained around crop.
+  Source motion remains natural; only generated background flicker is excluded.
+- MP4s verified: three frames each; correct 2160x3840 GoPro autorotation.
+- Shotcut edit_clip rendered 82-anime to 82-shotcut.mp4: H264,1280x720,3frames.
+- Weak point: GX012211 loses eye details in some frames, even with fixed seed.
+  Masks do not enforce generated anatomy or identity. Gallery flags the issue.
+- Output: /home/juan/Pictures/tt-character-samples/index.html, comparison JPGs,
+  full-resolution PNGs, 12fps full-frame transitions, 2fps crop review videos.
+- Added five stronger single-keyframe armor trials (strength .82, positive
+  metal/plate armor emphasis, negative ordinary clothing), seven generated
+  samples per video total. 82 now has clear emerald plate armor; Gamiphy has
+  white/cyan sci-fi armor; GX012198 strong silver knight; GX012206 paired
+  blue/white knights. GX012211 bold changes pose and leaves hand remnants;
+  treat that case as a failure/experiment, not a clean finished transition.
+- Stronger outputs are under bold/ and in the fourth comparison column.
+  They preserve outside-mask pixels, but change identity/gaze/pose more.
+  This is still img2img + segmentation compositing, not masked diffusion or
+  pose-conditioned video generation. Segmentation mistakes may affect nearby
+  background and source/generated silhouette differences remain visible.

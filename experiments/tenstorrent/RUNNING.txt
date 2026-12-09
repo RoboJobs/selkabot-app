@@ -81,3 +81,36 @@ or a held still; no temporal-consistency model is included.
 Shotcut validation: sw.shotcut_pipeline.edit_clip rendered the four-frame
 1024x1024, 12fps anime MP4 successfully to
 /home/juan/Pictures/69-anime-shotcut.mp4 (H264).
+
+Curated five-video person-only sample batch (December 2026)
+---------------------------------------------------------
+Scripts under experiments/tenstorrent, configuration in sample_jobs.json.
+Output root: /home/juan/Pictures/tt-character-samples
+Use the native TTNN Python/environment above for all scripts below:
+  prepare_sample_batch.py OUTPUT_ROOT
+  make_person_masks.py OUTPUT_ROOT/sources
+  clean_sample_masks.py OUTPUT_ROOT/sources
+  render_sample_batch.py OUTPUT_ROOT
+  package_sample_batch.py OUTPUT_ROOT
+Each command is a separate process; do not overlap device-owning processes.
+Preparation uses FFmpeg autorotation, important for the portrait GoPro inputs.
+Masks use native P100a SegFormer. Cleanup includes a manually drawn constraint
+for 82's festival decorations and component filtering; this is a curated demo,
+not an automatic arbitrary-video tracking system. 82 extraction begins at 8s.
+Gamiphy source was found in /home/juan/Videos, not Downloads.
+Diffusion loads Animagine once for all ten jobs (two styles, three frames each).
+The encoder, denoiser and decoder run on P100a. CPU handles image I/O, mask
+postprocessing and compositing; neural execution still needs host dispatch.
+Inward feathering guarantees exact source pixels outside the binary mask in
+1024-square PNG comparisons. Full-frame masks are resized with the crop;
+H264/JPEG compression can change background pixels slightly. Imperfect masks
+and differing generated silhouettes can leave visible person-edge artifacts.
+Fixed seed reduces noise variation but does not guarantee temporal consistency.
+The package includes full-frame 12fps transition clips and 2fps crop reviews.
+No interpolation: each style contains exactly three generated source frames.
+Optional stronger keyframes: create OUTPUT_ROOT/bold, symlink its sources to
+../sources, copy bold_sample_jobs.json to bold/jobs.json, and run
+render_sample_batch.py OUTPUT_ROOT/bold. Then package the main output root.
+The gallery includes this optional fourth column automatically. This second
+pass uses strength .82 and only one frame per video. Manual quality review
+is necessary, especially for pose changes and hands.
