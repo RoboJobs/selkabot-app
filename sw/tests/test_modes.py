@@ -263,9 +263,7 @@ def test_hero_zoom_range_depends_on_the_lens(hero):
     narrow = VideoMode("16:9", "4K", 120, "Narrow")
     superview = VideoMode("16:9", "2.7K", 60, "SuperView")
     assert hero.zoom_max(wide) == 100
-    assert (
-        hero.zoom_max(linear) == 0
-    )  # 4K 120fps allows zoom on Wide and Linear+HL only
+    assert hero.zoom_max(linear) == 100  # the camera allows it (hardware check)
     assert hero.zoom_max(narrow) == 0
     assert hero.zoom_max(superview) == 0
 

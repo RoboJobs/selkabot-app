@@ -61,7 +61,11 @@ ROWS: tuple[TableRow, ...] = (
     TableRow(
         RATIO_16_9, "5.3K", (60,), _ALL_SV, (LENS_WIDE, LENS_LINEAR, LENS_LINEAR_HL)
     ),
-    TableRow(RATIO_16_9, "4K", (120,), _ALL_NO_SV, (LENS_WIDE, LENS_LINEAR_HL)),
+    # GoPro's table lists no zoom for 4K 120 Linear, but the camera (firmware of
+    # 2026-12) reports zoom available there and accepts it.
+    TableRow(
+        RATIO_16_9, "4K", (120,), _ALL_NO_SV, (LENS_WIDE, LENS_LINEAR, LENS_LINEAR_HL)
+    ),
     TableRow(
         RATIO_16_9, "2.7K", (240,), _ALL_NO_SV, (LENS_WIDE, LENS_LINEAR, LENS_LINEAR_HL)
     ),

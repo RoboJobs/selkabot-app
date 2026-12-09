@@ -93,3 +93,11 @@ def test_probe_applies_hero13_cases_with_hero13_enums(ok):
 
 async def _state(data):
     return SimpleNamespace(data=data)
+
+
+def test_hero13_zooms_in_every_row():
+    from sw.camera.modes import VideoMode
+
+    assert t.zoom_supported(VideoMode("16:9", "1080", 60, "Wide", 0))
+    assert t.zoom_supported(VideoMode("16:9", "2.7K", 240, "Linear", 0))
+    assert t.zoom_supported(VideoMode("16:9", "4K", 30, "Linear", 0))

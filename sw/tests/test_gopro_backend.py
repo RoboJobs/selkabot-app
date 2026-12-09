@@ -16,6 +16,14 @@ from sw.camera.modes import VideoMode
 HERO10 = model_by_name("hero10")
 
 
+@pytest.fixture(autouse=True)
+def fast_settle(monkeypatch):
+    """Readback and zoom retries wait for the camera; keep them short here."""
+    monkeypatch.setattr(hero, "ZOOM_SETTLE_S", 0.05)
+    monkeypatch.setattr(hero, "ZOOM_RETRY_S", 0.001)
+    monkeypatch.setattr(hero, "STATE_RETRY_S", 0.001)
+
+
 class Resp:
     def __init__(self, ok: bool = True) -> None:
         self.ok = ok
@@ -264,3 +272,56 @@ def test_zoom_mismatches_report_wrong_level_and_availability():
 
 def test_backend_satisfies_the_camera_backend_protocol():
     assert isinstance(hero.GoProBackend(FakeGoPro(), HERO10), CameraBackend)
+
+
+# --- zoom right after a mode change (seen on a HERO13) -------------------------
+
+
+@sync
+async def test_zoom_is_retried_until_the_camera_accepts_it(monkeypatch):
+    monkeypatch.setattr(hero, "ZOOM_RETRY_S", 0.001)
+    gopro = FakeGoPro()
+    real = gopro.http_command.set_digital_zoom
+    answers = iter([Resp(False), Resp(False)])
+
+    async def settling(*, percent):
+        try:
+            return next(answers)  # still settling after the lens change
+        except StopIteration:
+            return await real(percent=percent)
+
+    gopro.http_command.set_digital_zoom = settling
+    await hero.GoProBackend(gopro, HERO10).apply_mode(_mode(30))
+    assert gopro.state[StatusId.ZOOM_LEVEL] == 30
+
+
+@sync
+async def test_zoom_still_rejected_after_settling_fails(monkeypatch):
+    monkeypatch.setattr(hero, "ZOOM_SETTLE_S", 0.05)
+    monkeypatch.setattr(hero, "ZOOM_RETRY_S", 0.001)
+    gopro = FakeGoPro()
+
+    async def never(*, percent):
+        return Resp(False)
+
+    gopro.http_command.set_digital_zoom = never
+    with pytest.raises(RuntimeError, match="digital zoom"):
+        await hero.GoProBackend(gopro, HERO10).apply_mode(_mode())
+
+
+@sync
+async def test_readback_waits_for_the_zoom_status_to_settle():
+    gopro = FakeGoPro()
+    real = gopro.http_command.get_camera_state
+    stale = iter([{StatusId.ZOOM_AVAILABLE: False}, {StatusId.ZOOM_LEVEL: 0}])
+
+    async def settling():
+        response = await real()
+        response.data.update(next(stale, {}))  # first reads are stale
+        return response
+
+    gopro.http_command.get_camera_state = settling
+    await hero.GoProBackend(gopro, HERO10).apply_mode(_mode(25))
+    assert gopro.state[StatusId.ZOOM_LEVEL] == 25
+    # The dropped level (stale read 2) was sent again.
+    assert gopro.log.count(("zoom", 25)) == 2

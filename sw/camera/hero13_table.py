@@ -8,8 +8,10 @@ resolution values as the HERO10.
 Verified on a HERO13 Black (firmware H24.01.02.10.00) with
 `uv run python -m sw.camera_probe --model hero13`. The camera rejects:
 - 2.7K below 240 fps (on the HERO13, 16:9 2.7K is the 240 fps mode only);
-- the Linear + Horizon Leveling lens (horizon leveling is a separate setting
-  on the HERO13).
+- the Linear + Horizon Leveling lens, with HyperSmooth off (GoPro's horizon
+  leveling needs HyperSmooth). A tripod camera does not need it.
+Digital zoom works in every row, but the camera reports it available only a
+moment after each mode change (see gopro_backend.ZOOM_SETTLE_S).
 Re-run the probe after a firmware update and remove any row it rejects.
 
 Like sw/camera/hero10_table.py this module is data only.
