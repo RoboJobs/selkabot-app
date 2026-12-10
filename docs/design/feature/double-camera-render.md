@@ -400,7 +400,8 @@ guaranteed by how the work is structured, not just intended:
   can never delay the main one. That takes about 10 s more.
 - The two-camera edit needs both files, so the customer video is ready
   **about 10 s later than today**. The QR code still appears immediately.
-- The edit waits up to 60 s for the TPV clip, then renders FPV-only.
+- The edit waits up to 300 s for the TPV clip, then renders FPV-only. (The first
+  hardware test took about 3 minutes to download a 4K TPV clip, so 60 s was too short.)
 - The rejected alternative was to render an FPV-only video first and replace
   it later. That renders every take twice, and a customer opening the link
   early would see the FPV-only version.
@@ -445,7 +446,7 @@ logged, and the default is used instead.
 | `min_shot_s` | 0.4 s | Shortest FPV piece allowed next to a cut-away. |
 | `min_cut_spacing_s` | 3 s | Least time between two cut-aways. |
 | `tpv_exposure` | 0 | Brightness change for the tripod footage, in stops. |
-| `tpv_wait_s` | 60 s | Longest wait for the TPV clip before rendering FPV-only. |
+| `tpv_wait_s` | 300 s | Longest wait for the TPV clip before rendering FPV-only. |
 
 `preroll_keep_s` (2.5 s) already exists in the TPV camera settings. In the
 render, it counts back from the moment **the robot starts moving**.
@@ -498,7 +499,7 @@ Later, if needed: a side-by-side sync check video, and a continuous
 | 3 | At most **2** cut-aways, and at most **15 %** tripod footage after the opening (the cut-aways divided by everything after the opening, cut-aways included). |
 | 4 | No tripod closing shot (of the robot settling) for now. |
 | 5 | The opening's `preroll_keep_s` counts back from **the moment the robot starts moving**. This is a render rule; the manifest's meaning is unchanged. |
-| 6 | The render waits for the TPV clip, up to 60 s, then renders FPV-only. The customer video is ready about 10 s later than today, in exchange for a single render. |
+| 6 | The render waits for the TPV clip, up to 300 s, then renders FPV-only. The customer video is ready about 10 s later than today, in exchange for a single render. |
 | 7 | (review) Only a timecode offset that passes its checks may be used to cut between cameras. Otherwise the video is FPV-only; the start-command estimate is never used for cuts. |
 | 8 | (review) Every TPV-related step runs inside one protected step that falls back to an FPV-only render on any failure, and tests inject those failures. |
 | 9 | (review) The manifest records facts only; the renderer computes the opening start and the shots. `tpv_trim_s` keeps its old meaning and is ignored by the renderer, so there is no schema version change. |

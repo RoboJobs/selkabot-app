@@ -92,7 +92,7 @@ def test_defaults_match_the_design():
         2,
     )
     assert (s.max_tpv_share, s.min_shot_s, s.min_cut_spacing_s) == (0.15, 0.4, 3.0)
-    assert (s.tpv_exposure, s.tpv_wait_s) == (0.0, 60.0)
+    assert (s.tpv_exposure, s.tpv_wait_s) == (0.0, 300.0)
 
 
 def test_configured_values_are_read(caplog):

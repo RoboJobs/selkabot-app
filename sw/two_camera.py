@@ -76,7 +76,7 @@ class TwoCameraSettings:
     min_shot_s: float = 0.4
     min_cut_spacing_s: float = 3.0
     tpv_exposure: float = 0.0
-    tpv_wait_s: float = 60.0
+    tpv_wait_s: float = 300.0  # a 4K TPV clip took about 3 minutes to download
 
 
 _RANGES: dict[str, tuple[float, float]] = {
