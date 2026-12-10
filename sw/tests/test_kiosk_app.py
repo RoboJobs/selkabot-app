@@ -356,3 +356,36 @@ def test_window_opens_only_when_the_recording_stops(root, ctl, tmp_path):
     assert window.window.state() == "withdrawn"
     assert ctl.state.session is None
     window.destroy()
+
+
+@pytest.mark.gui
+def test_min_height_follows_the_window_width(root, tmp_path, monkeypatch):
+    """With the customer row added, the minimum for the narrowest width is
+    taller than a 1280x800 screen. The window's minimum is for its current
+    width instead, so a wide window can still be fitted to that screen."""
+    from sw.tests.test_livestream_robot import FakeController, pump
+
+    monkeypatch.setattr(
+        l, "PreviewReader",
+        lambda *a, **k: type("P", (), {"start": lambda s: None, "stop": lambda s: None,
+                                       "latest_frame": lambda s: None})(),
+    )  # fmt: skip
+    ui = l.LivestreamApp(
+        root, FakeController(tmp_path, []), upload=False, folder="default",
+        image="", fadein_image="", fadeout_image="",
+        config_file=tmp_path / "config.json",
+        kiosk=KioskConfig(enabled=True, data_dir=tmp_path / "data"),
+    )  # fmt: skip
+    try:
+        pump(ui)
+        narrow = ui._min_width
+        ui._update_minimum_size(narrow)
+        narrow_min = root.minsize()[1]
+        ui._update_minimum_size(1280)
+        wide_min = root.minsize()[1]
+        assert wide_min < narrow_min
+        assert root.minsize()[0] == narrow  # the width limit itself stays
+        # Under the 1280x800 screen's room for the window's contents.
+        assert wide_min < 700
+    finally:
+        ui._on_close()
