@@ -23,7 +23,7 @@ import yaml
 from sw.robot import lua_program, schema, templates, tpd_file, validate
 from sw.robot import path as path_module
 from sw.robot.fr5 import FR5, FairinoError, FileTransferError
-from sw.robot.frames import base_to_authoring
+from sw.robot.frames import base_to_authoring, design_to_base
 from sw.robot.level import LevelError, level_keyframe
 from sw.robot.pose import (
     camera_angles,
@@ -169,6 +169,114 @@ def _j5_margin(joints: list[float]) -> float:
     return math.degrees(math.asin(min(1.0, abs(math.sin(math.radians(joints[4]))))))
 
 
+# -- goto -------------------------------------------------------------------
+
+
+def _keyframe_index(design: schema.Design, args: argparse.Namespace) -> int:
+    """Resolve the operator's 0-based keyframe index or exact time."""
+    if args.keyframe is not None:
+        index = args.keyframe
+        if not 0 <= index < len(design.keyframes):
+            raise CommandError(
+                f"--keyframe must be 0..{len(design.keyframes) - 1} for {design.name!r}"
+            )
+        return index
+
+    matches = [i for i, keyframe in enumerate(design.keyframes) if keyframe.t == args.t]
+    if not matches:
+        available = ", ".join(f"{kf.t:g}" for kf in design.keyframes)
+        raise CommandError(
+            f"no keyframe at t={args.t:g}s in {design.name!r}; available times: "
+            f"{available}"
+        )
+    return matches[0]
+
+
+def _keyframe_joints(design: schema.Design, index: int, robot: FR5) -> list[float]:
+    """Resolve a design keyframe to the joint target used by the controller."""
+    if design.interpolation == "joint":
+        result, joints = validate.check_keyframe_ik(design, robot)
+        if not result.passed:
+            raise CommandError(result.detail or "could not resolve the keyframe")
+        return joints[index]
+
+    # Cartesian designs do not carry keyframe joints. Solve their exact
+    # keyframe poses in order so each IK call gets the preceding keyframe as
+    # its reference, matching the branch-selection rule used by validation.
+    trajectory = path_module.build_trajectory(design)
+    joints: list[list[float]] = []
+    ref = list(design.seed_joints)
+    for keyframe in design_to_base(design).keyframes:
+        sample = trajectory.sample(keyframe.t)
+        pose = path_module.to_sdk_pose(sample, design.camera_roll_deg)
+        solution = robot.ik(pose, ref)
+        if solution is None:
+            raise CommandError(
+                f"keyframe {len(joints) + 1} (t={keyframe.t:g}s) has no IK solution"
+            )
+        joints.append(solution)
+        ref = solution
+    return joints[index]
+
+
+def cmd_goto(args: argparse.Namespace) -> None:
+    """Move the real robot to one design keyframe for manual jog/capture."""
+    if not 1 <= args.speed <= 100:
+        raise CommandError("--speed must be 1..100")
+    design = load_design(args.name)
+    index = _keyframe_index(design, args)
+    keyframe = design.keyframes[index]
+
+    robot = FR5.connect(args.ip)
+    try:
+        active_tool = robot.active_tool()
+        if active_tool != design.tool_id:
+            raise CommandError(
+                f"the controller's active tool is {active_tool} but the design uses "
+                f"{design.tool_id}; apply the design's tool on the pendant first"
+            )
+        install = validate.check_install_angle(robot)
+        if not install.passed:
+            raise CommandError(install.detail or "robot install angle is invalid")
+
+        joints = _keyframe_joints(design, index, robot)
+        limits = validate.check_joint_limits([joints], robot)
+        if not limits.passed:
+            raise CommandError(limits.detail or "keyframe exceeds a joint limit")
+        target_pose = robot.fk(joints)
+        current = robot.joints()
+
+        print(
+            f"Keyframe index {index} (of {len(design.keyframes)}) at t={keyframe.t:g}s"
+        )
+        print("Current joints:", _r(current))
+        print("Target joints: ", _r(joints))
+        print("Target pose [x,y,z,rx,ry,rz]:", _r(target_pose))
+        print("\nThe robot will MOVE to this keyframe.")
+        print("Cell must be clear and the e-stop in hand.")
+        if input("Type YES to continue: ").strip() != "YES":
+            print("Aborted.")
+            return
+
+        robot.ensure_auto()
+        print(f"Moving to keyframe at {args.speed}% speed...")
+        with robot.speed(args.speed):
+            robot.move_j(joints, design.tool_id, COMMAND_PCT)
+        print(
+            "Arrived. Jog to the desired pose, then run capture with this "
+            "keyframe's time:"
+        )
+        print(f"  motionctl capture {design.name} --keyframe {index} --ip {args.ip}")
+    except KeyboardInterrupt:
+        print("\nInterrupted; stopping.")
+        try:
+            robot.stop()
+        except FairinoError as exc:
+            print(f"{exc} while stopping")
+    finally:
+        robot.close()
+
+
 # -- capture ---------------------------------------------------------------
 
 
@@ -181,9 +289,16 @@ def cmd_capture(args: argparse.Namespace) -> None:
     path = _design_path(args.name)
     if not path.exists():
         raise CommandError(f"no design.yaml for {args.name!r} (run 'new' first)")
+    raw = yaml.safe_load(path.read_text())
+    if args.keyframe is not None:
+        keyframes = raw.get("keyframes") or []
+        if not 0 <= args.keyframe < len(keyframes):
+            raise CommandError(
+                f"--keyframe must be 0..{len(keyframes) - 1} for {args.name!r}"
+            )
+        args.t = float(keyframes[args.keyframe]["t"])
     if args.t < 0:
         raise CommandError("--t must be >= 0")
-    raw = yaml.safe_load(path.read_text())
     roll = _design_roll(raw)
     robot = FR5.connect(args.ip)
     try:
@@ -232,7 +347,12 @@ def cmd_capture(args: argparse.Namespace) -> None:
     if args.reset or args.t == 0:
         raw["seed_joints"] = _r(joints)
     path.write_text(yaml.safe_dump(raw, sort_keys=False))
-    print(f"Keyframe t={args.t}: pos {kf['pos']}, pan {kf['pan']}, tilt {kf['tilt']}")
+    selector = (
+        f"index {args.keyframe} (t={args.t:g}s)"
+        if args.keyframe is not None
+        else f"t={args.t:g}s"
+    )
+    print(f"Keyframe {selector}: pos {kf['pos']}, pan {kf['pan']}, tilt {kf['tilt']}")
     if args.no_level:
         print(
             f"Not leveled (roll {roll_before:.3f}deg is dropped when the keyframe "
@@ -1050,7 +1170,13 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = sub.add_parser("capture")
     p.add_argument("name")
-    p.add_argument("--t", type=float, required=True, help="keyframe time (s)")
+    target = p.add_mutually_exclusive_group(required=True)
+    target.add_argument("--t", type=float, help="exact keyframe time (s)")
+    target.add_argument(
+        "--keyframe",
+        type=int,
+        help="0-based keyframe index",
+    )
     p.add_argument(
         "--joints", type=float, nargs=6, help="use these instead of the robot's"
     )
@@ -1058,6 +1184,31 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--no-level", action="store_true")
     _add_ip(p)
     p.set_defaults(func=cmd_capture)
+
+    p = sub.add_parser(
+        "goto",
+        help="move the real robot to a keyframe for manual jog/capture",
+    )
+    p.add_argument("name")
+    target = p.add_mutually_exclusive_group(required=True)
+    target.add_argument(
+        "--keyframe",
+        type=int,
+        help="0-based keyframe index",
+    )
+    target.add_argument(
+        "--t",
+        type=float,
+        help="exact keyframe time in seconds",
+    )
+    p.add_argument(
+        "--speed",
+        type=int,
+        default=MOVE_TO_START_SPEED_PCT,
+        help=f"move speed in percent (default {MOVE_TO_START_SPEED_PCT})",
+    )
+    _add_ip(p, default=ROBOT_IP)
+    p.set_defaults(func=cmd_goto)
 
     p = sub.add_parser("pose")
     p.add_argument("name", nargs="?", help="show roll relative to this design")

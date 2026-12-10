@@ -50,6 +50,8 @@ M="uv run python -m sw.robot.motionctl"
 $M new NAME --template first_test --tool 1 --interpolation joint
 $M capture NAME --t 0 --reset --ip 192.168.58.2   # jog to each keyframe, then capture
 $M capture NAME --t 2 --ip 192.168.58.2
+$M goto NAME --keyframe 1 --ip 192.168.58.2  # move to keyframe index 1, then jog
+$M goto NAME --t 2 --ip 192.168.58.2          # equivalent exact-time selector
 $M validate NAME --ip 192.168.58.2                # kinematics only; nothing moves
 $M fit NAME --write                               # fastest timing within the limits
 $M compile NAME --ip 192.168.58.2

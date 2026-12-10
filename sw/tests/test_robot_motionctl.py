@@ -226,6 +226,35 @@ def test_play_refuses_the_sim_ip(connect, _redirect_dirs):
     assert code == 1
 
 
+# -- goto -----------------------------------------------------------------
+
+
+def test_goto_moves_to_a_one_based_keyframe_and_confirms(
+    connect, _redirect_dirs, monkeypatch
+):
+    _seed_ik_fk(connect)
+    _write_design(_redirect_dirs[0], JOINT_DESIGN)
+    monkeypatch.setattr("builtins.input", lambda _prompt: "YES")
+    monkeypatch.setattr(fr5.time, "sleep", lambda _seconds: None)
+
+    assert _run(["goto", "crane", "--keyframe", "1", "--speed", "10"]) == 0
+    assert connect.move_j_calls == [([6.0, 0.0, 53.0, -90.0, -90.0, -90.0], 0, 0, 100)]
+    assert connect.modes == [0]
+    assert connect.speeds == [10, 10]
+
+
+def test_goto_accepts_an_exact_keyframe_time_and_refuses_unknown_time(
+    connect, _redirect_dirs, monkeypatch
+):
+    _seed_ik_fk(connect)
+    _write_design(_redirect_dirs[0], JOINT_DESIGN)
+    monkeypatch.setattr("builtins.input", lambda _prompt: "NO")
+
+    assert _run(["goto", "crane", "--t", "4"]) == 0
+    assert connect.move_j_calls == []
+    assert _run(["goto", "crane", "--t", "3"]) == 1
+
+
 # -- interpolation: joint, and fit ---------------------------------------------
 
 JOINT_DESIGN = {
@@ -342,9 +371,21 @@ def test_capture_appends_and_replaces_by_time_then_validates(connect, _redirect_
     path, yaml = _capture_setup(connect, motions)
     level_start = _pose_to_joints([600.0, 0.0, 300.0, -90.0, 0.0, -90.0])
     level_end = _pose_to_joints([600.0, 0.0, 800.0, -90.0, 0.0, -90.0])
-    _run(["capture", "demo", "--t", "0", "--reset", "--joints", *map(str, level_start)])
+    _run(
+        [
+            "capture",
+            "demo",
+            "--keyframe",
+            "0",
+            "--reset",
+            "--joints",
+            *map(str, level_start),
+        ]
+    )
     _run(["capture", "demo", "--t", "4", "--joints", *map(str, level_end)])
-    _run(["capture", "demo", "--t", "4", "--joints", *map(str, level_end)])  # replace
+    _run(
+        ["capture", "demo", "--keyframe", "1", "--joints", *map(str, level_end)]
+    )  # replace
     raw = yaml.safe_load(path.read_text())
     assert [k["t"] for k in raw["keyframes"]] == [0.0, 4.0]
     assert _run(["validate", "demo"]) == 0
