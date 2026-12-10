@@ -30,8 +30,11 @@ agreed to anything, and every clip is uploaded.
 
 ## 2. What changes, in short
 
-1. A new **customer screen**: a full-screen window on the 1280×800 touch
-   screen (`DP-1-0`). After the recording it walks the customer through
+1. A new **customer screen**: an ordinary window (title bar, movable,
+   resizable), laid out for the 1280×800 touch screen but never pinned to a
+   monitor. Like the old QR window, it opens only when the recording stops
+   and hides when the session ends, reopening where the operator left it.
+   It walks the customer through
    **Terms → Questionnaire → QR**, with big touch buttons and a language button
    (`English` / `한국어`) in the top-right corner. Every session starts in
    Korean.
@@ -57,11 +60,9 @@ agreed to anything, and every clip is uploaded.
                                                  └─ decline ─▶ DECLINED ─▶ SURVEY ─▶ CONTACT ─▶ THANKS ─▶ WELCOME
 ```
 
-- **WELCOME**: Selkabot logo and "로봇 카메라로 나만의 영상을 만들어 보세요".
-- **RECORDING**: when the operator presses Start, a session opens for the take
-  and the screen shows "촬영 중이에요! 로봇을 바라봐 주세요" (we're filming, look
-  at the robot). Nothing to touch.
-- **TERMS**: appears as soon as the recording stops (§4).
+- **WELCOME** and **RECORDING**: the window is hidden. When the operator
+  presses Start, a session opens for the take, with nothing on screen.
+- **TERMS**: the window opens as soon as the recording stops (§4).
 - **DECLINED**: "영상은 업로드되지 않으며, QR 코드가 제공되지 않아요" (the video
   will not be uploaded and no QR code is given), with **돌아가기** (back to the
   terms) and **설문만 참여하기** (answer the questions anyway).
@@ -72,7 +73,11 @@ agreed to anything, and every clip is uploaded.
 - **QR**: big QR code, "휴대폰 카메라로 QR을 스캔하세요. 링크는 7일 동안 유효해요"
   (scan with your phone camera; the link works for 7 days). Ends with **완료**
   (done), the operator's Reset, or after 90 s.
-- **THANKS**: 3 s "감사합니다! @selkabot 을 팔로우해 주세요", then WELCOME.
+- **THANKS**: 3 s "감사합니다! @selkabot 을 팔로우해 주세요", then the window
+  hides.
+- The window's **close button** ends the session: on QR, WAIT or NO_VIDEO it
+  counts as completed; earlier, as `abandoned:window_closed` (no consent, so
+  no upload).
 
 There is only one customer at a time. If the operator presses Start while a
 session is still open on the customer screen, that session is closed as
@@ -281,8 +286,7 @@ pure logic that is fully unit-tested, and a thin Tk layer.
 Config (`livestream_config.json`):
 
 ```json
-"kiosk": {"enabled": true, "geometry": "1280x800+1920+0", "fullscreen": true,
-          "data_dir": "~/selkabot_data/kiosk",
+"kiosk": {"enabled": true, "data_dir": "~/selkabot_data/kiosk",
           "qr_timeout_s": 90, "idle_timeout_s": 60}
 ```
 
@@ -324,10 +328,10 @@ Second round:
 
 ## 11. Running it at the event
 
-- Start the app as usual: `uv run python -m sw.livestream`. The `kiosk`
-  block in `sw/livestream_config.json` opens the customer screen at
-  `1280x800+1920+0` (right of the laptop screen). `--no-kiosk` brings back
-  the old QR window on the operator screen.
+- Start the app as usual: `uv run python -m sw.livestream`. With the `kiosk`
+  block in `sw/livestream_config.json`, the customer window opens after each
+  recording; drag it to the touch screen (or anywhere) once and it reopens
+  there. `--no-kiosk` brings back the old QR window.
 - If touches land on the wrong monitor, map the touch screen to its output
   once per boot: `xinput list` to find it, then
   `xinput map-to-output "<touch device name>" DP-1-0`.

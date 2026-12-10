@@ -1727,8 +1727,6 @@ class LivestreamApp:
                 self.root,
                 send=self.kiosk.event,
                 touched=self.kiosk.touched,
-                geometry=config.geometry,
-                fullscreen=config.fullscreen,
             )
         except tk.TclError:
             logger.exception("The customer screen window could not be opened")

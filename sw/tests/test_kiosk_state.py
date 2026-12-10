@@ -368,3 +368,24 @@ def test_timeouts():
     assert timeout_s(Screen.QR, 60, 90) == 90
     assert timeout_s(Screen.RECORDING, 60, 90) is None
     assert timeout_s(Screen.WELCOME, 60, 90) is None
+
+
+def test_closing_the_window_mid_survey_abandons_the_session():
+    k = at_terms()
+    k, acts = run(k, Ev.WINDOW_CLOSED)
+    assert k.screen is Screen.WELCOME and k.session is None
+    assert logs(acts, "session_closed")[0][2]["outcome"] == "abandoned:window_closed"
+    assert consent_writes(acts)[0][2] == DECLINED
+
+
+def test_closing_the_window_on_the_qr_completes_the_session():
+    k = at_terms()
+    k, _ = run(k, video(), (Ev.TERMS_ACCEPT, ALL_REQUIRED))
+    k = answer_all(k)
+    k, _ = run(k, Ev.CONTACT_SKIP)
+    assert k.screen is Screen.QR
+    k, acts = run(k, Ev.WINDOW_CLOSED)
+    assert k.screen is Screen.WELCOME and k.session is None
+    assert logs(acts, "session_closed")[0][2]["outcome"] == "completed"
+    k, acts = run(k, Ev.WINDOW_CLOSED)  # an operator replay closed: nothing to log
+    assert k.screen is Screen.WELCOME and not logs(acts, "session_closed")

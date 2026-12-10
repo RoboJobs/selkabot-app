@@ -17,16 +17,6 @@ TERMS_VERSION = "2026-12-v1"
 
 TEXTS: dict[str, dict[str, str]] = {
     "language_button": {KO: "English", EN: "한국어"},
-    "welcome_title": {
-        KO: "로봇 카메라로 나만의 영상을 만들어 보세요",
-        EN: "Make your own video with a robot camera",
-    },
-    "welcome_sub": {KO: "셀카봇 SELKABOT", EN: "SELKABOT"},
-    "recording_title": {
-        KO: "촬영 중이에요!",
-        EN: "We're filming!",
-    },
-    "recording_sub": {KO: "로봇을 바라봐 주세요", EN: "Look at the robot"},
     "terms_title": {
         KO: "촬영 영상 및 개인정보 이용 약관",
         EN: "Terms of use for your video and personal data",

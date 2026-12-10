@@ -72,7 +72,6 @@ def test_kiosk_config_defaults_and_values(tmp_path):
     )
     assert cfg.enabled and cfg.data_dir == Path.home() / "x"
     assert cfg.qr_timeout_s == 30 and cfg.idle_timeout_s == 60
-    assert cfg.geometry == "1280x800+1920+0"
 
 
 # Controller --------------------------------------------------------------------
@@ -204,7 +203,7 @@ def test_window_draws_every_screen_in_both_languages(root, ctl, tmp_path):
 
     qr = tmp_path / "qr.png"
     l.make_qr("https://example.com/x.mp4", qr)
-    window = KioskWindow(root, ctl.event, ctl.touched, "1280x800+0+0", False)
+    window = KioskWindow(root, ctl.event, ctl.touched)
     ctl.render = window.render
     for lang in ("ko", "en"):
         ctl.state = st.initial()
@@ -242,7 +241,7 @@ def test_window_draws_every_screen_in_both_languages(root, ctl, tmp_path):
 def test_keypad_answers_the_price_question(root, ctl, tmp_path):
     from sw.kiosk.window import KioskWindow
 
-    window = KioskWindow(root, ctl.event, ctl.touched, "1280x800+0+0", False)
+    window = KioskWindow(root, ctl.event, ctl.touched)
     ctl.render = window.render
     ctl.event(st.Ev.NEW_CUSTOMER, "s1")
     root.update()
@@ -289,8 +288,7 @@ def test_app_flow_record_consent_upload(root, tmp_path, monkeypatch):
     ui = l.LivestreamApp(
         root, controller, upload=True, folder="default", image="",
         fadein_image="", fadeout_image="", config_file=tmp_path / "config.json",
-        kiosk=KioskConfig(enabled=True, data_dir=tmp_path / "data",
-                          geometry="1280x800+0+0", fullscreen=False),
+        kiosk=KioskConfig(enabled=True, data_dir=tmp_path / "data"),
     )  # fmt: skip
     try:
         controller.resolve("connect", "GP-TEST")
@@ -333,3 +331,28 @@ def test_app_flow_record_consent_upload(root, tmp_path, monkeypatch):
         assert "session_opened" in events and "video" in events
     finally:
         ui._on_close()
+
+
+@pytest.mark.gui
+def test_window_opens_only_when_the_recording_stops(root, ctl, tmp_path):
+    from sw.kiosk.window import KioskWindow
+
+    window = KioskWindow(root, ctl.event, ctl.touched)
+    ctl.render = window.render
+    window.render(ctl.state)
+    root.update()
+    assert window.window.state() == "withdrawn"
+    ctl.event(st.Ev.RECORDING_STARTED, {"id": "s1", "stamp": STAMP,
+                                        "clip_dir": tmp_path})  # fmt: skip
+    root.update()
+    assert window.window.state() == "withdrawn"
+    ctl.event(st.Ev.RECORDING_STOPPED)
+    root.update()
+    assert window.window.state() == "normal"
+    # The close button ends the session and hides the window.
+    window.window.protocol("WM_DELETE_WINDOW")  # still set
+    ctl.event(st.Ev.WINDOW_CLOSED)
+    root.update()
+    assert window.window.state() == "withdrawn"
+    assert ctl.state.session is None
+    window.destroy()

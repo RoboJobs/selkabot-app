@@ -21,14 +21,10 @@ from sw.kiosk.journal import DEFAULT_DATA_DIR, Journal
 
 logger = logging.getLogger(__name__)
 
-DEFAULT_GEOMETRY = "1280x800+1920+0"
-
 
 @dataclass(frozen=True)
 class KioskConfig:
     enabled: bool = False
-    geometry: str = DEFAULT_GEOMETRY
-    fullscreen: bool = True
     data_dir: Path = DEFAULT_DATA_DIR
     qr_timeout_s: float = 90.0
     idle_timeout_s: float = 60.0
@@ -47,13 +43,8 @@ def kiosk_config(raw: Any) -> KioskConfig:
         return float(value) if value > 0 else fallback
 
     data_dir = raw.get("data_dir")
-    geometry = raw.get("geometry")
     return KioskConfig(
         enabled=raw.get("enabled") is True,
-        geometry=geometry
-        if isinstance(geometry, str) and geometry
-        else default.geometry,
-        fullscreen=raw.get("fullscreen", True) is not False,
         data_dir=(
             Path(data_dir).expanduser()
             if isinstance(data_dir, str) and data_dir

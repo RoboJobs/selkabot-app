@@ -1,4 +1,8 @@
-"""The customer screen: a full-screen Tk window on the 1280x800 touch screen.
+"""The customer screen: an ordinary Tk window, laid out for a 1280x800 touch screen.
+
+It opens when a recording stops, like the QR window used to, and hides when the
+session is over. It is never placed on a particular monitor: move and resize
+it freely; it reopens where it was left.
 
 It only draws `state.Kiosk` and turns taps into events for the controller.
 Checkbox ticks, the keypad digits and the contact text are local until the
@@ -37,6 +41,8 @@ ACCENT_DARK = "#d9431f"
 LIGHT = "#f2f2f5"
 DISABLED = "#c7c7cc"
 WRAP = 1120
+DEFAULT_SIZE = "1280x800"
+HIDDEN = (st.Screen.WELCOME, st.Screen.RECORDING)
 KEY_ROWS = ("1234567890", "qwertyuiop", "asdfghjkl", "zxcvbnm")
 KEY_EXTRA = ("@", ".", "_", "-", ".com")
 
@@ -78,17 +84,15 @@ class KioskWindow:
         master: tk.Misc,
         send: Send,
         touched: Callable[[], None],
-        geometry: str,
-        fullscreen: bool,
     ) -> None:
         self._send = send
         self.window = tk.Toplevel(master, bg=BG)
         self.window.title("Selkabot")
-        self.window.protocol("WM_DELETE_WINDOW", lambda: None)  # operator closes app
-        self.window.geometry(geometry)
-        if fullscreen:
-            # No title bar, exactly on the configured monitor.
-            self.window.overrideredirect(True)
+        self.window.geometry(DEFAULT_SIZE)  # a size only: the window manager places it
+        self.window.withdraw()  # shown when a recording stops
+        self.window.protocol(
+            "WM_DELETE_WINDOW", lambda: self._send(st.Ev.WINDOW_CLOSED, None)
+        )
         self.window.bind("<ButtonPress>", lambda _e: touched(), add="+")
         family = pick_font_family(self.window)
         self.f_huge = (family, 40, "bold")
@@ -120,14 +124,18 @@ class KioskWindow:
         if key == self._key:
             return
         self._key = key
+        if k.screen in HIDDEN:
+            self.window.withdraw()
+            return
+        if self.window.state() != "normal":
+            self.window.deiconify()  # back where the operator left it
+            self.window.lift()
         if self._body is not None:
             self._body.destroy()
         self._body = tk.Frame(self.window, bg=BG)
         self._body.pack(fill="both", expand=True)
         self._header(k)
         draw = {
-            st.Screen.WELCOME: self._welcome,
-            st.Screen.RECORDING: self._recording,
             st.Screen.TERMS: self._terms,
             st.Screen.DECLINED: self._declined,
             st.Screen.SURVEY: self._survey,
@@ -207,17 +215,6 @@ class KioskWindow:
                 justify="center",
             ).pack()  # fmt: skip
         return box
-
-    def _welcome(self, k: st.Kiosk) -> None:
-        self._centered(text("welcome_title", k.lang), text("welcome_sub", k.lang))
-
-    def _recording(self, k: st.Kiosk) -> None:
-        box = self._centered(
-            text("recording_title", k.lang), text("recording_sub", k.lang)
-        )
-        tk.Label(box, text="●  REC", font=self.f_title, fg=ACCENT, bg=BG).pack(
-            pady=(24, 0)
-        )
 
     def _wait(self, k: st.Kiosk) -> None:
         self._centered(text("wait_title", k.lang), text("wait_sub", k.lang))

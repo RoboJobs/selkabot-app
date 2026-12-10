@@ -10,6 +10,9 @@ THANKS screen, or when it is replaced, reset or the app closes.
 
 Flow: WELCOME → RECORDING → TERMS → (DECLINED →) SURVEY → CONTACT →
 (WAIT →) QR or NO_VIDEO → THANKS → WELCOME.
+
+WELCOME and RECORDING are not drawn: the window opens when the recording
+stops (TERMS), like the QR window used to, and hides again on WELCOME.
 """
 
 from __future__ import annotations
@@ -52,6 +55,7 @@ class Ev(enum.Enum):
     NEW_CUSTOMER = "new_customer"  # arg: session id
     RESET = "reset"
     SHOW_QR = "show_qr"
+    WINDOW_CLOSED = "window_closed"  # the window's close button
     # From the customer
     LANGUAGE = "language"  # arg: "ko" or "en"
     TERMS_ACCEPT = "terms_accept"  # arg: {consent key: bool}
@@ -239,6 +243,14 @@ def transition(k: Kiosk, event: Event) -> tuple[Kiosk, list[Action]]:
         k = _abandon(k, acts, "new_customer")
         session = Session(id=arg, survey_only=True, no_video="survey_only")
         return _open(k, acts, session, Screen.SURVEY), acts
+    if kind is Ev.WINDOW_CLOSED:
+        if screen in (Screen.WAIT, Screen.QR, Screen.NO_VIDEO, Screen.THANKS):
+            # The customer is through the survey: closing just ends the session.
+            if s is not None:
+                k = _thanks(k, acts)
+            return _go(k, Screen.WELCOME, acts), acts
+        k = _abandon(k, acts, "window_closed")
+        return _go(k, Screen.WELCOME, acts), acts
     if kind in (Ev.RESET, Ev.CLOSE):
         k = _abandon(k, acts, "operator_reset" if kind is Ev.RESET else "app_closed")
         return _go(k, Screen.WELCOME, acts), acts
