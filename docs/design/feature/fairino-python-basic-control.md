@@ -202,11 +202,18 @@ Target-mode geometry limits (checked at every sample): `|d| ≥ min_target_dista
 **The horizontal constraint, precisely.** With R the camera's rotation in the base frame (columns x = image right, y = image down, z = optical axis): x · ẑ = 0 (R[2,0] = 0, image-right has no vertical component) and y · ẑ < 0 (image-down points down, so the camera is not upside down). Together: zero roll about the optical axis, `pose.roll_error_deg` / `pose.camera_angles`. It is ill-defined when the optical axis is vertical, so `level.py` refuses |tilt| > 85°.
 
 ### Capturing keyframes
-`motionctl capture NAME --t T [--joints J1..J6] [--reset] [--no-level]` writes a keyframe from the robot's current joints (or `--joints` read off the pendant):
+`motionctl capture NAME (--t T | --keyframe N) [--joints J1..J6] [--reset] [--no-level]` writes a keyframe from the robot's current joints (or `--joints` read off the pendant). `N` is a 0-based keyframe index:
 1. Refuses unless the controller's active tool is the design's `tool_id` (the camera, tool 1).
 2. **Uses joints, not the pendant's pose readout.** Joints do not depend on the active tool; FK with the camera tool gives the exact camera pose. (Pose readouts depend on which tool was active when read: the first br2tl keyframes were read with the flange active and looked 33°/126° off level.)
 3. **Levels with the wrist** (`level.level_keyframe`): J1–J3 kept, J4–J6 solved so roll = 0 while pan and tilt stay where the camera pointed. Rotating the camera about its own optical axis instead would swing the flange around the camera's ~400 mm offset and push near-full-reach keyframes out of reach (it did for br2tl's start).
 4. Writes `{t, pos, pan, tilt}` (authoring frame, anchor applied) plus `seed` (the leveled joints) in joint mode, replacing a keyframe at the same `t`; `--reset` starts the list over; `t = 0` or `--reset` also sets `seed_joints`.
+
+`motionctl goto NAME --keyframe N [--speed PCT] [--ip IP]` moves the real robot to
+the selected **0-based** keyframe index so the operator can jog it to a corrected
+pose before running `capture`. `--t T` selects the same keyframe by its exact
+design time instead. `goto` resolves pose keyframes with the robot's IK, checks
+the active tool, install angle and joint limits, asks for `YES`, moves at 25% by
+default, and restores the safe speed afterward. It does not modify the design.
 
 `motionctl pose` prints the current joints, tool, camera pose, pan/tilt/roll and what leveling would change.
 
@@ -394,8 +401,9 @@ Signatures are binding. Private helpers are free.
     - `stream_joints(rows: list[list[float]], period_s: float, ovl: int = 100)` (D9, sim preview): `ServoMoveStart()`; for each row, `ServoJ(row, [0,0,0,0], cmdT=period_s)` then sleep `period_s * 100/ovl` (clamped to ≥ 0 after subtracting the call's own elapsed time); `ServoMoveEnd()` in `finally`. Never `ServoJT`.
 - **`motionctl.py`** (Phase 4, `publish`/`list` in Phase 5): `uv run python -m sw.robot.motionctl <cmd> …`:
   - `new NAME --template sweep|crane|orbit|push_in|first_test [--tool N] [--interpolation cartesian|joint]`
-  - `capture NAME --t T [--joints J1..J6] [--reset] [--no-level] [--ip IP]` (default sim): § Capturing keyframes.
-  - All commands take `--ip IP`, default `192.168.50.2` (the simulator; § Simulator vs real robot). `upload`, `play` and `publish` need `--ip 192.168.58.2` and operator confirmation; they refuse to run against the default sim IP since they need the real file/motion services.
+  - `capture NAME (--t T | --keyframe N) [--joints J1..J6] [--reset] [--no-level] [--ip IP]` (default sim): § Capturing keyframes; `N` is a 0-based index.
+  - `goto NAME --keyframe N [--speed PCT] [--ip IP]` or `goto NAME --t T [--speed PCT] [--ip IP]` (default real robot): move to a selected keyframe for manual jog/capture; `N` is a 0-based index and the command requires operator `YES`.
+  - Most commands take `--ip IP`, default `192.168.50.2` (the simulator; § Simulator vs real robot). `goto`, `upload`, `play` and `publish` default to or need `--ip 192.168.58.2` and operator confirmation; they refuse to run against the default sim IP when they need real controller motion/file services.
   - `pose [--ip IP]` (default sim): print current joints, tool, camera pose, pan/tilt/roll, and what wrist leveling would change (no motion).
   - `plan NAME`: sample count, duration, peak TCP speed (no robot; joint mode prints counts only, its camera path needs FK).
   - `fit NAME [--write] [--margin 1.1] [--ip IP]` (default sim): validates, then prints the duration that fits every limit (`min_time_scale` × margin, rounded up to 0.01 s); `--write` rescales the keyframe times (and `vel` overrides) in `design.yaml`. Refuses when a non-timing check fails. `validate` also prints the fastest feasible duration.
