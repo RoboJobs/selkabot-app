@@ -40,7 +40,7 @@
     "serial": "C3531324799910",
     "port": 8556,
     "label": "TPV camera",
-    "preview": false,
+    "preview": true,
     "pause_preview_while_recording": true,
     "video_mode": {
       "ratio": "16:9",
