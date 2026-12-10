@@ -22,7 +22,7 @@ FPS = Fraction(120000, 1001)
 OK = ClockSync("2026-12-10T02:45:00.000+01:00", 40.0, 1, True)
 SLOW = ClockSync("2026-12-10T02:45:00.000+01:00", 260.0, 3, False)
 # The shutter-time window of the cameras below is (9.0, 9.6): offsets from 8.5
-# to 10.1 s are inside it, widened by the 0.5 s margin.
+# to 10.1 s are inside it, widened by the margin (TIMECODE_MARGIN_S).
 FPV_START = 1000.0
 
 
@@ -147,3 +147,17 @@ def test_a_malformed_optional_field_does_not_stop_the_manifest_loading(tmp_path)
     again = Take.from_dict(data, tmp_path)
     assert again.fpv.clock is None
     assert again.fpv.timecode is None
+
+
+def test_margin_rejects_an_offset_just_outside_the_window(tmp_path):
+    """Measured 2026-12-10: a clock error of 0.66 s put the offset 0.17 s past the
+    window's upper edge. The 0.1 s margin must reject that; good offsets sit inside
+    the window and pass."""
+    from sw.camera.take import TIMECODE_MARGIN_S
+
+    assert TIMECODE_MARGIN_S == 0.1
+    window_high = 9.6  # the window of _take(): (9.0, 9.6)
+    just_outside = _take(tmp_path, tpv_start_s=FPV_START - (window_high + 0.17))
+    assert just_outside.timecode_usable() is False
+    inside = _take(tmp_path, tpv_start_s=FPV_START - 9.25)
+    assert inside.timecode_usable() is True

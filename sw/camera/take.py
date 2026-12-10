@@ -35,8 +35,11 @@ SYNC_SHUTTER_TIMES = "shutter_times"
 # The TPV offset from the cameras' clock timecodes (see clip_time.py).
 SYNC_TIMECODE = "timecode"
 # How far a timecode offset may lie outside the shutter-time window and still be
-# trusted. The window is the answer times of the two start commands.
-TIMECODE_MARGIN_S = 0.5
+# trusted. The window is the answer times of the two start commands. Set to the
+# 0.1 s accuracy target: a wider margin lets through errors larger than the target.
+# On the 2026-12-10 takes, every good offset lies inside the window, and the take
+# with a 0.66 s clock error lies 0.17 s outside it, so it is rejected at 0.1 s.
+TIMECODE_MARGIN_S = 0.1
 DEFAULT_PREROLL_KEEP_S = 2.5
 PREROLL_KEEP_RANGE_S = (0.0, 10.0)
 

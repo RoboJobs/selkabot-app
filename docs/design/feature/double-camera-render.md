@@ -165,9 +165,11 @@ The timecode offset is used only if all of these hold:
 - both cameras' clocks were set this session, with a fast-enough answer;
 - the offset agrees with the start-command timing.
 
-  The tolerance for that last check is first set to the camera-answer window
-  plus 0.5 s. It's tightened to what step 2 measures, expected ±0.3 s
-  around the difference between the two cameras' start confirmations.
+  The tolerance for that last check is the camera-answer window plus
+  `TIMECODE_MARGIN_S` = 0.1 s, the accuracy target. Set after the first three
+  measured takes (2026-12-10): every good offset lies inside the window, and the
+  take with the 0.66 s clock error lies 0.17 s outside it, so 0.1 s rejects it.
+  Revisit once the five-take measurement is complete.
 
 **If any check fails, the video is rendered from the FPV camera alone**, as
 today. The rough start-command estimate is **never** used to cut between
