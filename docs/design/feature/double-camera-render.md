@@ -7,9 +7,16 @@
 >   take exists so far (`videos/synctest/20261210_054004`, timecode − sound =
 >   −0.085 s). It was blocked by the HERO13's battery. (b) Re-setting the
 >   clocks between takes, which needs a new TPV command and an FPV hook.
-> - The timecode labels were about 18 s behind the host clock while the file
->   creation times were correct. The offset between cameras is unaffected, but
->   the cause is unexplained.
+> - Timecode labels against the host clock (2026-12-10, three takes): the label
+>   of the first frame is 20 s behind the file's creation time in one take and
+>   37 s behind in the other two, so the gap is not a fixed bias. The gap is
+>   almost the same for both cameras in each take (within 0.4–1.0 s), and the
+>   camera-to-camera offset from the labels agrees with the sound to about 0.1 s.
+>   The cause of the gap is unknown; the offset between cameras is what the
+>   render uses, so a constant correction would not help.
+> - HERO10 beep error on connect: the FPV camera was sent a beep volume it
+>   already had, and it refused the write. The connect now reads the setting
+>   first and skips the write when it matches.
 > - Step 3 (shot planner, `sw/render_plan.py`) is implemented: `5b1cad2`.
 > - Step 4 (the two-camera MLT project, `sw/shotcut_shots.py`) is implemented:
 >   `1c1093c` (4a) and the melt tests (4b). A rendered test project matches the
@@ -21,6 +28,10 @@
 >   and the "Two-camera video" checkbox. Tests inject each failure. A two-camera
 >   render of a test take was checked end to end with melt.
 > - Step 6 (review on real videos) needs the operator, see the pending list.
+> - Postponed (nice to have, not needed for the first release):
+>   (c) re-setting the clocks between takes (drift is about 0.1 s per hour, and
+>   the clocks are set on every connect); (d) combining multi-part takes, which
+>   fall back to the FPV clip alone until then.
 
 > Status: v5, after the architecture review of 2026-12-10 (see "Review
 > response" at the end). Nothing is implemented yet. Branch:
