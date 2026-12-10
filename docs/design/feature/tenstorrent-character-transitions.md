@@ -548,3 +548,7 @@ H264 reviews were probed and contain two frames each. Gallery media links exist.
 `background_ab_metrics.json` and `background_ab_validation.json` retain the
 measurements and validation summary. These checks establish controlled inputs and
 export integrity, not accurate anatomy, identity, or segmentation boundaries.
+
+For the subsequent DreamShaper Lightning, Animagine 4, scheduler compatibility,
+mask-intersection, and keyframe-propagation experiments, see
+[Quality and consistency follow-up](tenstorrent-quality-consistency.md).

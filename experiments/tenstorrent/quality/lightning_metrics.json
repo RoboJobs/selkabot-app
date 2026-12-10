@@ -1,0 +1,98 @@
+[
+  {
+    "job": "GX012554-lightning-0.65",
+    "frame": 1,
+    "seconds": 45.46811243000411,
+    "cpu_seconds": 48.334622204,
+    "input_background": "neutral",
+    "outside_crop_mask_max_difference": 0
+  },
+  {
+    "job": "GX012554-lightning-0.65",
+    "frame": 2,
+    "seconds": 1.3160550979955588,
+    "cpu_seconds": 1.323192235999997,
+    "input_background": "neutral",
+    "outside_crop_mask_max_difference": 0
+  },
+  {
+    "job": "GX012554-lightning-0.82",
+    "frame": 1,
+    "seconds": 1.483754246000899,
+    "cpu_seconds": 1.490001109000005,
+    "input_background": "neutral",
+    "outside_crop_mask_max_difference": 0
+  },
+  {
+    "job": "GX012554-lightning-0.82",
+    "frame": 2,
+    "seconds": 1.4847164719976718,
+    "cpu_seconds": 1.4875736380000006,
+    "input_background": "neutral",
+    "outside_crop_mask_max_difference": 0
+  },
+  {
+    "job": "GX012475-lightning-0.65",
+    "frame": 1,
+    "seconds": 1.3201304689937388,
+    "cpu_seconds": 1.3233815889999931,
+    "input_background": "neutral",
+    "outside_crop_mask_max_difference": 0
+  },
+  {
+    "job": "GX012475-lightning-0.65",
+    "frame": 2,
+    "seconds": 1.3174056289935834,
+    "cpu_seconds": 1.3224013009999993,
+    "input_background": "neutral",
+    "outside_crop_mask_max_difference": 0
+  },
+  {
+    "job": "GX012475-lightning-0.82",
+    "frame": 1,
+    "seconds": 1.4821029160011676,
+    "cpu_seconds": 1.4901892129999936,
+    "input_background": "neutral",
+    "outside_crop_mask_max_difference": 0
+  },
+  {
+    "job": "GX012475-lightning-0.82",
+    "frame": 2,
+    "seconds": 1.485146822000388,
+    "cpu_seconds": 1.4832807809999906,
+    "input_background": "neutral",
+    "outside_crop_mask_max_difference": 0
+  },
+  {
+    "job": "GX012481-lightning-0.65",
+    "frame": 1,
+    "seconds": 1.3209251090011094,
+    "cpu_seconds": 1.3253065410000033,
+    "input_background": "neutral",
+    "outside_crop_mask_max_difference": 0
+  },
+  {
+    "job": "GX012481-lightning-0.65",
+    "frame": 2,
+    "seconds": 1.316591676993994,
+    "cpu_seconds": 1.321974572000002,
+    "input_background": "neutral",
+    "outside_crop_mask_max_difference": 0
+  },
+  {
+    "job": "GX012481-lightning-0.82",
+    "frame": 1,
+    "seconds": 1.481359038996743,
+    "cpu_seconds": 1.4880196450000085,
+    "input_background": "neutral",
+    "outside_crop_mask_max_difference": 0
+  },
+  {
+    "job": "GX012481-lightning-0.82",
+    "frame": 2,
+    "seconds": 1.4816865169996163,
+    "cpu_seconds": 1.4928327659999923,
+    "input_background": "neutral",
+    "outside_crop_mask_max_difference": 0
+  }
+]

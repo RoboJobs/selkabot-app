@@ -1,0 +1,146 @@
+[
+  {
+    "model": "lightning",
+    "job": "GX012554-lightning-0.65",
+    "frame": 1,
+    "outside_mask_equal": true
+  },
+  {
+    "model": "lightning",
+    "job": "GX012554-lightning-0.65",
+    "frame": 2,
+    "outside_mask_equal": true
+  },
+  {
+    "model": "lightning",
+    "job": "GX012554-lightning-0.82",
+    "frame": 1,
+    "outside_mask_equal": true
+  },
+  {
+    "model": "lightning",
+    "job": "GX012554-lightning-0.82",
+    "frame": 2,
+    "outside_mask_equal": true
+  },
+  {
+    "model": "lightning",
+    "job": "GX012475-lightning-0.65",
+    "frame": 1,
+    "outside_mask_equal": true
+  },
+  {
+    "model": "lightning",
+    "job": "GX012475-lightning-0.65",
+    "frame": 2,
+    "outside_mask_equal": true
+  },
+  {
+    "model": "lightning",
+    "job": "GX012475-lightning-0.82",
+    "frame": 1,
+    "outside_mask_equal": true
+  },
+  {
+    "model": "lightning",
+    "job": "GX012475-lightning-0.82",
+    "frame": 2,
+    "outside_mask_equal": true
+  },
+  {
+    "model": "lightning",
+    "job": "GX012481-lightning-0.65",
+    "frame": 1,
+    "outside_mask_equal": true
+  },
+  {
+    "model": "lightning",
+    "job": "GX012481-lightning-0.65",
+    "frame": 2,
+    "outside_mask_equal": true
+  },
+  {
+    "model": "lightning",
+    "job": "GX012481-lightning-0.82",
+    "frame": 1,
+    "outside_mask_equal": true
+  },
+  {
+    "model": "lightning",
+    "job": "GX012481-lightning-0.82",
+    "frame": 2,
+    "outside_mask_equal": true
+  },
+  {
+    "model": "anim4",
+    "job": "GX012554-anim4-0.65",
+    "frame": 1,
+    "outside_mask_equal": true
+  },
+  {
+    "model": "anim4",
+    "job": "GX012554-anim4-0.65",
+    "frame": 2,
+    "outside_mask_equal": true
+  },
+  {
+    "model": "anim4",
+    "job": "GX012554-anim4-0.82",
+    "frame": 1,
+    "outside_mask_equal": true
+  },
+  {
+    "model": "anim4",
+    "job": "GX012554-anim4-0.82",
+    "frame": 2,
+    "outside_mask_equal": true
+  },
+  {
+    "model": "anim4",
+    "job": "GX012475-anim4-0.65",
+    "frame": 1,
+    "outside_mask_equal": true
+  },
+  {
+    "model": "anim4",
+    "job": "GX012475-anim4-0.65",
+    "frame": 2,
+    "outside_mask_equal": true
+  },
+  {
+    "model": "anim4",
+    "job": "GX012475-anim4-0.82",
+    "frame": 1,
+    "outside_mask_equal": true
+  },
+  {
+    "model": "anim4",
+    "job": "GX012475-anim4-0.82",
+    "frame": 2,
+    "outside_mask_equal": true
+  },
+  {
+    "model": "anim4",
+    "job": "GX012481-anim4-0.65",
+    "frame": 1,
+    "outside_mask_equal": true
+  },
+  {
+    "model": "anim4",
+    "job": "GX012481-anim4-0.65",
+    "frame": 2,
+    "outside_mask_equal": true
+  },
+  {
+    "model": "anim4",
+    "job": "GX012481-anim4-0.82",
+    "frame": 1,
+    "outside_mask_equal": true
+  },
+  {
+    "model": "anim4",
+    "job": "GX012481-anim4-0.82",
+    "frame": 2,
+    "outside_mask_equal": true
+  }
+]

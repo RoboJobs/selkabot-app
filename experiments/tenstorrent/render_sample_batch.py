@@ -18,23 +18,49 @@ from PIL import Image
 
 parser = argparse.ArgumentParser()
 parser.add_argument("root", type=Path)
+parser.add_argument("--model", default="cagliostrolab/animagine-xl-3.1")
+parser.add_argument("--variant", default=None)
+parser.add_argument("--steps", type=int, default=24)
+parser.add_argument("--guidance", type=float, default=7)
+parser.add_argument(
+    "--timestep-spacing",
+    default="leading",
+    choices=("linspace", "leading", "trailing"),
+)
 args = parser.parse_args()
+if args.steps < 1 or args.guidance <= 0:
+    parser.error("steps and guidance must be positive")
 root = args.root
 jobs = json.loads((root / "jobs.json").read_text())
+(root / "run-config.json").write_text(json.dumps(vars(args), default=str, indent=2))
 torch.set_num_threads(1)
 cv2.setNumThreads(1)
 pipeline = StableDiffusionXLImg2ImgPipeline.from_pretrained(
-    "cagliostrolab/animagine-xl-3.1", torch_dtype=torch.float32, use_safetensors=True
+    args.model, variant=args.variant, torch_dtype=torch.float32, use_safetensors=True
 )
-pipeline.scheduler = EulerDiscreteScheduler.from_config(pipeline.scheduler.config)
+pipeline.scheduler = EulerDiscreteScheduler.from_config(
+    pipeline.scheduler.config, timestep_spacing=args.timestep_spacing
+)
+# Native scheduler constructors support leading spacing only, but accept
+# explicit timestep sequences. Preserve the requested reference Euler schedule.
+reference_scheduler = pipeline.scheduler
+reference_scheduler.set_timesteps(args.steps)
+custom_timesteps = (
+    reference_scheduler.timesteps.tolist()
+    if args.timestep_spacing != "leading"
+    else None
+)
+pipeline.scheduler = EulerDiscreteScheduler.from_config(
+    reference_scheduler.config, timestep_spacing="leading"
+)
 device = ttnn.open_mesh_device(
     mesh_shape=ttnn.MeshShape(1, 1), l1_small_size=32768, trace_region_size=0
 )
 metrics = []
 try:
     config = TtSDXLImg2ImgPipelineConfig(
-        num_inference_steps=24,
-        guidance_scale=7,
+        num_inference_steps=args.steps,
+        guidance_scale=args.guidance,
         is_galaxy=False,
         capture_trace=False,
         vae_on_device=True,
@@ -71,8 +97,17 @@ try:
                 torch_add_text_embeds=pooled,
                 torch_image=pixels,
                 start_latent_seed=job["seed"],
+                **(
+                    {"timesteps": custom_timesteps}
+                    if custom_timesteps is not None
+                    else {}
+                ),
             )
             latents, pe, te = model.generate_input_tensors(**kwargs)
+            if custom_timesteps is not None:
+                assert torch.allclose(
+                    model.tt_scheduler.sigmas, reference_scheduler.sigmas, atol=1e-5
+                )
             if not model.image_processing_compiled:
                 model.compile_image_processing()
                 latents, pe, te = model.generate_input_tensors(**kwargs)

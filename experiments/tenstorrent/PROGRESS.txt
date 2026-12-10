@@ -131,3 +131,12 @@ outputs include original-background composites and source-mask RGBA cutouts.
 See docs/design/feature/tenstorrent-character-transitions.md for detailed results,
 corrected filenames, manual-mask caveat for GX012486, and GX012481 mask correction.
 Output gallery: /home/juan/Pictures/tt-background-ab/index.html
+
+Quality follow-up: DreamShaper XL Lightning and Animagine XL 4.0 both run natively
+on P100a. Twelve samples each; Lightning warm 1.32–1.49s, Animagine 4 3.45–4.13s.
+A native custom-timestep adapter preserves trailing Euler schedules with a sigma
+parity assertion. CLIP truncation of earlier long prompts was confirmed.
+Eight-frame source-flow propagation preserves a generated keyframe's appearance;
+CPU flow/blend ~0.04–0.05s/frame excluding IO. Not a temporal diffusion model.
+See docs/design/feature/tenstorrent-quality-consistency.md and quality/ records.
+Gallery: /home/juan/Pictures/tt-quality-comparison/index.html
