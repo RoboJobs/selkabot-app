@@ -57,5 +57,13 @@
       "stop": 8,
       "preview": 5
     }
+  },
+  "kiosk": {
+    "enabled": true,
+    "geometry": "1280x800+1920+0",
+    "fullscreen": true,
+    "data_dir": "~/selkabot_data/kiosk",
+    "qr_timeout_s": 90,
+    "idle_timeout_s": 60
   }
 }

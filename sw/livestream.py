@@ -88,6 +88,11 @@ from sw.camera.tpv_state import (
 )
 from sw.camera.tpv_worker import Kind as ReportKind
 from sw.camera.tpv_worker import Report
+from sw.kiosk import consent as kiosk_consent
+from sw.kiosk import state as ks
+from sw.kiosk.controller import KioskConfig, KioskController, kiosk_config
+from sw.kiosk.journal import Journal
+from sw.kiosk.window import KioskWindow
 from sw.robot import ui_state as us
 from sw.robot.motion_runner import MotionRunner, RunnerState
 from sw.robot.schema import (
@@ -191,11 +196,17 @@ class PostProcessor:
         events: queue.Queue[Callable[[], None]],
         on_done: Callable[[Shared], None],
         on_error: Callable[[Clip, Exception], None],
+        upload_gate: Callable[[Clip], bool] | None = None,
+        on_held: Callable[[Clip], None] | None = None,
     ) -> None:
         self.upload = upload
         self._events = events
         self._on_done = on_done
         self._on_error = on_error
+        # With the customer screen on, a clip is uploaded only once its customer
+        # accepted the terms; until then it is handed to on_held (Tk thread).
+        self._upload_gate = upload_gate
+        self._on_held = on_held
         self._jobs: queue.Queue[Callable[[], Any] | None] = queue.Queue()
         # Not a daemon thread: the process waits for queued jobs to finish before
         # exiting.
@@ -204,6 +215,10 @@ class PostProcessor:
 
     def submit(self, clip: Clip) -> None:
         self._jobs.put(functools.partial(self._process, clip))
+
+    def submit_upload(self, clip: Clip) -> None:
+        """Upload an already rendered clip (one held until its customer consented)."""
+        self._jobs.put(functools.partial(self._upload_only, clip))
 
     def submit_job(self, job: Callable[[], Any]) -> None:
         """Run `job` on the worker, after the jobs already queued."""
@@ -262,6 +277,11 @@ class PostProcessor:
                     clip.original, clip.watermarked, clip.watermarks, settings
                 )
             shared = Shared(video=clip.watermarked)
+            if self.upload and not self._upload_allowed(clip):
+                logger.info("Holding %s until its customer consents", clip.key)
+                if self._on_held is not None:
+                    self._events.put(functools.partial(self._on_held, clip))
+                return
             if self.upload:
                 # The URL and QR code were made from clip.key when the download finished
                 # (see
@@ -272,6 +292,30 @@ class PostProcessor:
                 )
         except Exception as e:  # pylint: disable=broad-except
             logger.exception("Post-processing %s failed", clip.original)
+            self._events.put(functools.partial(self._on_error, clip, e))
+        else:
+            self._events.put(functools.partial(self._on_done, shared))
+
+    def _upload_allowed(self, clip: Clip) -> bool:
+        if self._upload_gate is None:
+            return True
+        try:
+            return self._upload_gate(clip)
+        except Exception:  # pylint: disable=broad-except
+            logger.exception("Consent check failed for %s; not uploading", clip.key)
+            return False
+
+    def _upload_only(self, clip: Clip) -> None:
+        try:
+            if not self._upload_allowed(clip):
+                logger.info("Not uploading %s: no consent", clip.key)
+                return
+            upload_video(clip.watermarked, clip.key)
+            shared = Shared(
+                video=clip.watermarked, url=public_url(clip.key), qr=clip.qr_file
+            )
+        except Exception as e:  # pylint: disable=broad-except
+            logger.exception("Uploading %s failed", clip.watermarked)
             self._events.put(functools.partial(self._on_error, clip, e))
         else:
             self._events.put(functools.partial(self._on_done, shared))
@@ -905,6 +949,7 @@ class LivestreamApp:
         robot_settings: RobotSettings | None = None,
         tpv: TpvConfig | None = None,
         preroll_keep_s: float = take.DEFAULT_PREROLL_KEEP_S,
+        kiosk: KioskConfig | None = None,
     ) -> None:
         self.root = root
         self.controller = controller
@@ -915,9 +960,21 @@ class LivestreamApp:
         self.flash_enabled = flash_enabled
         self.fades_enabled = fades_enabled
         self._events: queue.Queue[Callable[[], None]] = queue.Queue()
+        kiosk_on = kiosk is not None and kiosk.enabled
         self.postprocessor = PostProcessor(
-            upload, self._events, self._on_processed, self._on_process_error
+            upload,
+            self._events,
+            self._on_processed,
+            self._on_process_error,
+            upload_gate=(
+                (lambda c: kiosk_consent.upload_allowed(c.watermarked, False))
+                if kiosk_on
+                else None
+            ),
+            on_held=self._on_upload_held,
         )
+        # Rendered clips waiting for their customer's consent, by take stamp.
+        self._held: dict[str, list[Clip]] = {}
         # Check the bucket on startup only when uploads are enabled. In no-upload
         # mode, avoid requiring any R2 credentials at all.
         if upload:
@@ -1074,6 +1131,17 @@ class LivestreamApp:
             effects_flow, "Brightness (stops)", self.exposure_var,
             *EXPOSURE_RANGE_STOPS, 0.1, "exposure",
         )  # fmt: skip
+
+        self.kiosk: KioskController | None = None
+        self.kiosk_window: KioskWindow | None = None
+        self.kiosk_status = tk.StringVar(master=root)
+        self.kiosk_error = tk.StringVar(master=root)
+        if kiosk_on:
+            assert kiosk is not None
+            kiosk_frame = ttk.Frame(root)
+            kiosk_frame.grid(row=row, column=0, sticky="ew", padx=8, pady=(0, 4))
+            row += 1
+            self._init_kiosk(kiosk, kiosk_frame)
 
         self.status = tk.StringVar()
         status_label = ttk.Label(root, textvariable=self.status, anchor="w")
@@ -1432,6 +1500,7 @@ class LivestreamApp:
         # The TPV camera starts now too, if it is ready; never awaited.
         self._tpv_event(TpvEv.FPV_START_REQUESTED)
         self._begin_take(clip_dir)
+        self._kiosk_recording_started(clip_dir)
 
         def started(result: None) -> None:
             self._on_recording_started(result)
@@ -1445,6 +1514,7 @@ class LivestreamApp:
                 self._tpv_take = None
             # else: the pre-roll goes on; the operator may press Start again.
             self._tpv_event(TpvEv.FPV_START_FAILED)
+            self._kiosk_event(ks.Ev.RECORDING_FAILED, str(error))
             if on_failed:
                 on_failed(error)
 
@@ -1535,6 +1605,7 @@ class LivestreamApp:
         if self._ui_state is us.UiState.STOPPING:
             self._robot_event(us.Ev.RECORDING_STOPPED)
         camera_files = stopped.files
+        self._kiosk_event(ks.Ev.RECORDING_STOPPED)
         offset = self._motion_offset_s
         if offset is None:
             offset = self.robot_settings.pre_roll_s
@@ -1553,6 +1624,7 @@ class LivestreamApp:
                 current.fpv.download_error = "no new file was found on the camera"
             self._takes.close()
             self._maybe_download_tpv()
+            self._kiosk_no_video(current, "no new file on the camera")
             self.status.set(
                 "Recording stopped, but no new file was found on the camera."
             )
@@ -1577,19 +1649,29 @@ class LivestreamApp:
                 dataclasses.replace(c, slow_motion_percent=percent, exposure=exposure)
                 for c in clips
             ]
-            for clip in clips:
+            for i, clip in enumerate(clips):
                 if self.postprocessor.upload:
                     # The link depends only on the bucket key, so the QR code is shown
-                    # now, before
-                    # the watermarking and upload run. The link is live once the upload
-                    # finishes.
+                    # now, before the watermarking and upload run. The link is live
+                    # once the upload finishes (after the customer's consent, when
+                    # the customer screen is on).
                     url = public_url(clip.key)
                     make_qr(url, clip.qr_file)
-                    self._open_qr_window(
-                        Shared(video=clip.watermarked, url=url, qr=clip.qr_file)
-                    )
+                    shared = Shared(video=clip.watermarked, url=url, qr=clip.qr_file)
+                    if self.kiosk is None:
+                        self._open_qr_window(shared)
+                    elif i == 0 and current is not None:
+                        self._kiosk_event(
+                            ks.Ev.VIDEO_READY,
+                            {"stamp": current.stamp, "url": url,
+                             "qr": clip.qr_file, "key": clip.key},
+                        )  # fmt: skip
                     link = f" Link (live after upload): {url}"
                 self.postprocessor.submit(clip)
+            if not self.postprocessor.upload:
+                self._kiosk_no_video(current, "uploads are off (--no-upload)")
+            if not clips:
+                self._kiosk_no_video(current, "nothing was downloaded")
             self.status.set(f"Watermarking {len(clips)} clip(s) in background…{link}")
 
         def failed(error: Exception) -> None:
@@ -1597,6 +1679,7 @@ class LivestreamApp:
                 current.fpv.download_error = str(error)
                 self._takes.close()
             self._maybe_download_tpv()
+            self._kiosk_no_video(current, f"download failed: {error}")
 
         self._run(
             self.controller.download(
@@ -1624,6 +1707,105 @@ class LivestreamApp:
 
     def _on_process_error(self, clip: Clip, error: Exception) -> None:
         self.status.set(f"Error processing {clip.original.name}: {error}")
+
+    # Customer screen ----------------------------------------------------------
+    # Terms, questionnaire and QR after each recording (sw/kiosk). Its data is
+    # journaled on its own; nothing here can stop the camera or robot flow.
+
+    def _init_kiosk(self, config: KioskConfig, frame: ttk.Frame) -> None:
+        journal = Journal(config.data_dir)
+        self.kiosk = KioskController(
+            journal,
+            config,
+            schedule=self.root.after,
+            cancel=self.root.after_cancel,
+            on_release_upload=self._release_upload,
+            on_change=self._update_kiosk_row,
+        )
+        try:
+            self.kiosk_window = KioskWindow(
+                self.root,
+                send=self.kiosk.event,
+                touched=self.kiosk.touched,
+                geometry=config.geometry,
+                fullscreen=config.fullscreen,
+            )
+        except tk.TclError:
+            logger.exception("The customer screen window could not be opened")
+        else:
+            self.kiosk.render = self.kiosk_window.render
+            self.kiosk_window.render(self.kiosk.state)
+        logger.info("Customer screen on; survey journal in %s", config.data_dir)
+
+        ttk.Label(frame, textvariable=self.kiosk_status).pack(side="left")
+        for label, event in (
+            ("New customer", None),
+            ("Reset screen", ks.Ev.RESET),
+            ("Show QR again", ks.Ev.SHOW_QR),
+        ):
+            command = (
+                self._on_new_customer
+                if event is None
+                else functools.partial(self._kiosk_event, event)
+            )
+            ttk.Button(frame, text=label, command=command).pack(side="left", padx=4)
+        tk.Label(
+            frame, textvariable=self.kiosk_error, fg="white", bg="#c62828",
+            font=("TkDefaultFont", 11, "bold"),
+        ).pack(side="left", padx=8)  # fmt: skip
+        self._update_kiosk_row()
+
+    def _update_kiosk_row(self) -> None:
+        if self.kiosk is None:
+            return
+        self.kiosk_status.set(self.kiosk.status_text())
+        self.kiosk_error.set("  ".join(self.kiosk.errors))
+
+    def _kiosk_event(self, kind: ks.Ev, arg: Any = None) -> None:
+        if self.kiosk is not None:
+            self.kiosk.event(kind, arg)
+
+    def _on_new_customer(self) -> None:
+        self._kiosk_event(
+            ks.Ev.NEW_CUSTOMER, f"s_{datetime.now():%Y%m%d_%H%M%S_%f}"[:-3]
+        )
+
+    def _kiosk_recording_started(self, clip_dir: Path) -> None:
+        """Open the customer's session for the take that is starting. Its consent
+        file is written as "pending" now, before the shutter, so the clip can
+        never be uploaded unless the customer accepts the terms."""
+        current = self._takes.take
+        if self.kiosk is None or current is None:
+            return
+        self.kiosk.write_consent(clip_dir, current.stamp, kiosk_consent.PENDING)
+        self.kiosk.event(
+            ks.Ev.RECORDING_STARTED,
+            {
+                "id": f"s_{datetime.now():%Y%m%d_%H%M%S_%f}"[:-3],
+                "stamp": current.stamp,
+                "motion": self._motion,
+                "clip_dir": clip_dir,
+            },
+        )
+
+    def _kiosk_no_video(self, current: take.Take | None, reason: str) -> None:
+        if current is not None:
+            self._kiosk_event(
+                ks.Ev.NO_VIDEO, {"stamp": current.stamp, "reason": reason}
+            )
+
+    def _on_upload_held(self, clip: Clip) -> None:
+        """A rendered clip whose customer has not accepted the terms (yet)."""
+        if kiosk_consent.upload_allowed(clip.watermarked, False):
+            self.postprocessor.submit_upload(clip)  # accepted while it rendered
+            return
+        stamp = kiosk_consent.stamp_of(clip.watermarked.name) or ""
+        self._held.setdefault(stamp, []).append(clip)
+        self.status.set(f"Rendered {clip.watermarked.name}; not uploaded (no consent)")
+
+    def _release_upload(self, stamp: str) -> None:
+        for clip in self._held.pop(stamp, []):
+            self.postprocessor.submit_upload(clip)
 
     # TPV camera ---------------------------------------------------------------
     # The optional tripod camera runs on its own worker thread
@@ -2431,6 +2613,9 @@ class LivestreamApp:
         # shutdown also stops a recording in progress.
         if self.motion_runner is not None:
             self._robot_event(us.Ev.CLOSE)
+        if self.kiosk is not None:
+            self.kiosk.event(ks.Ev.CLOSE)
+            self.kiosk.journal.append(None, "app_closed")
         self.fpv_pane.stop()
         if self.tpv_pane is not None:
             self.tpv_pane.stop()
@@ -2521,6 +2706,11 @@ def main() -> None:
         action="store_true",
         help="Run without the robot: no motion buttons, recording only",
     )
+    parser.add_argument(
+        "--no-kiosk",
+        action="store_true",
+        help="No customer screen (terms, survey, QR); show the QR on this screen",
+    )
     parser.add_argument("--verbose", action="store_true", help="Enable debug logging")
     args = parser.parse_args()
 
@@ -2590,6 +2780,9 @@ def main() -> None:
         robot_settings=settings,
         tpv=rig.tpv,
         preroll_keep_s=rig.preroll_keep_s,
+        kiosk=None
+        if args.no_kiosk
+        else kiosk_config(_read_config(CONFIG_FILE).get("kiosk")),
     )
     root.mainloop()
 

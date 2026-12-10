@@ -77,16 +77,20 @@ def read_consent(path: Path) -> dict[str, Any] | None:
     return data
 
 
-def upload_allowed(video: Path) -> bool:
-    """True if the video at `video` may be uploaded (see the module docstring)."""
+def upload_allowed(video: Path, missing_ok: bool = True) -> bool:
+    """True if the video at `video` may be uploaded (see the module docstring).
+
+    With missing_ok=False (the live app with the customer screen on, where every
+    take gets a consent file), a missing file blocks the upload too.
+    """
     stamp = stamp_of(video.name)
     if stamp is None:
-        return True
+        return missing_ok
     try:
         data = read_consent(consent_path(video.parent, stamp))
     except ValueError as e:
         logger.warning("Not uploading %s: %s", video.name, e)
         return False
     if data is None:
-        return True
+        return missing_ok
     return data.get("status") == ACCEPTED
