@@ -156,7 +156,8 @@ def _close(k: Kiosk, acts: list[Action], outcome: str) -> Kiosk:
                 (s.clip_dir, s.stamp, DECLINED, {"abandoned": True}),
             )
         )
-    acts.append(_log(s, "session_closed", outcome=outcome, record=s.record()))
+    record = {**s.record(), "language": k.lang}
+    acts.append(_log(s, "session_closed", outcome=outcome, record=record))
     return dataclasses.replace(k, session=None, question=0)
 
 

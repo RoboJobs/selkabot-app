@@ -211,6 +211,8 @@ def rebuild_sessions(lines: Iterable[dict[str, Any]]) -> dict[str, dict[str, Any
             rec["consent"] = line.get("consent")
             rec["terms_version"] = line.get("terms_version")
             rec["terms_accepted"] = line.get("accepted")
+            if line.get("language"):
+                rec["language"] = line["language"]
         elif ev == "answer":
             rec["answers"][line.get("q")] = line.get("value")
             rec["answers"].update(line.get("extra") or {})

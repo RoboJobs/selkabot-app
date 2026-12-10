@@ -1,6 +1,9 @@
 # Design: terms of use and questionnaire before the QR code
 
-> Status: v3, 2026-12-10, after the second review (decisions in §10). Branch: `feature/terms-of-use-and-questionnarie`.
+> Status: v3, 2026-12-10, after the second review (decisions in §10).
+> Implemented 2026-12-10, phases 1-4 (`sw/kiosk/`); see §11 for running it.
+> Still to do by hand: a dry run on the touch screen with a `kill -9`
+> mid-survey, and the 7-day lifecycle rule on the R2 bucket. Branch: `feature/terms-of-use-and-questionnarie`.
 >
 > Goal: at the next event (about 1000 customers over 3 days), every customer
 > agrees to the terms of use, answers a short questionnaire, and then gets the
@@ -318,3 +321,26 @@ Second round:
 - Keep "20,000원 이상".
 - Local originals are deleted by hand; no retention scripts.
 - Data stays local for now: no backup bucket, no USB mirror.
+
+## 11. Running it at the event
+
+- Start the app as usual: `uv run python -m sw.livestream`. The `kiosk`
+  block in `sw/livestream_config.json` opens the customer screen at
+  `1280x800+1920+0` (right of the laptop screen). `--no-kiosk` brings back
+  the old QR window on the operator screen.
+- If touches land on the wrong monitor, map the touch screen to its output
+  once per boot: `xinput list` to find it, then
+  `xinput map-to-output "<touch device name>" DP-1-0`.
+- The operator row shows the customer screen's state, and **New customer**
+  (survey without a recording), **Reset screen** and **Show QR again**. A
+  red banner means survey data or a consent file could not be written: fix
+  it (disk full, permissions) before the next customer.
+- Survey data: `~/selkabot_data/kiosk/journal/YYYY-MM-DD.jsonl`. Copy that
+  folder somewhere else at the end of each day.
+- Report: `uv run python -m sw.kiosk.report` writes `survey.csv` and
+  `contacts.csv` to `~/selkabot_data/kiosk/report/` and prints the summary.
+  `survey.csv` has no contact details and can be shared; `contacts.csv`
+  cannot.
+- Declined or abandoned takes stay in the video folder with a
+  `<stamp>_consent.json` that says so; neither the app nor `sync_uploads`
+  uploads them.
