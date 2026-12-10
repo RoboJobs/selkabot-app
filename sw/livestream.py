@@ -1163,19 +1163,41 @@ class LivestreamApp:
 
     def _set_minimum_size(self) -> None:
         """Stop the window shrinking below what the controls need. The preview can
-        shrink to VIDEO_MIN_HEIGHT; everything else stays fully visible."""
+        shrink to VIDEO_MIN_HEIGHT; everything else stays fully visible.
+
+        The minimum height is worked out for the window's current width, and again
+        whenever the width changes: a wide window wraps fewer control rows, so it
+        may be much shorter than a narrow one. A single minimum for the narrowest
+        width would be taller than a small screen, and the window manager then
+        stops fitting the window to that screen."""
         self.root.update_idletasks()
-        flows = [w for w in self._all_children(self.root) if isinstance(w, _Flow)]
-        min_w = max(
+        self._flows = [w for w in self._all_children(self.root) if isinstance(w, _Flow)]
+        self._min_width = max(
             MIN_WINDOW_WIDTH,
-            max((f.min_width() for f in flows), default=0) + 2 * WINDOW_GUTTER,
+            max((f.min_width() for f in self._flows), default=0) + 2 * WINDOW_GUTTER,
         )
-        # Height of the controls when every flow wraps to its narrowest width.
-        flow_heights_now = sum(f.winfo_reqheight() for f in flows)
-        flow_heights_min = sum(f.height_for(min_w) for f in flows)
+        self.root.bind("<Configure>", self._on_root_configure, add="+")
+        self._update_minimum_size(self.root.winfo_reqwidth())
+
+    def _on_root_configure(self, event: tk.Event) -> None:
+        # Bound on the toplevel, so every child's Configure comes here too.
+        if event.widget is self.root:
+            self._update_minimum_size(event.width)
+
+    def _update_minimum_size(self, width: int) -> None:
+        width = max(width, self._min_width)
+        flow_width = width - 2 * WINDOW_GUTTER
+        # Everything but the preview and the flows keeps its requested height.
+        flows_now = sum(f.winfo_reqheight() for f in self._flows)
         other = self.root.winfo_reqheight() - self._video_host.winfo_reqheight()
-        min_h = VIDEO_MIN_HEIGHT + other - flow_heights_now + flow_heights_min
-        self.root.minsize(min_w, min_h)
+        min_h = (
+            VIDEO_MIN_HEIGHT
+            + other
+            - flows_now
+            + sum(f.height_for(flow_width) for f in self._flows)
+        )
+        if self.root.minsize() != (self._min_width, min_h):
+            self.root.minsize(self._min_width, min_h)
 
     @classmethod
     def _all_children(cls, widget: tk.Misc) -> list[tk.Misc]:
@@ -1735,7 +1757,11 @@ class LivestreamApp:
             self.kiosk_window.render(self.kiosk.state)
         logger.info("Customer screen on; survey journal in %s", config.data_dir)
 
-        ttk.Label(frame, textvariable=self.kiosk_status).pack(side="left")
+        # A wrapping row like the others, so it never makes the window wider or
+        # taller than a small screen.
+        flow = _Flow(frame)
+        flow.pack(fill="x")
+        flow.add(ttk.Label(flow, textvariable=self.kiosk_status))
         for label, event in (
             ("New customer", None),
             ("Reset screen", ks.Ev.RESET),
@@ -1746,11 +1772,13 @@ class LivestreamApp:
                 if event is None
                 else functools.partial(self._kiosk_event, event)
             )
-            ttk.Button(frame, text=label, command=command).pack(side="left", padx=4)
-        tk.Label(
-            frame, textvariable=self.kiosk_error, fg="white", bg="#c62828",
-            font=("TkDefaultFont", 11, "bold"),
-        ).pack(side="left", padx=8)  # fmt: skip
+            flow.add(ttk.Button(flow, text=label, command=command))
+        flow.add(
+            tk.Label(
+                flow, textvariable=self.kiosk_error, fg="white", bg="#c62828",
+                font=("TkDefaultFont", 11, "bold"),
+            )
+        )  # fmt: skip
         self._update_kiosk_row()
 
     def _update_kiosk_row(self) -> None:
