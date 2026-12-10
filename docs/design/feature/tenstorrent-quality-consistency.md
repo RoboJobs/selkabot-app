@@ -1,5 +1,9 @@
 # P100a character quality and consistency follow-up
 
+The next experiment integrates these generated keyframes with the real single-
+and two-camera Shotcut project writers:
+[short character reveals between slowdowns](tenstorrent-shotcut-reveals.md).
+
 This experiment compares the existing Animagine XL 3.1 pipeline with two new
 checkpoints and a different temporal strategy. It uses the same source crops and
 neutral-background inputs from GX012554, GX012475, and GX012481. Both strengths

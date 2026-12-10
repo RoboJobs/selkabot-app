@@ -1,0 +1,107 @@
+{
+  "motion": "updownup_port",
+  "slow_motion_percent": 70,
+  "windows": [
+    [
+      8,
+      43
+    ],
+    [
+      58,
+      93
+    ]
+  ],
+  "source_start_s": 5.633333333333333,
+  "source_frames": 100,
+  "total_frames": 264,
+  "reveal": {
+    "source_start": 46,
+    "output_start": 128,
+    "frames": 9,
+    "anchor": 50,
+    "producer": "main"
+  },
+  "propagation": {
+    "source": "/home/juan/Pictures/tt-shotcut-reveal/preset-source.mp4",
+    "first": 46,
+    "anchor": 50,
+    "frames": 9,
+    "fps": 30,
+    "mode": "dissolve",
+    "art": "/home/juan/Pictures/tt-shotcut-reveal/fantasy/raw-01.png",
+    "mask": "/home/juan/Pictures/tt-shotcut-reveal/sources/GX012554-crop-01-mask.png",
+    "crop": [
+      250,
+      450,
+      830,
+      830
+    ],
+    "elapsed_s": 5.6034172649997345,
+    "python_cpu_s": 2.782835361,
+    "records": [
+      {
+        "frame": 0,
+        "opacity": 0.0,
+        "flow_blend_s": 0.04877702200019485,
+        "cpu_s": 0.0487715609999988,
+        "confidence": 0.8069411516189575
+      },
+      {
+        "frame": 1,
+        "opacity": 0.5,
+        "flow_blend_s": 0.04073326699972313,
+        "cpu_s": 0.04069860499999933,
+        "confidence": 0.8261348009109497
+      },
+      {
+        "frame": 2,
+        "opacity": 1.0,
+        "flow_blend_s": 0.04192834800005585,
+        "cpu_s": 0.04190047000000163,
+        "confidence": 0.8690404891967773
+      },
+      {
+        "frame": 3,
+        "opacity": 1.0,
+        "flow_blend_s": 0.040213353999661194,
+        "cpu_s": 0.040173338999998975,
+        "confidence": 0.9039020538330078
+      },
+      {
+        "frame": 4,
+        "opacity": 1.0,
+        "flow_blend_s": 0.04133603899981608,
+        "cpu_s": 0.04127675899999872,
+        "confidence": 0.9974313378334045
+      },
+      {
+        "frame": 5,
+        "opacity": 1.0,
+        "flow_blend_s": 0.042036628000005294,
+        "cpu_s": 0.041990812000001654,
+        "confidence": 0.9047008156776428
+      },
+      {
+        "frame": 6,
+        "opacity": 0.7407407407407407,
+        "flow_blend_s": 0.04048809699997946,
+        "cpu_s": 0.04048785499999852,
+        "confidence": 0.8412017226219177
+      },
+      {
+        "frame": 7,
+        "opacity": 0.25925925925925924,
+        "flow_blend_s": 0.04251077200024156,
+        "cpu_s": 0.04250988899999797,
+        "confidence": 0.8456028699874878
+      },
+      {
+        "frame": 8,
+        "opacity": 0.0,
+        "flow_blend_s": 0.044771482000214746,
+        "cpu_s": 0.04477202200000008,
+        "confidence": 0.7793798446655273
+      }
+    ]
+  }
+}
