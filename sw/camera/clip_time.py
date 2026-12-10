@@ -1,11 +1,20 @@
 """Read the clock timecode a GoPro writes into each clip, and compare two clips.
 
 Every GoPro clip carries the camera's clock time at its first frame as a
-timecode such as "02:45:33:25" (HH:MM:SS, then the frame number). The separator
-before the frame number is ":" for non-drop-frame and ";" for drop-frame. A
-drop-frame label is still wall-clock time, so the start time in seconds is the
-same for both: the label's seconds plus frame / nominal rate. The exact frame
-rate (e.g. 120000/1001) is kept for the record and for frame durations.
+timecode such as "02:45:33:025" (HH:MM:SS, then the frame number). A timecode is
+a frame count since midnight written in HH:MM:SS:FF form at the *nominal* rate
+(120, 60, 30), but NTSC cameras record at the exact rate (120000/1001, ...), so:
+
+- Non-drop-frame labels (":" before the frame) count real frames. The label
+  runs 0.1 % slow: about 39 s behind the clock at 11:00. The true time is the
+  frame count divided by the exact rate.
+- Drop-frame labels (";") skip frame numbers to stay on the clock; the true time
+  is the frame count, after removing the skipped numbers, divided by the exact
+  rate.
+
+Reading a non-drop label at the nominal rate made two cameras with different
+label types (the HERO10 at 119.88 fps non-drop, the HERO13 at 29.97 fps drop-
+frame) disagree by 30-40 s (hardware takes of 2026-12-10).
 
 Only the start time is compared between cameras, so the frame count never drifts
 over a clip.
@@ -56,11 +65,11 @@ class ClipTime:
         if not isinstance(raw, dict):
             return None
         try:
-            return cls(
-                timecode=str(raw["value"]),
-                fps=parse_fps(str(raw["fps"])),
-                start_s=float(raw["start_s"]),
-            )
+            label = str(raw["value"])
+            fps = parse_fps(str(raw["fps"]))
+            # start_s is derived: recomputed from the label, so manifests written
+            # before the exact-rate fix read correctly.
+            return cls(timecode=label, fps=fps, start_s=parse_timecode(label, fps))
         except (KeyError, TypeError, ValueError, ClipTimeError):
             return None
 
@@ -124,7 +133,7 @@ def parse_fps(text: str) -> Fraction:
 
 
 def parse_timecode(label: str, fps: Fraction) -> float:
-    """Seconds since midnight of a timecode label.
+    """Seconds since midnight of a timecode label, at the clip's exact rate.
 
     Raises:
         ClipTimeError: the label is malformed, or its frame number is not below
@@ -134,10 +143,17 @@ def parse_timecode(label: str, fps: Fraction) -> float:
     if match is None:
         raise ClipTimeError(f"bad timecode {label!r}")
     hours, minutes, seconds, frames = (int(g) for g in match.groups())
+    drop_frame = ";" in label
     nominal = round(fps)
     if hours > 23 or minutes > 59 or seconds > 59 or frames >= nominal:
         raise ClipTimeError(f"timecode {label!r} is out of range")
-    return hours * 3600 + minutes * 60 + seconds + frames / nominal
+    count = ((hours * 60 + minutes) * 60 + seconds) * nominal + frames
+    if drop_frame:
+        # Two frame numbers per 30 nominal frames per second are skipped each
+        # minute, except every tenth minute (SMPTE drop-frame).
+        total_minutes = hours * 60 + minutes
+        count -= round(nominal / 30) * 2 * (total_minutes - total_minutes // 10)
+    return float(count / fps)
 
 
 def read_clip_time(path: Path) -> ClipTime:

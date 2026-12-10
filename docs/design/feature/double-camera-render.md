@@ -7,13 +7,15 @@
 >   take exists so far (`videos/synctest/20261210_054004`, timecode − sound =
 >   −0.085 s). It was blocked by the HERO13's battery. (b) Re-setting the
 >   clocks between takes, which needs a new TPV command and an FPV hook.
-> - Timecode labels against the host clock (2026-12-10, three takes): the label
->   of the first frame is 20 s behind the file's creation time in one take and
->   37 s behind in the other two, so the gap is not a fixed bias. The gap is
->   almost the same for both cameras in each take (within 0.4–1.0 s), and the
->   camera-to-camera offset from the labels agrees with the sound to about 0.1 s.
->   The cause of the gap is unknown; the offset between cameras is what the
->   render uses, so a constant correction would not help.
+> - Timecode labels (solved 2026-12-10): the labels were read at the nominal
+>   rate (120, 60, 30 fps). Non-drop-frame NTSC labels count real frames at the
+>   exact rate (120000/1001), so read that way they ran 0.1 % of the time of day
+>   slow: 20 s at 05:40, 39 s at 11:00. With both cameras on non-drop labels the
+>   error cancelled; once the TPV switched to 1080p 29.97 fps (drop-frame labels,
+>   which stay on the clock) the two disagreed by 30-34 s and the hardware takes
+>   fell back to FPV-only. Read at the exact rate, every label is within a second
+>   of its file's creation time, and every hardware take's offset lies inside
+>   its shutter window (105145: 9.01 s, 105829: 9.03 s, 110928: 6.72 s).
 > - HERO10 beep error on connect: the FPV camera was sent a beep volume it
 >   already had, and it refused the write. The connect now reads the setting
 >   first and skips the write when it matches.
@@ -133,11 +135,8 @@ So the TPV clip started **0.842 s** before the FPV clip. That agrees with
 when the cameras answered their start commands (0.891 s apart) to within
 0.05 s, a good sign.
 
-One oddity: both timecodes were about 10 s behind the computer's clock. It
-was the same on both cameras, even though they are different models
-(HERO13 and HERO10), so it cancels out when one is subtracted from the
-other. Step 2 of the plan confirms this on more takes, with an independent
-check (below).
+These labels must be read at the cameras' exact frame rate (see point 4
+below). Read at the nominal rate, they seemed to lag the clock by 20-40 s.
 
 ### What can make it wrong, and the fixes
 
@@ -161,11 +160,16 @@ check (below).
    **Fix:** set both clocks again between takes, once the downloads have
    finished and the cameras are idle. As with all TPV commands, this can
    never delay the FPV camera.
-4. **Reading the timecode wrongly.** The frame number must be converted with
-   the exact frame rate (120000/1001, not 120), and the two timecode formats
-   must both be handled: "drop-frame", written with `;`, and "non-drop",
-   written with `:`. The GoPros write non-drop, but both are supported.
-   The frame number itself is precise to 1/60 s at worst: negligible.
+4. **Reading the timecode wrongly.** A timecode is a frame count since
+   midnight, written as HH:MM:SS:FF at the nominal rate. The true time is that
+   frame count divided by the exact rate (120000/1001, not 120). A "non-drop"
+   label (`:`) is the plain count, and it runs 0.1 % slow against the clock. A
+   "drop-frame" label (`;`) skips two frame numbers per 30 fps each minute,
+   except every tenth minute; those are removed before dividing. The GoPros
+   write non-drop at 119.88 and 59.94 fps, and drop-frame at 29.97 fps. Reading
+   the labels at the nominal rate made a HERO10 at 119.88 fps and a HERO13 at
+   29.97 fps disagree by 30-34 s. The frame number itself is precise to 1/30 s
+   at worst.
 
 Expected error after the fixes: **about 0.05 s**.
 

@@ -199,6 +199,9 @@ def render_two_camera(
     if not two.enabled:
         raise TwoCameraUnavailable("two-camera videos are turned off")
     take = wait_for_tpv(manifest, two.tpv_wait_s)
+    # The sync is derived from the manifest's source data (timecodes, clocks,
+    # shutter times); recompute it so an older manifest gets the current rules.
+    take.apply_timecode_sync()
     if take.sync_method != SYNC_TIMECODE:
         raise TwoCameraUnavailable("the clips could not be lined up by timecode")
     if len(take.fpv.files) != 1 or len(take.tpv.files) != 1:
