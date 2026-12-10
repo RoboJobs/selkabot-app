@@ -1,0 +1,37 @@
+[
+  {
+    "job": "82-armor",
+    "frame": 1,
+    "seconds": 47.42877718999807,
+    "cpu_seconds": 51.16497795699999,
+    "outside_crop_mask_max_difference": 0
+  },
+  {
+    "job": "GamiphyAI-armor",
+    "frame": 1,
+    "seconds": 3.621001896997768,
+    "cpu_seconds": 3.6441697029999887,
+    "outside_crop_mask_max_difference": 0
+  },
+  {
+    "job": "GX012198-armor",
+    "frame": 1,
+    "seconds": 3.6222957159989164,
+    "cpu_seconds": 3.6464235449999904,
+    "outside_crop_mask_max_difference": 0
+  },
+  {
+    "job": "GX012206-armor",
+    "frame": 1,
+    "seconds": 3.616320156997972,
+    "cpu_seconds": 3.636903649000004,
+    "outside_crop_mask_max_difference": 0
+  },
+  {
+    "job": "GX012211-armor",
+    "frame": 1,
+    "seconds": 3.619793424000818,
+    "cpu_seconds": 3.641690828999998,
+    "outside_crop_mask_max_difference": 0
+  }
+]

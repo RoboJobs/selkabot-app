@@ -1,0 +1,21 @@
+{
+  "model": "cagliostrolab/animagine-xl-3.1",
+  "preset": "cycle",
+  "prompts": [
+    "1girl, solo, upper body, brown hair, smiling, looking at viewer, anime screencap, expressive eyes, beautiful detailed face, colorful festival background, masterpiece, best quality, very aesthetic",
+    "1girl, solo, upper body, brown hair, smiling, superhero, red cape, blue and gold armor, glowing eyes, comic book illustration, dynamic lighting, masterpiece, best quality, very aesthetic",
+    "1girl, solo, upper body, brown hair, smiling, fantasy adventurer, intricate silver armor, glowing magical particles, elf ears, rpg character portrait, masterpiece, best quality, very aesthetic"
+  ],
+  "seed": 42,
+  "strength": 0.7,
+  "steps": 24,
+  "backend": "native TTNN/P100a",
+  "frames": 3,
+  "frame_seconds": [
+    83.02482330500061,
+    3.227949124000588,
+    3.2309656950001227
+  ],
+  "total_seconds": 141.20957345700117,
+  "first_frame_includes_compilation": true
+}

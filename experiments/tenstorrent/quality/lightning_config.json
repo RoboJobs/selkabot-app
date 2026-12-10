@@ -1,0 +1,8 @@
+{
+  "root": "/home/juan/Pictures/tt-quality-lightning",
+  "model": "Lykon/dreamshaper-xl-lightning",
+  "variant": "fp16",
+  "steps": 8,
+  "guidance": 2.0,
+  "timestep_spacing": "trailing"
+}

@@ -1,0 +1,29 @@
+{
+  "model": "cagliostrolab/animagine-xl-3.1",
+  "preset": "anime",
+  "prompts": [
+    "1girl, solo, upper body, brown hair, smiling, looking at viewer, anime screencap, expressive eyes, beautiful detailed face, colorful festival background, masterpiece, best quality, very aesthetic",
+    "1girl, solo, upper body, brown hair, smiling, looking at viewer, anime screencap, expressive eyes, beautiful detailed face, colorful festival background, masterpiece, best quality, very aesthetic",
+    "1girl, solo, upper body, brown hair, smiling, looking at viewer, anime screencap, expressive eyes, beautiful detailed face, colorful festival background, masterpiece, best quality, very aesthetic",
+    "1girl, solo, upper body, brown hair, smiling, looking at viewer, anime screencap, expressive eyes, beautiful detailed face, colorful festival background, masterpiece, best quality, very aesthetic"
+  ],
+  "seed": 42,
+  "strength": 0.7,
+  "steps": 24,
+  "backend": "native TTNN/P100a",
+  "frames": 4,
+  "frame_seconds": [
+    46.240449305001675,
+    3.1311913069985167,
+    3.1564575669981423,
+    3.1303513549974014
+  ],
+  "host_process_cpu_seconds": [
+    49.664490824,
+    3.149488986999998,
+    3.1542622709999932,
+    3.148620820000005
+  ],
+  "total_seconds": 93.62042327600284,
+  "first_frame_includes_compilation": true
+}

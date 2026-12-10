@@ -1,0 +1,42 @@
+[
+  {
+    "case": "GX012554",
+    "source": "/home/juan/Downloads/cakeshoptest_20261207_145827_GX012554_watermarked.mp4",
+    "duration": 14.613333,
+    "start": 7.3,
+    "crop": [
+      250,
+      450,
+      830,
+      830
+    ],
+    "id": "guardian",
+    "style": "bold",
+    "strength": 0.65,
+    "prompt": "high quality cinematic 3D animated fantasy character, expressive detailed face, anatomically correct hands, fitted engraved armor, 1man, solo, adult man, short black hair, black rectangular eyeglasses, light stubble, standing, one hand extended forward holding a small object, visible face, royal guardian knight, fitted gunmetal and sapphire armor, intricate silver engraving, blue collar, fantasy RPG character portrait, masterpiece, best quality, very aesthetic, preserve pose and composition",
+    "negative": "lowres, blurry, bad anatomy, malformed face, deformed hands, extra fingers, missing fingers, extra limbs, extra people, duplicate face, helmet, face mask, covered face, giant shoulder armor, wings, altered pose, text, watermark, oversaturated, nude, nsfw, business suit, ordinary shirt, plain dress, casual clothing",
+    "seed": 42,
+    "frames": 1,
+    "input_background": "neutral"
+  },
+  {
+    "case": "GX012554",
+    "source": "/home/juan/Downloads/cakeshoptest_20261207_145827_GX012554_watermarked.mp4",
+    "duration": 14.613333,
+    "start": 7.3,
+    "crop": [
+      250,
+      450,
+      830,
+      830
+    ],
+    "id": "fantasy",
+    "style": "bold",
+    "strength": 0.65,
+    "prompt": "high quality cinematic 3D animated fantasy film character, 1man, solo adult man, short black hair, black rectangular eyeglasses, light stubble, visible expressive face, handsome elven ranger prince, fitted emerald and ivory ceremonial armor, delicate gold leaf engraving, elegant leather gauntlet holding a small object, preserve exact pose and face proportions, restrained shoulders, detailed natural hands, beautiful craftsmanship, soft studio light, masterpiece, best quality",
+    "negative": "lowres, blurry, bad anatomy, malformed face, deformed hands, extra fingers, missing fingers, extra limbs, extra people, duplicate face, helmet, face mask, covered face, giant shoulder armor, wings, altered pose, text, watermark, oversaturated, nude, nsfw, business suit, ordinary shirt, plain dress, casual clothing",
+    "seed": 73,
+    "frames": 1,
+    "input_background": "neutral"
+  }
+]

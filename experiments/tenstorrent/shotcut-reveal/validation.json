@@ -1,0 +1,72 @@
+[
+  {
+    "candidate": "single-guardian-dissolve",
+    "frames": 153,
+    "fps": "30/1",
+    "audio_identical": true,
+    "outside_interval_mae": 0.3176076114177704,
+    "active_background_mae": 1.4569424390792847,
+    "active_crop_mae": 3.719481945037842,
+    "peak_person_mae": 16.4195613861084
+  },
+  {
+    "candidate": "single-guardian-sweep",
+    "frames": 153,
+    "fps": "30/1",
+    "audio_identical": true,
+    "outside_interval_mae": 0.3179132640361786,
+    "active_background_mae": 1.4567246437072754,
+    "active_crop_mae": 3.756775379180908,
+    "peak_person_mae": 16.414981842041016
+  },
+  {
+    "candidate": "preset-guardian",
+    "frames": 264,
+    "fps": "30/1",
+    "audio_identical": true,
+    "outside_interval_mae": 0.1261621117591858,
+    "active_background_mae": 1.4661059379577637,
+    "active_crop_mae": 3.558244466781616,
+    "peak_person_mae": 16.718936920166016
+  },
+  {
+    "candidate": "single-fantasy-dissolve",
+    "frames": 153,
+    "fps": "30/1",
+    "audio_identical": true,
+    "outside_interval_mae": 0.31778547167778015,
+    "active_background_mae": 1.4557851552963257,
+    "active_crop_mae": 3.649280548095703,
+    "peak_person_mae": 15.676483154296875
+  },
+  {
+    "candidate": "single-fantasy-sweep",
+    "frames": 153,
+    "fps": "30/1",
+    "audio_identical": true,
+    "outside_interval_mae": 0.31729066371917725,
+    "active_background_mae": 1.4562329053878784,
+    "active_crop_mae": 3.67983341217041,
+    "peak_person_mae": 15.680915832519531
+  },
+  {
+    "candidate": "preset-fantasy",
+    "frames": 264,
+    "fps": "30/1",
+    "audio_identical": true,
+    "outside_interval_mae": 0.12613365054130554,
+    "active_background_mae": 1.4680848121643066,
+    "active_crop_mae": 3.5344185829162598,
+    "peak_person_mae": 15.984762191772461
+  },
+  {
+    "candidate": "dual-guardian-dissolve",
+    "frames": 189,
+    "fps": "30/1",
+    "audio_identical": true,
+    "outside_interval_mae": 0.09506651014089584,
+    "active_background_mae": 1.4716373682022095,
+    "active_crop_mae": 3.7454922199249268,
+    "peak_person_mae": 16.525787353515625
+  }
+]

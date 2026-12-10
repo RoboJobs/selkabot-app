@@ -1,0 +1,386 @@
+[
+  {
+    "job": "GX012523-fantasy-original",
+    "frame": 1,
+    "seconds": 78.34872648399687,
+    "cpu_seconds": 51.25499208499999,
+    "input_background": "original",
+    "outside_crop_mask_max_difference": 0
+  },
+  {
+    "job": "GX012523-fantasy-original",
+    "frame": 2,
+    "seconds": 2.9585529400028463,
+    "cpu_seconds": 2.9780362690000004,
+    "input_background": "original",
+    "outside_crop_mask_max_difference": 0
+  },
+  {
+    "job": "GX012523-fantasy-neutral",
+    "frame": 1,
+    "seconds": 2.9614482129982207,
+    "cpu_seconds": 2.985115596,
+    "input_background": "neutral",
+    "outside_crop_mask_max_difference": 0
+  },
+  {
+    "job": "GX012523-fantasy-neutral",
+    "frame": 2,
+    "seconds": 2.958663888999581,
+    "cpu_seconds": 2.968122144000006,
+    "input_background": "neutral",
+    "outside_crop_mask_max_difference": 0
+  },
+  {
+    "job": "GX012523-bold-original",
+    "frame": 1,
+    "seconds": 3.6403460990004533,
+    "cpu_seconds": 3.634786059999996,
+    "input_background": "original",
+    "outside_crop_mask_max_difference": 0
+  },
+  {
+    "job": "GX012523-bold-original",
+    "frame": 2,
+    "seconds": 3.6364644519999274,
+    "cpu_seconds": 3.633057925000003,
+    "input_background": "original",
+    "outside_crop_mask_max_difference": 0
+  },
+  {
+    "job": "GX012523-bold-neutral",
+    "frame": 1,
+    "seconds": 3.6173082290006278,
+    "cpu_seconds": 3.6422670830000072,
+    "input_background": "neutral",
+    "outside_crop_mask_max_difference": 0
+  },
+  {
+    "job": "GX012523-bold-neutral",
+    "frame": 2,
+    "seconds": 3.616304136998224,
+    "cpu_seconds": 3.6366139290000064,
+    "input_background": "neutral",
+    "outside_crop_mask_max_difference": 0
+  },
+  {
+    "job": "GX012515-fantasy-original",
+    "frame": 1,
+    "seconds": 2.9597377210011473,
+    "cpu_seconds": 2.976205284999992,
+    "input_background": "original",
+    "outside_crop_mask_max_difference": 0
+  },
+  {
+    "job": "GX012515-fantasy-original",
+    "frame": 2,
+    "seconds": 2.9730752110008325,
+    "cpu_seconds": 2.988598432999993,
+    "input_background": "original",
+    "outside_crop_mask_max_difference": 0
+  },
+  {
+    "job": "GX012515-fantasy-neutral",
+    "frame": 1,
+    "seconds": 3.1921180179997464,
+    "cpu_seconds": 3.2395375279999996,
+    "input_background": "neutral",
+    "outside_crop_mask_max_difference": 0
+  },
+  {
+    "job": "GX012515-fantasy-neutral",
+    "frame": 2,
+    "seconds": 2.964666911000677,
+    "cpu_seconds": 2.978137667999988,
+    "input_background": "neutral",
+    "outside_crop_mask_max_difference": 0
+  },
+  {
+    "job": "GX012515-bold-original",
+    "frame": 1,
+    "seconds": 3.6194365070005006,
+    "cpu_seconds": 3.6459325030000116,
+    "input_background": "original",
+    "outside_crop_mask_max_difference": 0
+  },
+  {
+    "job": "GX012515-bold-original",
+    "frame": 2,
+    "seconds": 3.615902099998493,
+    "cpu_seconds": 3.645045551999999,
+    "input_background": "original",
+    "outside_crop_mask_max_difference": 0
+  },
+  {
+    "job": "GX012515-bold-neutral",
+    "frame": 1,
+    "seconds": 3.6206134970016137,
+    "cpu_seconds": 3.645049236999995,
+    "input_background": "neutral",
+    "outside_crop_mask_max_difference": 0
+  },
+  {
+    "job": "GX012515-bold-neutral",
+    "frame": 2,
+    "seconds": 3.626446157999453,
+    "cpu_seconds": 3.6438357130000156,
+    "input_background": "neutral",
+    "outside_crop_mask_max_difference": 0
+  },
+  {
+    "job": "GX012475-fantasy-original",
+    "frame": 1,
+    "seconds": 2.9645243220002158,
+    "cpu_seconds": 2.979055828000014,
+    "input_background": "original",
+    "outside_crop_mask_max_difference": 0
+  },
+  {
+    "job": "GX012475-fantasy-original",
+    "frame": 2,
+    "seconds": 3.0071303019976767,
+    "cpu_seconds": 2.926434787000005,
+    "input_background": "original",
+    "outside_crop_mask_max_difference": 0
+  },
+  {
+    "job": "GX012475-fantasy-neutral",
+    "frame": 1,
+    "seconds": 2.9587669650027237,
+    "cpu_seconds": 2.9738834019999842,
+    "input_background": "neutral",
+    "outside_crop_mask_max_difference": 0
+  },
+  {
+    "job": "GX012475-fantasy-neutral",
+    "frame": 2,
+    "seconds": 2.9593305210000835,
+    "cpu_seconds": 2.9762201419999883,
+    "input_background": "neutral",
+    "outside_crop_mask_max_difference": 0
+  },
+  {
+    "job": "GX012475-bold-original",
+    "frame": 1,
+    "seconds": 3.6148749430030875,
+    "cpu_seconds": 3.637826964999988,
+    "input_background": "original",
+    "outside_crop_mask_max_difference": 0
+  },
+  {
+    "job": "GX012475-bold-original",
+    "frame": 2,
+    "seconds": 3.615934854999068,
+    "cpu_seconds": 3.642643708999998,
+    "input_background": "original",
+    "outside_crop_mask_max_difference": 0
+  },
+  {
+    "job": "GX012475-bold-neutral",
+    "frame": 1,
+    "seconds": 3.6167216149988235,
+    "cpu_seconds": 3.631645177999985,
+    "input_background": "neutral",
+    "outside_crop_mask_max_difference": 0
+  },
+  {
+    "job": "GX012475-bold-neutral",
+    "frame": 2,
+    "seconds": 3.614298462001898,
+    "cpu_seconds": 3.640601093000015,
+    "input_background": "neutral",
+    "outside_crop_mask_max_difference": 0
+  },
+  {
+    "job": "GX012486-fantasy-original",
+    "frame": 1,
+    "seconds": 58.83585858399965,
+    "cpu_seconds": 51.119758901000004,
+    "input_background": "original",
+    "outside_crop_mask_max_difference": 0
+  },
+  {
+    "job": "GX012486-fantasy-original",
+    "frame": 2,
+    "seconds": 2.982173434997094,
+    "cpu_seconds": 2.9792029209999953,
+    "input_background": "original",
+    "outside_crop_mask_max_difference": 0
+  },
+  {
+    "job": "GX012486-fantasy-neutral",
+    "frame": 1,
+    "seconds": 2.960079313001188,
+    "cpu_seconds": 2.930570180999993,
+    "input_background": "neutral",
+    "outside_crop_mask_max_difference": 0
+  },
+  {
+    "job": "GX012486-fantasy-neutral",
+    "frame": 2,
+    "seconds": 2.956540822000534,
+    "cpu_seconds": 2.97540608300001,
+    "input_background": "neutral",
+    "outside_crop_mask_max_difference": 0
+  },
+  {
+    "job": "GX012486-bold-original",
+    "frame": 1,
+    "seconds": 3.616272328999912,
+    "cpu_seconds": 3.5997140789999946,
+    "input_background": "original",
+    "outside_crop_mask_max_difference": 0
+  },
+  {
+    "job": "GX012486-bold-original",
+    "frame": 2,
+    "seconds": 3.6159162260009907,
+    "cpu_seconds": 3.5902763759999914,
+    "input_background": "original",
+    "outside_crop_mask_max_difference": 0
+  },
+  {
+    "job": "GX012486-bold-neutral",
+    "frame": 1,
+    "seconds": 3.6283857050002553,
+    "cpu_seconds": 3.6346904979999977,
+    "input_background": "neutral",
+    "outside_crop_mask_max_difference": 0
+  },
+  {
+    "job": "GX012486-bold-neutral",
+    "frame": 2,
+    "seconds": 3.622666878000018,
+    "cpu_seconds": 3.597614213,
+    "input_background": "neutral",
+    "outside_crop_mask_max_difference": 0
+  },
+  {
+    "job": "GX012554-fantasy-original",
+    "frame": 1,
+    "seconds": 2.965188287998899,
+    "cpu_seconds": 2.9223629459999927,
+    "input_background": "original",
+    "outside_crop_mask_max_difference": 0
+  },
+  {
+    "job": "GX012554-fantasy-original",
+    "frame": 2,
+    "seconds": 2.957867733999592,
+    "cpu_seconds": 2.972382965999998,
+    "input_background": "original",
+    "outside_crop_mask_max_difference": 0
+  },
+  {
+    "job": "GX012554-fantasy-neutral",
+    "frame": 1,
+    "seconds": 2.9839715189991693,
+    "cpu_seconds": 2.969344914000004,
+    "input_background": "neutral",
+    "outside_crop_mask_max_difference": 0
+  },
+  {
+    "job": "GX012554-fantasy-neutral",
+    "frame": 2,
+    "seconds": 2.959287976998894,
+    "cpu_seconds": 2.9696545170000093,
+    "input_background": "neutral",
+    "outside_crop_mask_max_difference": 0
+  },
+  {
+    "job": "GX012554-bold-original",
+    "frame": 1,
+    "seconds": 3.616556822002167,
+    "cpu_seconds": 3.638292001999986,
+    "input_background": "original",
+    "outside_crop_mask_max_difference": 0
+  },
+  {
+    "job": "GX012554-bold-original",
+    "frame": 2,
+    "seconds": 3.6180916570010595,
+    "cpu_seconds": 3.630819924000008,
+    "input_background": "original",
+    "outside_crop_mask_max_difference": 0
+  },
+  {
+    "job": "GX012554-bold-neutral",
+    "frame": 1,
+    "seconds": 3.6475278319994686,
+    "cpu_seconds": 3.5816782339999804,
+    "input_background": "neutral",
+    "outside_crop_mask_max_difference": 0
+  },
+  {
+    "job": "GX012554-bold-neutral",
+    "frame": 2,
+    "seconds": 3.616489088999515,
+    "cpu_seconds": 3.639469593000001,
+    "input_background": "neutral",
+    "outside_crop_mask_max_difference": 0
+  },
+  {
+    "job": "GX012481-fantasy-original",
+    "frame": 1,
+    "seconds": 2.96096976699846,
+    "cpu_seconds": 2.9748392500000023,
+    "input_background": "original",
+    "outside_crop_mask_max_difference": 0
+  },
+  {
+    "job": "GX012481-fantasy-original",
+    "frame": 2,
+    "seconds": 2.96230089600067,
+    "cpu_seconds": 2.9864036959999964,
+    "input_background": "original",
+    "outside_crop_mask_max_difference": 0
+  },
+  {
+    "job": "GX012481-fantasy-neutral",
+    "frame": 1,
+    "seconds": 2.960958487998141,
+    "cpu_seconds": 2.9829274840000153,
+    "input_background": "neutral",
+    "outside_crop_mask_max_difference": 0
+  },
+  {
+    "job": "GX012481-fantasy-neutral",
+    "frame": 2,
+    "seconds": 2.960314667001512,
+    "cpu_seconds": 2.9793038480000007,
+    "input_background": "neutral",
+    "outside_crop_mask_max_difference": 0
+  },
+  {
+    "job": "GX012481-bold-original",
+    "frame": 1,
+    "seconds": 3.6165397290023975,
+    "cpu_seconds": 3.6356984549999822,
+    "input_background": "original",
+    "outside_crop_mask_max_difference": 0
+  },
+  {
+    "job": "GX012481-bold-original",
+    "frame": 2,
+    "seconds": 3.617957326998294,
+    "cpu_seconds": 3.6359980769999822,
+    "input_background": "original",
+    "outside_crop_mask_max_difference": 0
+  },
+  {
+    "job": "GX012481-bold-neutral",
+    "frame": 1,
+    "seconds": 3.6150622659988585,
+    "cpu_seconds": 3.6331492260000005,
+    "input_background": "neutral",
+    "outside_crop_mask_max_difference": 0
+  },
+  {
+    "job": "GX012481-bold-neutral",
+    "frame": 2,
+    "seconds": 3.6145345280019683,
+    "cpu_seconds": 3.638924031000016,
+    "input_background": "neutral",
+    "outside_crop_mask_max_difference": 0
+  }
+]

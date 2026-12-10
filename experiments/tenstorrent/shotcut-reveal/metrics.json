@@ -1,0 +1,18 @@
+[
+  {
+    "job": "guardian",
+    "frame": 1,
+    "seconds": 107.50593279799978,
+    "cpu_seconds": 57.201924337,
+    "input_background": "neutral",
+    "outside_crop_mask_max_difference": 0
+  },
+  {
+    "job": "fantasy",
+    "frame": 1,
+    "seconds": 1.3224186860002192,
+    "cpu_seconds": 1.325655796999996,
+    "input_background": "neutral",
+    "outside_crop_mask_max_difference": 0
+  }
+]

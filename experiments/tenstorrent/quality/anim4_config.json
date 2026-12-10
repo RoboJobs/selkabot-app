@@ -1,0 +1,8 @@
+{
+  "root": "/home/juan/Pictures/tt-quality-anim4",
+  "model": "cagliostrolab/animagine-xl-4.0",
+  "variant": null,
+  "steps": 28,
+  "guidance": 5.0,
+  "timestep_spacing": "leading"
+}

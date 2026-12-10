@@ -1,0 +1,50 @@
+[
+  {
+    "frame": 1,
+    "processing_seconds": 0.21625261999997747,
+    "cpu_seconds": 0.07106243999999995,
+    "mean_confidence": 1.0
+  },
+  {
+    "frame": 2,
+    "processing_seconds": 0.03783273999999892,
+    "cpu_seconds": 0.03781393800000021,
+    "mean_confidence": 0.9971262812614441
+  },
+  {
+    "frame": 3,
+    "processing_seconds": 0.040390790000060406,
+    "cpu_seconds": 0.04038870800000005,
+    "mean_confidence": 0.9962290525436401
+  },
+  {
+    "frame": 4,
+    "processing_seconds": 0.03969059999997171,
+    "cpu_seconds": 0.039654719000000505,
+    "mean_confidence": 0.9962687492370605
+  },
+  {
+    "frame": 5,
+    "processing_seconds": 0.040312208999921495,
+    "cpu_seconds": 0.04030814900000035,
+    "mean_confidence": 0.9958139657974243
+  },
+  {
+    "frame": 6,
+    "processing_seconds": 0.03852269399999386,
+    "cpu_seconds": 0.03845020099999985,
+    "mean_confidence": 0.995759904384613
+  },
+  {
+    "frame": 7,
+    "processing_seconds": 0.03980133699997168,
+    "cpu_seconds": 0.039801204000000645,
+    "mean_confidence": 0.9937261343002319
+  },
+  {
+    "frame": 8,
+    "processing_seconds": 0.0435025219999261,
+    "cpu_seconds": 0.04347513000000003,
+    "mean_confidence": 0.9949522614479065
+  }
+]
