@@ -151,6 +151,10 @@ CLOCK_MAX_RTT_S = 0.150
 # that much late, so it is not sent; the next second is used instead.
 CLOCK_MAX_LEAD_S = 0.150
 CLOCK_MAX_ATTEMPTS = 3
+# A camera that is briefly busy (e.g. just after its preview stopped) refuses the
+# shutter with an error. The start is tried this many times, this far apart.
+SHUTTER_ATTEMPTS = 3
+SHUTTER_RETRY_DELAY_S = 0.5
 
 
 def delay_to_next_second(now: float) -> float:
@@ -254,13 +258,23 @@ class GoProCamera:
         if self.spec.pauses_preview:
             await self._stop_preview()
         try:
-            sent = time.monotonic()
-            _check(
-                await self.gopro.http_command.set_shutter(
+            for attempt in range(1, SHUTTER_ATTEMPTS + 1):
+                sent = time.monotonic()
+                response = await self.gopro.http_command.set_shutter(
                     shutter=constants.Toggle.ENABLE
                 )
-            )
-            ok = time.monotonic()
+                ok = time.monotonic()
+                if response.ok or attempt == SHUTTER_ATTEMPTS:
+                    _check(response)
+                    break
+                # Refused, not lost: the camera answered. Times come from the
+                # attempt that succeeds, so the take's timing stays right.
+                logger.warning(
+                    "%s refused the start (%s); trying again",
+                    self.spec.label,
+                    response.status,
+                )
+                await _wait(SHUTTER_RETRY_DELAY_S)
         except Exception:
             if self.preview_wanted and not self._preview_on:
                 await self._start_preview()

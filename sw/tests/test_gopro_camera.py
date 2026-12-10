@@ -335,3 +335,64 @@ def test_an_unreadable_beep_volume_is_written_as_before():
     camera._gopro = FakeWired("C3461324698034")
     run(camera._set_beeps())  # FakeWired has no get_camera_state: unreadable
     assert "gopro/camera/setting?setting=87&option=100" in commands(camera)
+
+
+def _refusing_shutter(camera, refusals):
+    """The camera refuses the first `refusals` starts with an error, then accepts."""
+    calls = []
+
+    async def set_shutter(shutter):
+        calls.append(shutter)
+        ok = len(calls) > refusals
+        return Resp(ok=ok)
+
+    camera.gopro.http_command.set_shutter = set_shutter
+    return calls
+
+
+@pytest.fixture
+def no_wait(monkeypatch):
+    waits = []
+
+    async def fake_wait(seconds):
+        waits.append(seconds)
+
+    monkeypatch.setattr(gc, "_wait", fake_wait)
+    return waits
+
+
+def test_a_refused_start_is_tried_again(no_wait):
+    camera = _camera()
+    run(camera.connect(None))
+    no_wait.clear()  # the connect's clock sync waits too
+    calls = _refusing_shutter(camera, refusals=1)
+    times = run(camera.start_shutter())
+    assert len(calls) == 2 and camera.recording
+    assert no_wait == [gc.SHUTTER_RETRY_DELAY_S]
+    assert times.ok >= times.sent
+
+
+def test_a_start_refused_every_time_fails_and_restores_the_preview(no_wait):
+    camera = _camera()
+    run(camera.connect(None))
+    calls = _refusing_shutter(camera, refusals=99)
+    with pytest.raises(RuntimeError):
+        run(camera.start_shutter())
+    assert len(calls) == gc.SHUTTER_ATTEMPTS
+    assert not camera.recording
+    assert camera.gopro.log[-1] == "preview_on"  # the paused preview comes back
+
+
+def test_a_lost_connection_is_not_retried(no_wait):
+    camera = _camera()
+    run(camera.connect(None))
+    calls = []
+
+    async def broken(shutter):
+        calls.append(shutter)
+        raise ConnectionError("no route to camera")
+
+    camera.gopro.http_command.set_shutter = broken
+    with pytest.raises(ConnectionError):
+        run(camera.start_shutter())
+    assert len(calls) == 1
