@@ -986,6 +986,7 @@ class LivestreamApp:
         preroll_keep_s: float = take.DEFAULT_PREROLL_KEEP_S,
         kiosk: KioskConfig | None = None,
         ai_reveal_crop: list[int] | None = None,
+        simulated_motion: str | None = None,
     ) -> None:
         self.root = root
         self.controller = controller
@@ -996,6 +997,9 @@ class LivestreamApp:
         self.flash_enabled = flash_enabled
         self.fades_enabled = fades_enabled
         self._events: queue.Queue[Callable[[], None]] = queue.Queue()
+        # Without a robot, the edit (slowdowns, two-camera plan) can still be
+        # timed as if this motion had run from the pre-roll on. Nothing moves.
+        self._simulated_motion = simulated_motion if motion_runner is None else None
         kiosk_on = kiosk is not None and kiosk.enabled
         self.postprocessor = PostProcessor(
             upload,
@@ -1673,11 +1677,12 @@ class LivestreamApp:
             logger.info(
                 "Motion start not measured; assuming the pre-roll %.3f s", offset
             )
+        motion = self._motion or self._simulated_motion
         current = self._takes.take
         if current is not None:
             current.fpv.stop = stopped.stop
             current.fpv.files = [take.TakeFile(f) for f in camera_files]
-            current.motion = self._motion
+            current.motion = motion
             current.motion_offset_s = offset
             self._takes.save()
         if not camera_files:
@@ -1746,7 +1751,7 @@ class LivestreamApp:
             self.controller.download(
                 camera_files,
                 progress,
-                self._motion,
+                motion,
                 offset,
                 stamp=current.stamp if current is not None else None,
                 take_manifest=current.manifest_path if current is not None else None,
@@ -2777,6 +2782,16 @@ def main() -> None:
         help="No customer screen (terms, survey, QR); show the QR on this screen",
     )
     parser.add_argument(
+        "--sim-motion",
+        default=None,
+        metavar="NAME",
+        help=(
+            "With --no-robot, edit the video as if this motion had run (its "
+            "slowdowns and two-camera timing). Default: the saved 'motion' in "
+            "the config file; pass '' for none"
+        ),
+    )
+    parser.add_argument(
         "--ai-reveal",
         action="store_true",
         help=(
@@ -2834,6 +2849,14 @@ def main() -> None:
                 settings = dataclasses.replace(settings, ip=args.robot_ip)
             motions, broken = load_motions(MOTIONS_DIR)
             runner = MotionRunner.for_robot(settings, motions)
+    simulated_motion = None
+    if args.no_robot:
+        name = motion if args.sim_motion is None else args.sim_motion
+        if name and (MOTIONS_DIR / name).is_dir():
+            simulated_motion = name
+            logger.info("No robot: editing videos as if %r had run", name)
+        elif name:
+            logger.warning("No motion %r in %s; no simulated motion", name, MOTIONS_DIR)
     root = tk.Tk()
     LivestreamApp(
         root,
@@ -2866,6 +2889,7 @@ def main() -> None:
         if args.no_kiosk
         else kiosk_config(_read_config(CONFIG_FILE).get("kiosk")),
         ai_reveal_crop=args.ai_crop if args.ai_reveal else None,
+        simulated_motion=simulated_motion,
     )
     root.mainloop()
 

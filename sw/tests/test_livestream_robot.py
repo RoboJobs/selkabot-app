@@ -192,7 +192,15 @@ def make_app(root, tmp_path, monkeypatch):
         "other": dataclasses.replace(base, name="other"),
     }
 
-    def build(*, runner="fake", motion="", reasons=None, broken=None, **settings):
+    def build(
+        *,
+        runner="fake",
+        motion="",
+        reasons=None,
+        broken=None,
+        simulated_motion=None,
+        **settings,
+    ):
         log: list = []
         controller = FakeController(tmp_path, log)
         if runner == "fake":
@@ -213,6 +221,7 @@ def make_app(root, tmp_path, monkeypatch):
             broken_motions=broken,
             motion=motion,
             robot_settings=RobotSettings(**defaults),
+            simulated_motion=simulated_motion,
         )
         ui._stop_robot = lambda: runner.stop()  # synchronous, for ordering
         apps.append(ui)
@@ -257,6 +266,33 @@ def test_no_robot_record_uses_the_plain_flow(make_app):
     ui, controller, _, _ = make_app(runner=None)
     ui._on_record()
     assert "start_recording" in controller.pending
+
+
+@pytest.mark.parametrize("simulated", [None, "updownup_land"])
+def test_no_robot_take_carries_the_simulated_motion(make_app, tmp_path, simulated):
+    ui, controller, _, _ = make_app(
+        runner=None, simulated_motion=simulated, pre_roll_s=0.5
+    )
+    ui.postprocessor.submit = lambda clip: None
+    downloads = []
+    real = controller.download
+
+    def spy(*args, **kwargs):
+        downloads.append(args[2:4])
+        return real(*args, **kwargs)
+
+    controller.download = spy
+    _record_and_stop(ui, controller)
+    manifest = tmp_path / "default" / f"{ui._takes.take.stamp}_take.json"
+    recorded = take.read_take(manifest)
+    assert (recorded.motion, recorded.motion_offset_s) == (simulated, 0.5)
+    assert downloads == [(simulated, 0.5)]
+    assert ui._motion is None  # the record button still uses the plain flow
+
+
+def test_a_real_robot_ignores_the_simulated_motion(make_app):
+    ui, *_ = make_app(simulated_motion="updownup_land")
+    assert ui._simulated_motion is None
 
 
 # -- startup ------------------------------------------------------------------
