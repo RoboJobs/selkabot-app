@@ -5,6 +5,7 @@ on the P100a first. Timeline operations use the actual MLT playlist, so smoothin
 opening stills and inserted tripod shots contribute their real rendered lengths.
 """
 
+from copy import deepcopy
 from dataclasses import dataclass
 from pathlib import Path
 from xml.etree import ElementTree as ET
@@ -125,6 +126,15 @@ def add_reveals(xml: str, inserts: list[tuple[Reveal, Path]]) -> str:
             ("length", length),
         ):
             ET.SubElement(producer, "property", name=name).text = str(value)
+        # Full-frame inserts are made from the normalized, unexposed source.
+        # Match the camera's exposure instead of making the room pulse darker.
+        original_producer = root.find(f"producer[@id='{reveal.producer}']")
+        if original_producer is not None:
+            for effect in original_producer.findall("filter"):
+                if effect.attrib.get("id", "").startswith("exposure_"):
+                    copied = deepcopy(effect)
+                    copied.set("id", f"exposure_{pid}")
+                    producer.append(copied)
         root.insert(list(root).index(main), producer)
         ET.SubElement(
             overlay, "entry", producer=pid, attrib={"in": "0", "out": str(length - 1)}

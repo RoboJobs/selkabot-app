@@ -87,6 +87,10 @@ def _run_melt(cmd: list[str], progress: ProgressFn | None) -> None:
 
     Raises CalledProcessError on failure.
     """
+    from sw.shotcut_hooks import prepare_project
+
+    if len(cmd) > 1:
+        prepare_project(Path(cmd[1]))
     proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     assert proc.stdout is not None
     fd = proc.stdout.fileno()
