@@ -416,6 +416,12 @@ class GoProCamera:
                 used,
                 self.spec.label,
             )
+        if await self._setting_value(setting.setting_id) == option:
+            # The camera already has this volume. Writing the same value again is
+            # refused with an error on the HERO10, which logged a warning at every
+            # connect; the volume is already right, so nothing is sent.
+            logger.info("%s beeps: %s (already set)", self.spec.label, used)
+            return
         try:
             _check(await HttpSetting(self.gopro, setting.setting_id).set(option))
         except Exception:  # pylint: disable=broad-except
@@ -424,6 +430,14 @@ class GoProCamera:
             )
         else:
             logger.info("%s beeps: %s", self.spec.label, used)
+
+    async def _setting_value(self, setting_id: int) -> Any:
+        """The current value of a camera setting, or None if it cannot be read."""
+        try:
+            state = (await self.gopro.http_command.get_camera_state()).data
+            return state.get(setting_id)
+        except Exception:  # pylint: disable=broad-except
+            return None
 
     async def _media_filenames(self) -> set[str]:
         return {

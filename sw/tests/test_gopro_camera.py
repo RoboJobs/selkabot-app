@@ -303,3 +303,35 @@ def test_a_refused_beep_setting_does_not_stop_the_connect(monkeypatch, caplog):
     run(camera.connect(None))
     assert camera.connected and commands(camera)[-1] == "preview_on"
     assert "Could not set the beeps of TPV camera" in caplog.text
+
+
+def _state_with(value):
+    async def get_camera_state():
+        return SimpleNamespace(
+            ok=True, status="ok", identifier="fake", data={87: value}
+        )
+
+    return get_camera_state
+
+
+def test_a_beep_volume_already_set_is_not_written_again():
+    camera = _camera(beeps="high")
+    camera._gopro = FakeWired("C3461324698034")
+    camera.gopro.http_command.get_camera_state = _state_with(100)
+    run(camera._set_beeps())
+    assert not [c for c in commands(camera) if "setting=87" in c]
+
+
+def test_a_different_beep_volume_is_written(caplog):
+    camera = _camera(beeps="high")
+    camera._gopro = FakeWired("C3461324698034")
+    camera.gopro.http_command.get_camera_state = _state_with(0)
+    run(camera._set_beeps())
+    assert "gopro/camera/setting?setting=87&option=100" in commands(camera)
+
+
+def test_an_unreadable_beep_volume_is_written_as_before():
+    camera = _camera(beeps="high")
+    camera._gopro = FakeWired("C3461324698034")
+    run(camera._set_beeps())  # FakeWired has no get_camera_state: unreadable
+    assert "gopro/camera/setting?setting=87&option=100" in commands(camera)
