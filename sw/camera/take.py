@@ -24,12 +24,22 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from sw.camera.clip_time import ClipTime, ClockSync, timecode_offset_s
+
 SCHEMA = "selkabot.take"
 VERSION = 1
 FPV = "fpv"
 TPV = "tpv"
 ROLES = (FPV, TPV)
 SYNC_SHUTTER_TIMES = "shutter_times"
+# The TPV offset from the cameras' clock timecodes (see clip_time.py).
+SYNC_TIMECODE = "timecode"
+# How far a timecode offset may lie outside the shutter-time window and still be
+# trusted. The window is the answer times of the two start commands. Set to the
+# 0.1 s accuracy target: a wider margin lets through errors larger than the target.
+# On the 2026-12-10 takes, every good offset lies inside the window, and the take
+# with a 0.66 s clock error lies 0.17 s outside it, so it is rejected at 0.1 s.
+TIMECODE_MARGIN_S = 0.1
 DEFAULT_PREROLL_KEEP_S = 2.5
 PREROLL_KEEP_RANGE_S = (0.0, 10.0)
 
@@ -102,6 +112,10 @@ class CameraTake:
     stop_error: str | None = None
     download_error: str | None = None
     files: list[TakeFile] = field(default_factory=list)
+    # How this camera's clock was set this session, and the start time of its
+    # first clip from the clip's timecode (None until read).
+    clock: ClockSync | None = None
+    timecode: ClipTime | None = None
 
     @property
     def complete(self) -> bool:
@@ -174,6 +188,41 @@ class Take:
             return None
         return ref.mid - other.mid
 
+    def timecode_offset_s(self) -> float | None:
+        """Seconds the TPV clip starts before the FPV clip, from the two clips'
+        timecodes. None unless both clips have one."""
+        tpv = self.tpv
+        if tpv is None or self.fpv.timecode is None or tpv.timecode is None:
+            return None
+        return timecode_offset_s(tpv.timecode, self.fpv.timecode)
+
+    def timecode_usable(self) -> bool:
+        """Whether the timecode offset may line up the clips: both clocks were set
+        and answered in time, and the offset lies within the shutter-time window
+        widened by TIMECODE_MARGIN_S. Anything else means the video is FPV-only."""
+        tpv = self.tpv
+        offset = self.timecode_offset_s()
+        window = self.tpv_offset_window_s()
+        if tpv is None or offset is None or window is None:
+            return False
+        clocks_ok = bool(
+            self.fpv.clock and self.fpv.clock.ok and tpv.clock and tpv.clock.ok
+        )
+        low, high = window
+        return (
+            clocks_ok and low - TIMECODE_MARGIN_S <= offset <= high + TIMECODE_MARGIN_S
+        )
+
+    def apply_timecode_sync(self) -> None:
+        """Use the timecode offset as the refined TPV offset when it is usable; the
+        shutter-time estimate stays in the manifest either way, for diagnosis."""
+        if self.timecode_usable():
+            self.sync_method = SYNC_TIMECODE
+            self.sync_offset_s = self.timecode_offset_s()
+        elif self.sync_method == SYNC_TIMECODE:
+            self.sync_method = SYNC_SHUTTER_TIMES
+            self.sync_offset_s = None
+
     def tpv_trim_s(self) -> float | None:
         """Seconds to cut from the start of the TPV clip so exactly
         preroll_keep_s of it remains before the FPV start."""
@@ -216,11 +265,20 @@ class Take:
             },
             "sync": {
                 "method": self.sync_method,
+                "usable_for_cuts": self.sync_method != SYNC_SHUTTER_TIMES,
                 "tpv_offset_s": _round(offset),
                 "tpv_offset_window_s": (
                     None if window is None else [_round(w) for w in window]
                 ),
                 "tpv_trim_s": _round(trim),
+                "checks": {
+                    "shutter_offset_s": _round(
+                        None if window is None else sum(window) / 2
+                    ),
+                    "timecode_offset_s": _round(self.timecode_offset_s()),
+                    "timecode_margin_s": TIMECODE_MARGIN_S,
+                    "timecode_usable": self.timecode_usable(),
+                },
             },
         }
 
@@ -319,6 +377,8 @@ def _camera_to_dict(cam: CameraTake, origin: float, clip_dir: Path) -> dict[str,
         "start_error": cam.start_error,
         "stop_error": cam.stop_error,
         "download_error": cam.download_error,
+        "clock": None if cam.clock is None else cam.clock.to_dict(),
+        "timecode": None if cam.timecode is None else cam.timecode.to_dict(),
         "files": [
             {
                 "camera_file": f.camera_file,
@@ -346,6 +406,8 @@ def _camera_from_dict(role: str, raw: dict[str, Any], clip_dir: Path) -> CameraT
         start_error=raw.get("start_error"),
         stop_error=raw.get("stop_error"),
         download_error=raw.get("download_error"),
+        clock=ClockSync.from_dict(raw.get("clock")),
+        timecode=ClipTime.from_dict(raw.get("timecode")),
         files=[
             TakeFile(
                 camera_file=f["camera_file"],
@@ -412,6 +474,7 @@ class TakeRecorder:
             return None
         if not take.pending:
             take.finish()
+        take.apply_timecode_sync()
         try:
             return take.write()
         except (OSError, ValueError) as e:

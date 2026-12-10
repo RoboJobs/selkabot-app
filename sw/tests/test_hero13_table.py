@@ -9,6 +9,7 @@ from sw import camera_probe as probe
 from sw.camera import hero13_table as t
 from sw.camera.gopro_backend import camera_values, state_mismatches
 from sw.camera.models import model_by_name
+from sw.camera.modes import VideoMode
 
 
 def test_catalog_contains_the_default_and_only_16_9_modes():
@@ -36,8 +37,22 @@ def test_5_3k_offers_30_and_60_fps_only():
 
 
 def test_zoom_follows_the_rows():
-    assert t.zoom_supported(t.DEFAULT_MODE)
-    assert t.zoom_max(t.DEFAULT_MODE) == t.ZOOM_MAX_PERCENT
+    wide = VideoMode("16:9", "1080", 30, "Wide", 0)
+    assert t.zoom_supported(wide)
+    assert t.zoom_max(wide) == t.ZOOM_MAX_PERCENT
+    # SuperView has no digital zoom.
+    assert not t.zoom_supported(t.DEFAULT_MODE)
+    assert t.zoom_max(t.DEFAULT_MODE) == 0
+
+
+def test_default_is_1080p_30_superview():
+    assert t.DEFAULT_MODE == VideoMode("16:9", "1080", 30, "SuperView", 0)
+
+
+def test_superview_is_offered_at_1080p_30_only():
+    catalog = t.build_catalog()
+    superview = {(m.resolution, m.fps) for m in catalog.modes if m.lens == "SuperView"}
+    assert superview == {("1080", 30)}
 
 
 def test_registry_serves_the_hero13_table():
@@ -52,9 +67,9 @@ def test_state_check_uses_the_hero13_enums():
 
     mode = t.DEFAULT_MODE
     state = {
-        SettingId.VIDEO_RESOLUTION: t.RESOLUTION_ENUM[("16:9", "4K")],
-        SettingId.FRAMES_PER_SECOND: t.FPS_ENUM[60],
-        SettingId.VIDEO_LENS: t.LENS_ENUM["Wide"],
+        SettingId.VIDEO_RESOLUTION: t.RESOLUTION_ENUM[("16:9", "1080")],
+        SettingId.FRAMES_PER_SECOND: t.FPS_ENUM[30],
+        SettingId.VIDEO_LENS: t.LENS_ENUM["SuperView"],
     }
     assert state_mismatches(mode, state, t) == ()
 

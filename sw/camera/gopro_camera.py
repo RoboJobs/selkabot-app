@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import math
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -35,6 +36,7 @@ from open_gopro import WiredGoPro
 from open_gopro.api.builders import HttpSetting
 from open_gopro.models import constants, proto
 
+from sw.camera.clip_time import ClockSync
 from sw.camera.gopro_backend import GoProBackend
 from sw.camera.models import CameraModel
 from sw.camera.modes import ModeCatalog, VideoMode
@@ -141,6 +143,29 @@ def _check(response: Any) -> None:
         raise RuntimeError(f"{response.identifier} failed: {response.status}")
 
 
+# The clock command takes whole seconds, so it is sent just after a second boundary.
+CLOCK_LEAD_S = 0.02
+# An answer slower than this means the clock may be late: the command is sent again.
+CLOCK_MAX_RTT_S = 0.150
+# A command sent later than this after the second boundary would set the clock
+# that much late, so it is not sent; the next second is used instead.
+CLOCK_MAX_LEAD_S = 0.150
+CLOCK_MAX_ATTEMPTS = 3
+# A camera that is briefly busy (e.g. just after its preview stopped) refuses the
+# shutter with an error. The start is tried this many times, this far apart.
+SHUTTER_ATTEMPTS = 3
+SHUTTER_RETRY_DELAY_S = 0.5
+
+
+def delay_to_next_second(now: float) -> float:
+    """Seconds from `now` (epoch time) to CLOCK_LEAD_S past the next whole second."""
+    return math.floor(now) + 1 + CLOCK_LEAD_S - now
+
+
+async def _wait(seconds: float) -> None:
+    await asyncio.sleep(seconds)
+
+
 class GoProCamera:
     """One wired GoPro. Only touch it from the controller's event loop."""
 
@@ -154,6 +179,8 @@ class GoProCamera:
         self._backend: GoProBackend | None = None
         self._media_before: set[str] = set()
         self._keep_alive_task: asyncio.Task | None = None
+        # The clock setting of the current session (None: not set).
+        self.clock: ClockSync | None = None
         # Called (on the camera's loop) once the keep-alive keeps failing; again
         # only after it has succeeded in between.
         self.on_connection_lost: Callable[[str], None] | None = None
@@ -231,13 +258,23 @@ class GoProCamera:
         if self.spec.pauses_preview:
             await self._stop_preview()
         try:
-            sent = time.monotonic()
-            _check(
-                await self.gopro.http_command.set_shutter(
+            for attempt in range(1, SHUTTER_ATTEMPTS + 1):
+                sent = time.monotonic()
+                response = await self.gopro.http_command.set_shutter(
                     shutter=constants.Toggle.ENABLE
                 )
-            )
-            ok = time.monotonic()
+                ok = time.monotonic()
+                if response.ok or attempt == SHUTTER_ATTEMPTS:
+                    _check(response)
+                    break
+                # Refused, not lost: the camera answered. Times come from the
+                # attempt that succeeds, so the take's timing stays right.
+                logger.warning(
+                    "%s refused the start (%s); trying again",
+                    self.spec.label,
+                    response.status,
+                )
+                await _wait(SHUTTER_RETRY_DELAY_S)
         except Exception:
             if self.preview_wanted and not self._preview_on:
                 await self._start_preview()
@@ -320,21 +357,56 @@ class GoProCamera:
                 f"camera on {self.gopro.identifier} is a {reported}"
             )
 
-    async def _sync_clock(self) -> None:
-        """Set the camera clock from the host, so every camera's files carry
-        comparable creation times. Best effort: a failure is only logged."""
-        now = datetime.now().astimezone()
-        offset = now.utcoffset()
-        try:
-            _check(
-                await self.gopro.http_command.set_date_time(
-                    date_time=now.replace(tzinfo=None),
-                    tz_offset=int(offset.total_seconds() // 60) if offset else 0,
-                    is_dst=bool(time.localtime().tm_isdst > 0),
+    async def _sync_clock(self) -> ClockSync | None:
+        """Set the camera clock from the host, at a whole second, so the clocks of
+        both cameras agree to about the time the camera takes to answer. An answer
+        slower than CLOCK_MAX_RTT_S is sent again at the next second, up to
+        CLOCK_MAX_ATTEMPTS times. Best effort: a failure is only logged. The result
+        is kept in `self.clock`."""
+        sync: ClockSync | None = None
+        for attempt in range(1, CLOCK_MAX_ATTEMPTS + 1):
+            await _wait(delay_to_next_second(time.time()))
+            now_epoch = time.time()
+            lead = now_epoch - math.floor(now_epoch)
+            if lead > CLOCK_MAX_LEAD_S:
+                logger.info(
+                    "Clock command for %s woke %.0f ms late; using the next second",
+                    self.spec.label,
+                    lead * 1000,
                 )
+                continue
+            sent = datetime.now().astimezone()
+            offset = sent.utcoffset()
+            started = time.monotonic()
+            try:
+                _check(
+                    await self.gopro.http_command.set_date_time(
+                        date_time=sent.replace(tzinfo=None, microsecond=0),
+                        tz_offset=int(offset.total_seconds() // 60) if offset else 0,
+                        is_dst=bool(time.localtime().tm_isdst > 0),
+                    )
+                )
+            except Exception:  # pylint: disable=broad-except
+                logger.warning("Could not set the clock of %s", self.spec.label)
+                self.clock = None
+                return None
+            rtt = time.monotonic() - started
+            sync = ClockSync(
+                set_at=sent.isoformat(timespec="milliseconds"),
+                rtt_ms=round(rtt * 1000, 1),
+                lead_ms=round(lead * 1000, 1),
+                attempts=attempt,
+                ok=rtt <= CLOCK_MAX_RTT_S,
             )
-        except Exception:  # pylint: disable=broad-except
-            logger.warning("Could not set the clock of %s", self.spec.label)
+            if sync.ok:
+                break
+            logger.info(
+                "Clock answer from %s took %.0f ms; setting it again",
+                self.spec.label,
+                rtt * 1000,
+            )
+        self.clock = sync
+        return sync
 
     async def _set_beeps(self) -> None:
         """Set the beep volume the spec asks for. Best effort: a failure is only
@@ -358,6 +430,12 @@ class GoProCamera:
                 used,
                 self.spec.label,
             )
+        if await self._setting_value(setting.setting_id) == option:
+            # The camera already has this volume. Writing the same value again is
+            # refused with an error on the HERO10, which logged a warning at every
+            # connect; the volume is already right, so nothing is sent.
+            logger.info("%s beeps: %s (already set)", self.spec.label, used)
+            return
         try:
             _check(await HttpSetting(self.gopro, setting.setting_id).set(option))
         except Exception:  # pylint: disable=broad-except
@@ -366,6 +444,14 @@ class GoProCamera:
             )
         else:
             logger.info("%s beeps: %s", self.spec.label, used)
+
+    async def _setting_value(self, setting_id: int) -> Any:
+        """The current value of a camera setting, or None if it cannot be read."""
+        try:
+            state = (await self.gopro.http_command.get_camera_state()).data
+            return state.get(setting_id)
+        except Exception:  # pylint: disable=broad-except
+            return None
 
     async def _media_filenames(self) -> set[str]:
         return {

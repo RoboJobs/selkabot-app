@@ -67,6 +67,8 @@ class TpvCoordinator:
         )
         self.tpv: Tpv = initial(False)[0]
         self.serial: str | None = None
+        # How the TPV camera's clock was set at its last connect (ClockSync).
+        self.clock: Any = None
         self.preview_wanted = config.spec.preview
         self._worker: TpvWorker | None = None
         self._generation = 0  # reports from an older worker are ignored
@@ -194,6 +196,7 @@ class TpvCoordinator:
             return
         if report.cmd is Cmd.CONNECT and report.value is not None:
             self.serial = str(report.value)
+            self.clock = report.clock
         try:
             self._on_report(report)
         except Exception:  # pylint: disable=broad-except

@@ -438,8 +438,15 @@ def normalize_source(
     output_height: int,
     cache_dir: Path = SMOOTH_CACHE_DIR,
     progress: ProgressFn | None = None,
+    crop_x: float | None = None,
 ) -> tuple[Path, Probe]:
-    """Create a cached social-output proxy for normal-speed composition."""
+    """Create a cached social-output proxy for normal-speed composition.
+
+    crop_x: for a portrait output from a landscape source, the horizontal position
+    of the vertical slice, 0 (left) to 1 (right). The slice is cut from the full
+    source frame before scaling, so it keeps the source's resolution. None keeps
+    the centred crop.
+    """
     stat = source.stat()
     key_parts = [
         "normalize-v1",
@@ -450,6 +457,8 @@ def normalize_source(
         str(output_width),
         str(output_height),
     ]
+    if crop_x is not None:
+        key_parts.append(f"crop_x={crop_x:.4f}")
     key = hashlib.sha1("|".join(key_parts).encode()).hexdigest()[:16]
     output = cache_dir / f"normalized_{source.stem}_{key}.mp4"
     if output.exists():
@@ -464,6 +473,17 @@ def normalize_source(
         "force_original_aspect_ratio=increase,"
         f"crop={output_width}:{output_height}"
     )
+    if crop_x is not None:
+        # A vertical slice of the full-height source, at the requested position,
+        # then the same scale-and-crop to the output size.
+        slice_w = f"ih*{output_width}/{output_height}"
+        vf = (
+            f"fps={output_fps},"
+            f"crop={slice_w}:ih:({crop_x:.4f})*(iw-{slice_w}):0,"
+            f"scale={output_width}:{output_height}:"
+            "force_original_aspect_ratio=increase,"
+            f"crop={output_width}:{output_height}"
+        )
     cmd = [
         FFMPEG,
         "-v",
