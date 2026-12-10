@@ -308,3 +308,16 @@ The approach is consistent with keyframe-and-propagation research such as
 [EbSynth](https://ebsynth.com/advanced-settings-guide). This experiment uses its
 own simple DIS warp and confidence blend, not either project's full algorithm,
 diffusion attention constraints or patch synthesis.
+
+## Livestream app option
+
+`uv run python -m sw.livestream --ai-reveal [--ai-crop X Y W H]` runs the same
+preparation as `experiments/tenstorrent/render_live_take.py` on every clip.
+`PostProcessor` scopes a per-clip `RevealPreparation`
+(`experiments/tenstorrent/live_reveal.py`) around the render; `_run_melt` applies
+it just before melt starts, and any failure keeps the base edit. AI files go to
+`<watermarked stem>_ai/` beside the video. The prompt describes only the costume;
+the person's face, hair and pose come from the img2img source, so it is not tied
+to one person. The limits listed above (fixed reviewed crop, added latency on the
+serial post-processing queue, no deadline, the hard-coded tt-metal path) still
+apply.

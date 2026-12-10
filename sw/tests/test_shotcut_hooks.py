@@ -1,5 +1,6 @@
 """Optional AI preparation must not leak across jobs or lose the base render."""
 
+import queue
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from xml.etree import ElementTree as ET
@@ -7,7 +8,7 @@ from xml.etree import ElementTree as ET
 import pytest
 
 from experiments.tenstorrent.shotcut_reveal import Reveal, add_reveals
-from sw import shotcut_pipeline, two_camera
+from sw import livestream, shotcut_pipeline, shotcut_watermark, two_camera
 from sw.shotcut_hooks import prepare_project, project_transform
 
 BASE = '<mlt><profile width="1920"/><tractor id="tractor0" out="89"/></mlt>'
@@ -112,3 +113,103 @@ def test_both_renderers_prepare_before_starting_melt(tmp_path, monkeypatch):
     monkeypatch.setattr(shotcut_pipeline.subprocess, "Popen", launch)
     with project_transform(changed), pytest.raises(StopAtLaunch):
         two_camera._run_melt(["melt", str(path)], None)
+
+
+# -- the livestream app's --ai-reveal option ------------------------------------
+
+
+def _render_through_processor(tmp_path, monkeypatch, transform_for):
+    """Run PostProcessor._process with a fake FPV-only render that calls melt."""
+    project = tmp_path / "a.mlt"
+    project.write_text(BASE)
+    launched = []
+
+    def fake_add_watermark(original, output, watermarks, settings, **kwargs):
+        # The real renderer writes the project and starts melt through _run_melt.
+        shotcut_pipeline._run_melt(["melt", str(project)], None)
+
+    def fake_popen(cmd, **kwargs):
+        launched.append(project.read_text())
+        raise RuntimeError("stop before running melt")
+
+    monkeypatch.setattr(shotcut_watermark, "add_watermark", fake_add_watermark)
+    monkeypatch.setattr(shotcut_pipeline.subprocess, "Popen", fake_popen)
+    processor = livestream.PostProcessor(
+        upload=False,
+        events=queue.Queue(),
+        on_done=lambda s: None,
+        on_error=lambda c, e: None,
+        project_transform_for=transform_for,
+    )
+    clip = livestream.Clip(
+        original=tmp_path / "fpv_original.mp4",
+        watermarked=tmp_path / "fpv_watermarked.mp4",
+        qr_file=tmp_path / "fpv.png",
+        key="fpv_watermarked.mp4",
+        watermarks=[],
+        fadein_image=None,
+        fadeout_image=None,
+    )
+    try:
+        processor._process(clip)
+    finally:
+        processor.stop()
+    return launched, clip
+
+
+def test_postprocessor_prepares_the_project_of_each_clip(tmp_path, monkeypatch):
+    seen = []
+
+    def transform_for(clip):
+        seen.append(clip.original.name)
+        return changed
+
+    launched, _ = _render_through_processor(tmp_path, monkeypatch, transform_for)
+    assert seen == ["fpv_original.mp4"]
+    assert "prepared" in launched[0]
+    # The preparation is scoped to that clip's render.
+    project = tmp_path / "a.mlt"
+    project.write_text(BASE)
+    prepare_project(project)
+    assert project.read_text() == BASE
+
+
+def test_a_failing_preparation_factory_keeps_the_base_edit(tmp_path, monkeypatch):
+    def broken(clip):
+        raise ImportError("no tt-metal")
+
+    launched, _ = _render_through_processor(tmp_path, monkeypatch, broken)
+    assert launched == [BASE]
+
+
+def test_without_ai_reveal_the_project_is_untouched(tmp_path, monkeypatch):
+    launched, _ = _render_through_processor(tmp_path, monkeypatch, None)
+    assert launched == [BASE]
+
+
+def test_ai_reveal_works_next_to_the_rendered_video(tmp_path):
+    pytest.importorskip("cv2")
+    from experiments.tenstorrent.live_reveal import RevealPreparation
+
+    clip = livestream.Clip(
+        original=tmp_path / "x_original.mp4",
+        watermarked=tmp_path / "x_watermarked.mp4",
+        qr_file=tmp_path / "x.png",
+        key="x_watermarked.mp4",
+        watermarks=[],
+        fadein_image=None,
+        fadeout_image=None,
+    )
+    prep = livestream.ai_reveal_transform([250, 0, 1080, 1080])(clip)
+    assert isinstance(prep, RevealPreparation)
+    assert prep.root == tmp_path / "x_watermarked_ai"
+    assert prep.crop == [250, 0, 1080, 1080]
+
+
+def test_ai_reveal_prompt_does_not_describe_one_person():
+    pytest.importorskip("cv2")
+    from experiments.tenstorrent.live_reveal import PROMPT
+
+    words = set(PROMPT.replace(",", " ").split())
+    for specific in ("man", "1man", "woman", "hair", "eyeglasses", "stubble"):
+        assert specific not in words
