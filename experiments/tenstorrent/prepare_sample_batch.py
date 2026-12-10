@@ -10,11 +10,14 @@ from PIL import Image
 
 parser = argparse.ArgumentParser()
 parser.add_argument("root", type=Path)
+parser.add_argument(
+    "--jobs", type=Path, default=Path(__file__).with_name("sample_jobs.json")
+)
 args = parser.parse_args()
 root = args.root
 source_dir = root / "sources"
 source_dir.mkdir(parents=True, exist_ok=True)
-shutil.copyfile(Path(__file__).with_name("sample_jobs.json"), root / "jobs.json")
+shutil.copyfile(args.jobs, root / "jobs.json")
 seen = set()
 for job in json.loads((root / "jobs.json").read_text()):
     case = job["case"]
@@ -33,6 +36,11 @@ for job in json.loads((root / "jobs.json").read_text()):
             job["source"],
             "-frames:v",
             str(job["frames"]),
+            *(
+                ["-vf", job["extraction_filter"]]
+                if job.get("extraction_filter")
+                else []
+            ),
             str(source_dir / f"{case}-%02d.png"),
         ],
         check=True,

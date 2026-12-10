@@ -451,3 +451,100 @@ license certifications:
 - https://github.com/bryandlee/animegan2-pytorch
 - https://github.com/TachibanaYoshino/AnimeGANv3_Portrait_Inference
 - https://github.com/TachibanaYoshino/AnimeGANv3
+
+## Background-input A/B follow-up
+
+Branch promoted to `feature/tenstorrent-image-edits`, with PR
+https://github.com/RoboJobs/selkabot-app/pull/15 targeting `master`.
+
+The next experiment separates two meanings of background removal: removing the
+background before diffusion versus exporting a transparent subject afterward.
+`render_sample_batch.py` now accepts optional job field `input_background`:
+`original` (default, previous behavior) or `neutral`. Neutral uses the same source
+person mask to replace background pixels with RGB (127,127,127) before image
+encoding. Both variants are composited over the original source afterward, and
+both export RGBA `cutout-NN.png` using the inward-feathered source mask. This is
+not a generated-person matte: substantial pose changes can leave incorrect cutout
+boundaries. Saved `input-NN.png` records exactly what was supplied to diffusion.
+
+The comparison uses identical frame, crop, prompt, seed 42, and strength within
+each original/neutral pair. Fantasy strength is 0.65; bold armor is 0.82. Each
+condition contains two consecutive frames, so each usable video produces eight
+generated results. The prompt is not changed to request a studio background;
+this avoids confounding the background-input comparison with a prompt change.
+
+Source discovery found these discrepancies in the requested six-video list:
+
+- `GX012523` and `GX012515` match the requested December 7 filenames.
+- `GX012475` and `GX012481` exist with November 25 prefixes; these matching clip
+  IDs are used, with exact filenames stored in the manifest.
+- `GX012386` was not found under `/home/juan` during file discovery.
+- The available `GX012463` has a November 25 prefix and shows an empty room/title
+  cards at the reviewed timestamps, not a person. No character result is claimed.
+
+After the user corrected the list, GX012486 replaces GX012386 and GX012554
+replaces GX012463. The six videos are configured in
+`experiments/tenstorrent/background_ab_jobs.json`. Component cleanup and a manual
+constraint for the darker `GX012481` scene are stored in
+`background_ab_mask_cleanup.json` and applied by `clean_background_ab_masks.py`.
+These constraints remain sample-specific. The gallery includes original and
+neutral model inputs, composites on the source background, checkerboard views of
+transparent cutouts, raw diffusion outputs, full-resolution stills, and two-frame
+side-by-side reviews at 2 fps. No source audio is included.
+
+Reproduce using the native environment defined above and a fresh output root:
+
+```bash
+TT_OUTPUT=/home/juan/Pictures/tt-background-ab-reproduction
+"$TT_PY" experiments/tenstorrent/prepare_sample_batch.py "$TT_OUTPUT" \
+  --jobs experiments/tenstorrent/background_ab_jobs.json
+"$TT_PY" experiments/tenstorrent/make_person_masks.py "$TT_OUTPUT/sources"
+"$TT_PY" experiments/tenstorrent/clean_background_ab_masks.py "$TT_OUTPUT/sources"
+"$TT_PY" experiments/tenstorrent/render_sample_batch.py "$TT_OUTPUT"
+"$TT_PY" experiments/tenstorrent/package_background_ab.py "$TT_OUTPUT"
+```
+
+Local output root: `/home/juan/Pictures/tt-background-ab`. The package script
+checks exact background preservation for every composite crop and records the
+checks in `validation.json`. Transparent cutouts and composites are alternative
+exports from the same generated frame, not additional model calls.
+
+The follow-up runs add a further 16 outputs for the two corrected video IDs, for
+48 final A/B frames. GX012486 needed an explicit `transpose=2` extraction filter
+because the picture itself is sideways. The extraction helper now accepts an
+optional per-job `extraction_filter`. Its dark doorway subject was missed by
+SegFormer, which selected the colorful poster instead. A manually traced polygon
+is recorded in the cleanup configuration for this diagnostic case; do not count
+it as an automatic segmentation success. GX012554 provides a clear bespectacled
+person shot from the event.
+
+Review rejected the initial GX012481 manual cleanup because it clipped the head.
+Its mask constraint was corrected and all eight conditions/frames for that case
+were rerun. The final comparison uses the corrected mask. Old trial artifacts are
+retained separately in the local output archive, not presented as final results.
+
+Final A/B observations (qualitative, two adjacent frames per condition; not a
+statistical model evaluation):
+
+- GX012523: both fantasy variants work; bold versions differ in gaze/costume.
+- GX012515: fantasy variants are relatively similar; removing the background is
+  not a universal improvement.
+- GX012475: the bold original-background pass severely changes the standing
+  person's head/pose; neutral input retains the two-person arrangement better.
+- GX012481: after correcting the mask, neutral input produces a much clearer
+  face and armored figure. Original input still produces major face/silhouette
+  errors. Mask/background remnants remain visible in transparent exports.
+- GX012554: original input produces fitted dark armor; neutral input introduces
+  a large shield and a more stylized character. The neutral fantasy sample can
+  introduce an extra hand near the face. Original context can help retain pose.
+- GX012486: a dark, distant, partially occluded subject remains an unsuitable
+  showcase even with the manual mask. Keep this as a failure diagnostic.
+
+All 48 final crop composites passed exact outside-mask source-pixel equality.
+All saved model inputs preserve source pixels within the mask; neutral inputs
+are exactly RGB 127 outside it, and original inputs match the entire source crop.
+All transparent exports have alpha zero outside their mask. Twelve side-by-side
+H264 reviews were probed and contain two frames each. Gallery media links exist.
+`background_ab_metrics.json` and `background_ab_validation.json` retain the
+measurements and validation summary. These checks establish controlled inputs and
+export integrity, not accurate anatomy, identity, or segmentation boundaries.

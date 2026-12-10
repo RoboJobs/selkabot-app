@@ -52,7 +52,19 @@ try:
             source = Image.open(
                 root / "sources" / f"{job['case']}-crop-{i:02d}.png"
             ).convert("RGB")
-            pixels = pipeline.image_processor.preprocess(source).float()
+            mask_image = Image.open(
+                root / "sources" / f"{job['case']}-crop-{i:02d}-mask.png"
+            ).convert("L")
+            mode = job.get("input_background", "original")
+            if mode not in ("original", "neutral"):
+                raise ValueError(f"Unsupported input background: {mode}")
+            model_input = source
+            if mode == "neutral":
+                model_input = Image.composite(
+                    source, Image.new("RGB", source.size, (127, 127, 127)), mask_image
+                )
+            model_input.save(output / f"input-{i:02d}.png")
+            pixels = pipeline.image_processor.preprocess(model_input).float()
             tick, cpu = time.perf_counter(), time.process_time()
             kwargs = dict(
                 all_prompt_embeds_torch=embeddings,
@@ -74,6 +86,7 @@ try:
                 frame=i,
                 seconds=time.perf_counter() - tick,
                 cpu_seconds=time.process_time() - cpu,
+                input_background=mode,
             )
             result.save(output / f"raw-{i:02d}.png")
             mask = (
@@ -93,6 +106,11 @@ try:
             ).astype("uint8")
             assert np.array_equal(composite[~mask], np.asarray(source)[~mask])
             Image.fromarray(composite).save(output / f"crop-{i:02d}.png")
+            cutout = result.convert("RGBA")
+            cutout.putalpha(
+                Image.fromarray(np.rint(alpha[..., 0] * 255).astype("uint8"))
+            )
+            cutout.save(output / f"cutout-{i:02d}.png")
             full = Image.open(root / "sources" / f"{job['case']}-{i:02d}.png").convert(
                 "RGB"
             )

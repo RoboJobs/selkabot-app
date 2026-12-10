@@ -123,3 +123,11 @@ Five-video background-preserving sample batch (2026-12-10)
   This is still img2img + segmentation compositing, not masked diffusion or
   pose-conditioned video generation. Segmentation mistakes may affect nearby
   background and source/generated silhouette differences remain visible.
+
+Background-input A/B follow-up: six corrected clip IDs, 48 final frames.
+Branch feature/tenstorrent-image-edits; PR #15 on RoboJobs/selkabot-app.
+Original vs neutral-gray input tested with matching prompt/seed/frame/strength;
+outputs include original-background composites and source-mask RGBA cutouts.
+See docs/design/feature/tenstorrent-character-transitions.md for detailed results,
+corrected filenames, manual-mask caveat for GX012486, and GX012481 mask correction.
+Output gallery: /home/juan/Pictures/tt-background-ab/index.html
