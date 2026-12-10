@@ -44,8 +44,8 @@
     "pause_preview_while_recording": true,
     "video_mode": {
       "ratio": "16:9",
-      "resolution": "4K",
-      "fps": 60,
+      "resolution": "1080",
+      "fps": 30,
       "lens": "Wide",
       "zoom": 0
     },
