@@ -22,6 +22,7 @@ class UiState(enum.Enum):
     IDLE = "idle"
     LOADING = "loading"
     MOVING_TO_START = "moving_to_start"
+    TESTING = "testing"  # Test motion: the motion plays with no recording
     PREPARING = "preparing"  # auto mode + program load, before the camera starts
     STARTING_RECORDING = "starting_recording"
     PRE_ROLL = "pre_roll"
@@ -41,6 +42,7 @@ class Ev(enum.Enum):
     MOVE_TO_START = "move_to_start"
     MOVE_DONE = "move_done"
     MOVE_FAILED = "move_failed"  # arg: error
+    TEST_PRESSED = "test_pressed"
     RECORD_PRESSED = "record_pressed"
     PREPARED = "prepared"
     PREPARE_FAILED = "prepare_failed"  # arg: error
@@ -63,6 +65,7 @@ class Act(enum.Enum):
     START_RECORDING = "start_recording"
     SCHEDULE_PRE_ROLL = "schedule_pre_roll"
     RUN = "run"  # arg: motion name
+    TEST_RUN = "test_run"  # arg: motion name; a run that is not part of a take
     SCHEDULE_POST_ROLL = "schedule_post_roll"
     CANCEL_TIMERS = "cancel_timers"
     STOP_ROBOT = "stop_robot"
@@ -105,6 +108,13 @@ def _status(text: str) -> Action:
     return Action(Act.STATUS, text)
 
 
+def _not_at_start(ctx: Context) -> Action:
+    return _status(
+        f"Not at start of '{ctx.motion}' (max error {ctx.start_error_deg:.1f}°). "
+        "Press Move to Start."
+    )
+
+
 def _after_failure(ctx: Context) -> UiState:
     return S.FAULT if ctx.runner_fault else S.IDLE
 
@@ -139,6 +149,10 @@ def transition(
                 Action(Act.MOVE_TO_START, m),
                 _status(f"Moving to start of '{m}' ({ctx.move_speed_pct}%)…"),
             ]
+        if kind is Ev.TEST_PRESSED and m is not None:
+            if ctx.at_start:
+                return S.TESTING, [Action(Act.TEST_RUN, m), _status(f"Testing '{m}'…")]
+            return S.IDLE, [_not_at_start(ctx)]
         if kind is Ev.RECORD_PRESSED and m is not None:
             if ctx.at_start:
                 # Auto mode and ProgramLoad take over a second; do them before
@@ -147,12 +161,7 @@ def transition(
                     Action(Act.PREPARE, m),
                     _status(f"Preparing '{m}'…"),
                 ]
-            return S.IDLE, [
-                _status(
-                    f"Not at start of '{m}' (max error {ctx.start_error_deg:.1f}°). "
-                    "Press Move to Start."
-                )
-            ]
+            return S.IDLE, [_not_at_start(ctx)]
 
     elif state is S.LOADING:
         if kind is Ev.LOADED:
@@ -171,6 +180,23 @@ def transition(
         if kind is Ev.STOP_PRESSED:
             # Stay until the runner reports the move ended (MotionStopped).
             return S.MOVING_TO_START, [Action(Act.STOP_ROBOT)]
+
+    elif state is S.TESTING:
+        # No camera, take or customer screen: only the robot is involved.
+        if kind is Ev.MOTION_DONE:
+            return S.IDLE, [
+                _status(
+                    f"Test of '{m}' done. Press Move to Start to test or record again."
+                )
+            ]
+        if kind is Ev.MOTION_FAILED:
+            return _after_failure(ctx), [
+                Action(Act.STOP_ROBOT),
+                _status(f"Test failed: {arg}"),
+            ]
+        if kind is Ev.STOP_PRESSED:
+            # Stay until the run reports it ended (MOTION_DONE or MOTION_FAILED).
+            return S.TESTING, [Action(Act.STOP_ROBOT)]
 
     elif state is S.PREPARING:
         if kind is Ev.PREPARED:
