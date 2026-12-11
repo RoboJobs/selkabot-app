@@ -1,5 +1,3 @@
-import pytest
-
 from sw.kiosk import questions as q
 from sw.kiosk import strings
 from sw.kiosk.state import (
@@ -58,9 +56,15 @@ def at_terms():
 
 
 def answer_all(k, value=True):
+    return answer_all_logged(k, value)[0]
+
+
+def answer_all_logged(k, value=True):
+    """Answer every question; also return the last answer's actions."""
+    acts = []
     for _ in range(N_CHOICES):
-        k, _ = run(k, (Ev.ANSWER, (value, {})))
-    return k
+        k, acts = run(k, (Ev.ANSWER, (value, {})))
+    return k, acts
 
 
 # Strings ----------------------------------------------------------------------
@@ -92,26 +96,10 @@ def test_terms_name_the_company_and_contacts():
 
 def test_required_keys():
     assert set(strings.REQUIRED_KEYS) == set(ALL_REQUIRED)
-    assert set(strings.CONSENT_KEYS) == set(ALL_REQUIRED) | {"sns", "contact"}
+    assert set(strings.CONSENT_KEYS) == set(ALL_REQUIRED) | {"sns"}
 
 
 # Questions --------------------------------------------------------------------
-
-
-@pytest.mark.parametrize(
-    "kind,value,ok",
-    [
-        ("email", "Hong.Gil@Example.co.kr", True),
-        ("email", "nope", False),
-        ("email", "a@b", False),
-        ("instagram", "@selka_bot.1", True),
-        ("instagram", "has space", False),
-        ("instagram", "", False),
-        ("phone", "0101234", False),
-    ],
-)
-def test_contact_valid(kind, value, ok):
-    assert q.contact_valid(kind, value) is ok
 
 
 def test_keypad_amount():
@@ -119,6 +107,11 @@ def test_keypad_amount():
     assert q.keypad_amount("") is None
     assert q.keypad_amount("0500") is None
     assert q.keypad_amount("12345678") is None
+
+
+def test_survey_asks_price_liked_and_age_only():
+    assert [x.id for x in q.QUESTIONS] == ["fair_price_krw", "liked", "age_group"]
+    assert all(x.kind == q.CHOICE for x in q.QUESTIONS)
 
 
 def test_price_has_no_free_only_option_and_keeps_20000_plus():
@@ -132,26 +125,23 @@ def test_price_has_no_free_only_option_and_keeps_20000_plus():
 # The happy path ---------------------------------------------------------------
 
 
-def test_accept_survey_contact_qr_thanks():
+def test_accept_survey_qr_thanks():
     k, acts = run(initial(), started())
     assert k.screen is Screen.RECORDING
     assert logs(acts, "session_opened")[0][2]["stamp"] == STAMP
     k, acts = run(k, Ev.RECORDING_STOPPED, video())
     assert k.screen is Screen.TERMS
-    k, acts = run(k, (Ev.TERMS_ACCEPT, {**ALL_REQUIRED, "sns": True, "contact": False}))
+    k, acts = run(k, (Ev.TERMS_ACCEPT, {**ALL_REQUIRED, "sns": True}))
     assert k.screen is Screen.SURVEY
     assert consent_writes(acts)[0][2] == ACCEPTED
     assert [a.arg for a in acts if a.kind is Act.RELEASE_UPLOAD] == [STAMP]
     k, acts = run(k, (Ev.ANSWER, (20000, {"fair_price_plus": True})))
     assert k.question == 1
-    k = answer_all(dataclass_question(k, 1), value=False)
-    assert k.screen is Screen.CONTACT
-    # Contact consent was not given on the terms page: saving needs the box ticked.
-    k2, acts = run(k, (Ev.CONTACT_SAVE, ("email", "a@b.co", False)))
-    assert k2.screen is Screen.CONTACT and not acts
-    k, acts = run(k, (Ev.CONTACT_SAVE, ("instagram", "@Me.Now", True)))
+    dataclass_question(k, 1)
+    for _ in range(N_CHOICES - 1):
+        k, acts = run(k, (Ev.ANSWER, (False, {})))
+    # The last answer leads straight to the QR: there is no contact step.
     assert k.screen is Screen.QR
-    assert k.session.contact == {"kind": "instagram", "value": "me.now"}
     assert logs(acts, "qr_shown")
     k, acts = run(k, Ev.QR_DONE)
     assert k.screen is Screen.THANKS and k.session is None
@@ -175,7 +165,6 @@ def test_survey_finished_before_the_video_waits_for_it():
     k = at_terms()
     k, _ = run(k, (Ev.TERMS_ACCEPT, ALL_REQUIRED))
     k = answer_all(k)
-    k, _ = run(k, Ev.CONTACT_SKIP)
     assert k.screen is Screen.WAIT
     k, acts = run(k, video())
     assert k.screen is Screen.QR
@@ -186,7 +175,6 @@ def test_download_failure_ends_on_the_no_video_screen():
     k = at_terms()
     k, _ = run(k, (Ev.TERMS_ACCEPT, ALL_REQUIRED))
     k = answer_all(k)
-    k, _ = run(k, Ev.CONTACT_SKIP)
     k, _ = run(k, (Ev.NO_VIDEO, {"stamp": STAMP, "reason": "download failed"}))
     assert k.screen is Screen.NO_VIDEO
     k, acts = run(k, Ev.TIMEOUT)
@@ -219,8 +207,7 @@ def test_decline_keeps_the_video_local_and_still_offers_the_survey():
     assert not [a for a in acts if a.kind is Act.RELEASE_UPLOAD]
     assert k.last_video is None  # "Show QR again" never shows a declined video
     k, _ = run(k, Ev.DECLINED_SURVEY)
-    k = answer_all(k)
-    k, acts = run(k, Ev.CONTACT_SKIP)
+    k, acts = answer_all_logged(k)
     assert k.screen is Screen.THANKS
     assert logs(acts, "session_closed")[0][2]["outcome"] == "declined"
 
@@ -282,7 +269,7 @@ def test_operator_reset_and_app_close():
 # Survey navigation ------------------------------------------------------------
 
 
-def test_skip_back_and_contact_back():
+def test_skip_and_back():
     k = at_terms()
     k, _ = run(k, (Ev.TERMS_ACCEPT, ALL_REQUIRED))
     k, acts = run(k, Ev.SKIP)
@@ -292,25 +279,6 @@ def test_skip_back_and_contact_back():
     assert k.question == 0
     k, _ = run(k, Ev.BACK)
     assert k.question == 0
-    k = answer_all(k)
-    k, _ = run(k, Ev.BACK)
-    assert k.screen is Screen.SURVEY and k.question == N_CHOICES - 1
-
-
-def test_contact_consent_from_the_terms_page_is_enough():
-    k = at_terms()
-    k, _ = run(k, (Ev.TERMS_ACCEPT, {**ALL_REQUIRED, "contact": True}))
-    k = answer_all(k)
-    k, acts = run(k, (Ev.CONTACT_SAVE, ("email", "a@b.co", False)))
-    assert logs(acts, "contact")[0][2]["contact"]["value"] == "a@b.co"
-
-
-def test_invalid_contact_is_not_saved():
-    k = at_terms()
-    k, _ = run(k, (Ev.TERMS_ACCEPT, ALL_REQUIRED))
-    k = answer_all(k)
-    k2, acts = run(k, (Ev.CONTACT_SAVE, ("email", "nope", True)))
-    assert k2 == k and not acts
 
 
 # Survey-only sessions, language, QR replay ------------------------------------
@@ -319,8 +287,7 @@ def test_invalid_contact_is_not_saved():
 def test_new_customer_runs_a_survey_only_session():
     k, acts = run(initial(), (Ev.NEW_CUSTOMER, "s9"))
     assert k.screen is Screen.SURVEY and k.session.survey_only
-    k = answer_all(k)
-    k, acts = run(k, Ev.CONTACT_SKIP)
+    k, acts = answer_all_logged(k)
     assert k.screen is Screen.THANKS
     assert logs(acts, "session_closed")[0][2]["outcome"] == "survey_only"
     assert not consent_writes(acts)
@@ -344,7 +311,7 @@ def test_show_qr_again():
     k = at_terms()
     k, _ = run(k, video(), (Ev.TERMS_ACCEPT, ALL_REQUIRED))
     k = answer_all(k)
-    k, _ = run(k, Ev.CONTACT_SKIP, Ev.QR_DONE, Ev.TIMEOUT)
+    k, _ = run(k, Ev.QR_DONE, Ev.TIMEOUT)
     assert k.screen is Screen.WELCOME
     k, _ = run(k, Ev.SHOW_QR)
     assert k.screen is Screen.QR and k.last_video.url == "https://u"
@@ -382,7 +349,6 @@ def test_closing_the_window_on_the_qr_completes_the_session():
     k = at_terms()
     k, _ = run(k, video(), (Ev.TERMS_ACCEPT, ALL_REQUIRED))
     k = answer_all(k)
-    k, _ = run(k, Ev.CONTACT_SKIP)
     assert k.screen is Screen.QR
     k, acts = run(k, Ev.WINDOW_CLOSED)
     assert k.screen is Screen.WELCOME and k.session is None

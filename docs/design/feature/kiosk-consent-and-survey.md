@@ -55,9 +55,9 @@ agreed to anything, and every clip is uploaded.
 ## 3. The sequence
 
 ```
- operator:          Start ─▶ recording ─▶ stop ─▶ download ─▶ URL known ─▶ (upload once consent is given)
- customer screen:   WELCOME ─▶ RECORDING ─▶ TERMS ─┬─ agree ──▶ SURVEY ─▶ CONTACT ─▶ (WAIT) ─▶ QR ─▶ THANKS ─▶ WELCOME
-                                                 └─ decline ─▶ DECLINED ─▶ SURVEY ─▶ CONTACT ─▶ THANKS ─▶ WELCOME
+ operator:          Start ─▶ recording ─▶ stop ─▶ download ─▶ render ─▶ upload (once consent is given) ─▶ QR can be shown
+ customer screen:   WELCOME ─▶ RECORDING ─▶ TERMS ─┬─ agree ──▶ SURVEY ─▶ (WAIT) ─▶ QR ─▶ THANKS ─▶ WELCOME
+                                                 └─ decline ─▶ DECLINED ─▶ SURVEY ─▶ THANKS ─▶ WELCOME
 ```
 
 - **WELCOME** and **RECORDING**: the window is hidden. When the operator
@@ -66,10 +66,14 @@ agreed to anything, and every clip is uploaded.
 - **DECLINED**: "영상은 업로드되지 않으며, QR 코드가 제공되지 않아요" (the video
   will not be uploaded and no QR code is given), with **돌아가기** (back to the
   terms) and **설문만 참여하기** (answer the questions anyway).
-- **SURVEY** and **CONTACT**: §5. The download and render take tens of
+- **SURVEY**: §5. The download and render take tens of
   seconds, so the questionnaire fills time the customer would spend waiting.
-- **WAIT**: only if the survey is done before the URL is known:
-  "영상을 준비하고 있어요…".
+- **WAIT**: only if the survey is done before the video is uploaded:
+  "영상을 준비하고 있어요…". The QR is shown only once the upload has
+  finished (up to 600 s here); a failed render or upload goes to NO_VIDEO.
+  A link opened before its video is in the bucket gets the bucket's 404 page,
+  which phones save as `<name>.mp4.html`, and Cloudflare keeps serving that
+  404 from its cache even after the upload.
 - **QR**: big QR code, "휴대폰 카메라로 QR을 스캔하세요. 링크는 7일 동안 유효해요"
   (scan with your phone camera; the link works for 7 days). Ends with **완료**
   (done), the operator's Reset, or after 90 s.
@@ -107,7 +111,7 @@ the company named Robojob Co., Ltd.
 > ⚠️ This is a draft, not legal advice. Have it checked by someone who knows
 > PIPA before the event if at all possible.
 
-**촬영 영상 및 개인정보 이용 약관** — 주식회사 로보잡 · 약관 버전 2026-12-v1
+**촬영 영상 및 개인정보 이용 약관** — 주식회사 로보잡 · 약관 버전 2026-12-v2
 
 **[필수] 1. 영상 촬영 및 개인정보 수집·이용 동의**
 - 수집 항목: 로봇 카메라와 삼각대 카메라로 촬영된 영상(얼굴 등 외모, 음성 포함), 촬영 일시
@@ -133,12 +137,6 @@ the company named Robojob Co., Ltd.
 - 보유 기간: 동의 철회 시까지. 요청하시면 지체 없이 게시물을 내리고 영상을 삭제합니다.
 - 동의하지 않으셔도 영상 다운로드에는 아무런 영향이 없습니다.
 
-**[선택] 5. 연락처(이메일 또는 인스타그램) 수집·이용 동의**
-- 수집 항목: 이메일 주소 또는 인스타그램 계정 (설문 마지막에 직접 입력하신 경우에만)
-- 이용 목적: 이벤트·신규 서비스 소식 안내, 설문 관련 문의, 도입 상담 연락
-- 보유 기간: 수집일로부터 1년 또는 동의 철회 시까지
-- 동의하지 않으셔도 서비스 이용에 영향이 없습니다.
-
 **설문 응답 안내** (no checkbox)
 - 설문 응답은 서비스 개선과 통계·사업 분석에 사용되며, 투자자·협력사에는 개인을 알아볼 수 없는 통계 형태로만 제공됩니다.
 
@@ -153,9 +151,10 @@ the company named Robojob Co., Ltd.
 - 주식회사 로보잡 · 이메일 hello@selkabot.com · 인스타그램/페이스북 @selkabot
 
 What each part is for: items 1–3 are what PIPA requires to film and upload
-(collection/use, overseas transfer, age 14). Items 4 and 5 are optional by
-law: marketing use and contact details may not be made a condition of the
-service. The survey note covers sharing statistics with investors. The rights
+(collection/use, overseas transfer, age 14). Item 4 is optional by law:
+marketing use may not be made a condition of the service. (Version
+2026-12-v1 also had an optional item 5, consent to collect an email or
+Instagram; it went with the contact screen in 2026-12-v2.) The survey note covers sharing statistics with investors. The rights
 section and the privacy officer contact are mandatory disclosures. The safety
 paragraph matters because the customer stands next to a moving robot.
 
@@ -164,30 +163,23 @@ the time it was accepted.
 
 ## 5. Questionnaire
 
-One question per screen, answers as big buttons, a progress bar ("2 / 6").
+One question per screen, answers as big buttons, a progress bar ("2 / 3").
 Tapping an answer goes to the next question at once. A **이전** (back) button
 lets the customer change an answer.
 
 | # | Id | Korean | English | Answers |
 |---|---|---|---|---|
 | 1 | `fair_price_krw` | 이 영상 한 편, 얼마가 적당하다고 생각하세요? | What's a fair price for this video? | 1,000원 · 5,000원 · 10,000원 · 15,000원 · 20,000원 이상 · 기타 |
-| 2 | `visit_robot_studio` | 이런 로봇이 있는 셀프 사진관에 가 보시겠어요? | Would you visit a photo studio with a robot like this? | 네 · 아니요 |
-| 3 | `liked` | 오늘 체험, 마음에 드셨나요? | Did you like it? | 네 · 아니요 |
-| 4 | `age_group` | 연령대를 알려 주세요 | Your age group | 10대 미만 · 10대 · 20대 · 30대 · 40대 · 50대 이상 |
-| 5 | `business_interest` | 매장이나 행사를 운영하시나요? 이 로봇 도입에 관심 있으세요? | Do you run a shop or events and want this robot? | 네 · 아니요 |
-| 6 | `contact` | 소식을 받아 보시겠어요? 이메일 또는 인스타그램 (선택) | Want to hear from us? Email or Instagram (optional) | text box |
+| 2 | `liked` | 오늘 체험, 마음에 드셨나요? | Did you like it? | 네 · 아니요 |
+| 3 | `age_group` | 연령대를 알려 주세요 | Your age group | 10대 미만 · 10대 · 20대 · 30대 · 40대 · 50대 이상 |
 
 - **기타** (other) opens an on-screen number keypad (원). Stored as an
   integer, e.g. `fair_price_krw: 7000`; "20,000원 이상" is stored as `20000`
   with `fair_price_plus: true`.
-- **Contact** shows an on-screen keyboard with Latin letters, digits and
-  `@ . _ -`. Emails and Instagram handles never need Korean, which also avoids
-  Tk's unreliable Korean input on Linux. A toggle chooses **이메일** or
-  **인스타그램** (the latter shows a fixed `@` prefix). The value is checked
-  loosely (an email needs `@` and a dot; a handle is 1–30 of `a-z 0-9 . _`).
-  If consent item 5 wasn't ticked on the terms page, this screen shows the
-  same consent line with a checkbox, and **저장** (save) stays disabled until it
-  is ticked. **건너뛰기** (skip) is prominent: this field is optional.
+- The last answer goes straight to the QR (or WAIT). Until 2026-12-11 the
+  survey also asked `visit_robot_studio`, `business_interest` and for an
+  optional email or Instagram (`contact`); `survey.csv` keeps those columns
+  and `contacts.csv` the contacts, so older journals still report them.
 - The questions live in `sw/kiosk/questions.py` as data, so a question can be
   changed between event days without touching the UI code.
 
@@ -197,7 +189,7 @@ Each session also records: session start, recording start/stop, terms shown
 and answered, QR shown, time spent on each screen, language, outcome
 (`completed`, `declined`, `abandoned`), the motion, the take stamp and the clip
 keys. From these the report gives throughput (customers/hour), time per
-customer, consent rate, SNS opt-in rate, contact opt-in rate and survey
+customer, consent rate, SNS opt-in rate and survey
 completion rate.
 
 ## 6. Durable data storage
@@ -250,7 +242,7 @@ Journal lines:
 
 ```json
 {"seq": 1, "t": "2026-12-11T14:30:05.120+09:00", "session": "s_20261211_143005", "stamp": "20261211_143005", "ev": "session_opened", "motion": "updownup_land"}
-{"seq": 2, "t": "...", "session": "s_20261211_143005", "ev": "terms_answered", "terms_version": "2026-12-v1", "language": "ko", "consent": {"recording": true, "overseas_transfer": true, "age_14": true, "sns": false, "contact": true}}
+{"seq": 2, "t": "...", "session": "s_20261211_143005", "ev": "terms_answered", "terms_version": "2026-12-v2", "language": "ko", "consent": {"recording": true, "overseas_transfer": true, "age_14": true, "sns": false}}
 {"seq": 3, "t": "...", "session": "s_20261211_143005", "ev": "answer", "q": "fair_price_krw", "value": 5000}
 {"seq": 9, "t": "...", "session": "s_20261211_143005", "ev": "session_closed", "outcome": "completed", "record": {"...": "the full session"}}
 ```
@@ -274,7 +266,7 @@ pure logic that is fully unit-tested, and a thin Tk layer.
 | File | Role |
 |---|---|
 | `sw/kiosk/strings.py` | Every on-screen text as `{"ko": ..., "en": ...}`, the terms text, `TERMS_VERSION` |
-| `sw/kiosk/questions.py` | The questions as data: id, text key, options, kind (buttons, keypad, contact) |
+| `sw/kiosk/questions.py` | The questions as data: id, text key, options, kind (buttons, keypad) |
 | `sw/kiosk/state.py` | Pure state machine `transition(state, event) -> (state, actions)`. States WELCOME, RECORDING, TERMS, DECLINED, SURVEY, CONTACT, WAIT, QR, THANKS |
 | `sw/kiosk/journal.py` | Append + fsync journal, torn-line-tolerant reader, session rebuild |
 | `sw/kiosk/consent.py` | Per-take consent file: atomic write, read, `upload_allowed(clip)` |
@@ -324,6 +316,12 @@ Second round:
 - One customer at a time: no session queue.
 - Keep "20,000원 이상".
 - Local originals are deleted by hand; no retention scripts.
+
+2026-12-11:
+- Only three questions: price, liked, age group. The robot-studio and
+  business-interest questions and the contact screen are gone, and with them
+  the terms' optional item 5 (contact consent). Terms version 2026-12-v2.
+- The QR is shown only once the video is uploaded (§3, WAIT).
 - Data stays local for now: no backup bucket, no USB mirror.
 
 ## 11. Running it at the event

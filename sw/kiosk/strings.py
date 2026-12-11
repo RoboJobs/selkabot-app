@@ -13,7 +13,7 @@ from dataclasses import dataclass
 KO = "ko"
 EN = "en"
 LANGUAGES = (KO, EN)
-TERMS_VERSION = "2026-12-v1"
+TERMS_VERSION = "2026-12-v2"
 
 TEXTS: dict[str, dict[str, str]] = {
     "language_button": {KO: "English", EN: "한국어"},
@@ -51,19 +51,6 @@ TEXTS: dict[str, dict[str, str]] = {
     "keypad_unit": {KO: "원", EN: "won"},
     "keypad_ok": {KO: "확인", EN: "OK"},
     "keypad_title": {KO: "금액을 입력해 주세요", EN: "Enter an amount"},
-    "contact_email": {KO: "이메일", EN: "Email"},
-    "contact_instagram": {KO: "인스타그램", EN: "Instagram"},
-    "contact_save": {KO: "저장", EN: "Save"},
-    "contact_consent": {
-        KO: "[선택] 연락처(이메일 또는 인스타그램) 수집·이용에 동의합니다 "
-        "(소식 안내·도입 상담, 1년 보관)",
-        EN: "[Optional] I agree to the collection and use of my email or Instagram "
-        "(news and sales contact, kept 1 year)",
-    },
-    "contact_invalid": {
-        KO: "이메일 또는 인스타그램 계정을 확인해 주세요",
-        EN: "Please check the email or Instagram account",
-    },
     "wait_title": {KO: "영상을 준비하고 있어요…", EN: "Preparing your video…"},
     "wait_sub": {KO: "잠시만 기다려 주세요", EN: "Just a moment"},
     "qr_title": {
@@ -211,32 +198,6 @@ TERMS: tuple[TermsItem, ...] = (
                 "Retention: until you withdraw consent. On request, we promptly take "
                 "the posts down and delete the video.",
                 "Refusing does not affect your video download in any way.",
-            ],
-        },
-    ),
-    TermsItem(
-        key="contact",
-        required=False,
-        title={
-            KO: "5. 연락처(이메일 또는 인스타그램) 수집·이용 동의",
-            EN: "5. Consent to collect and use your email or Instagram",
-        },
-        details={
-            KO: [
-                "수집 항목: 이메일 주소 또는 인스타그램 계정 (설문 마지막에 직접 "
-                "입력하신 경우에만)",
-                "이용 목적: 이벤트·신규 서비스 소식 안내, 설문 관련 문의, 도입 상담 "
-                "연락",
-                "보유 기간: 수집일로부터 1년 또는 동의 철회 시까지",
-                "동의하지 않으셔도 서비스 이용에 영향이 없습니다.",
-            ],
-            EN: [
-                "Collected: your email address or Instagram account (only if you enter "
-                "it at the end of the survey)",
-                "Purpose: news about events and new services, questions about the "
-                "survey, and sales contact",
-                "Retention: 1 year from collection, or until you withdraw consent",
-                "Refusing does not affect the service.",
             ],
         },
     ),

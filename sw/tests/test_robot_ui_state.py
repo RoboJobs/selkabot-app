@@ -4,7 +4,7 @@ import itertools
 
 import pytest
 
-from sw.robot.ui_state import Act, Context, Ev, Event, UiState, transition
+from sw.robot.ui_state import Act, Action, Context, Ev, Event, UiState, transition
 
 S = UiState
 CTX = Context(motion="m", at_start=True, auto_stop=True, runner_fault=False)
@@ -37,6 +37,10 @@ EXPECTED = {
     (S.POST_ROLL, Ev.POST_ROLL_ELAPSED): (S.STOPPING, [Act.STOP_RECORDING]),
     (S.STOPPING, Ev.RECORDING_STOPPED): (S.IDLE, []),
     (S.FAULT, Ev.FAULT_CLEARED): (S.IDLE, [Act.CLEAR_FAULT, Act.STATUS]),
+    (S.IDLE, Ev.TEST_PRESSED): (S.TESTING, [Act.TEST_RUN, Act.STATUS]),
+    (S.TESTING, Ev.MOTION_DONE): (S.IDLE, [Act.STATUS]),
+    (S.TESTING, Ev.MOTION_FAILED): (S.IDLE, [Act.STOP_ROBOT, Act.STATUS]),
+    (S.TESTING, Ev.STOP_PRESSED): (S.TESTING, [Act.STOP_ROBOT]),
     (S.FAULT, Ev.RECORD_PRESSED): (S.FAULT, [Act.STATUS]),
 }
 STOP_SEQUENCE = [Act.CANCEL_TIMERS, Act.STOP_ROBOT, Act.STOP_RECORDING]
@@ -75,7 +79,41 @@ def test_record_not_at_start_refuses_with_the_error():
     assert "12.3°" in actions[0].arg
 
 
-@pytest.mark.parametrize("kind", [Ev.RECORD_PRESSED, Ev.MOVE_TO_START])
+def test_test_runs_the_selected_motion():
+    new, actions = transition(S.IDLE, Event(Ev.TEST_PRESSED), CTX)
+    assert new is S.TESTING
+    assert actions[0] == Action(Act.TEST_RUN, "m")
+
+
+def test_test_not_at_start_refuses_with_the_error():
+    ctx = Context(motion="m", at_start=False, start_error_deg=7.06)
+    new, actions = transition(S.IDLE, Event(Ev.TEST_PRESSED), ctx)
+    assert new is S.IDLE
+    assert [a.kind for a in actions] == [Act.STATUS]
+    assert "7.1°" in actions[0].arg and "Move to Start" in actions[0].arg
+
+
+def test_test_never_touches_the_camera():
+    """No action of the test path records, stops a recording or runs a take."""
+    camera = {Act.START_RECORDING, Act.STOP_RECORDING, Act.RUN, Act.PREPARE}
+    for state, kind in [
+        (S.IDLE, Ev.TEST_PRESSED),
+        (S.TESTING, Ev.MOTION_DONE),
+        (S.TESTING, Ev.MOTION_FAILED),
+        (S.TESTING, Ev.STOP_PRESSED),
+    ]:
+        _, actions = transition(state, Event(kind, "x"), CTX)
+        assert not camera & {a.kind for a in actions}
+
+
+def test_test_failure_with_a_runner_fault_goes_to_fault():
+    ctx = Context(motion="m", at_start=True, runner_fault=True)
+    new, actions = transition(S.TESTING, Event(Ev.MOTION_FAILED, "x"), ctx)
+    assert new is S.FAULT
+    assert actions[0].kind is Act.STOP_ROBOT
+
+
+@pytest.mark.parametrize("kind", [Ev.RECORD_PRESSED, Ev.MOVE_TO_START, Ev.TEST_PRESSED])
 def test_without_a_motion_record_and_move_are_ignored(kind):
     assert transition(S.IDLE, Event(kind), Context(motion=None)) == (S.IDLE, [])
 

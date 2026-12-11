@@ -975,6 +975,12 @@ class LivestreamApp:
         )
         # Rendered clips waiting for their customer's consent, by take stamp.
         self._held: dict[str, list[Clip]] = {}
+        # Clips whose QR code is shown once their upload finishes, by watermarked
+        # path, with the take stamp (None: show it in the QR window instead of on
+        # the customer screen). The link is never shown before the video is in
+        # the bucket: a phone that opens it early gets the bucket's 404 page,
+        # saves it as "<name>.mp4.html", and the 404 stays in Cloudflare's cache.
+        self._qr_after_upload: dict[Path, tuple[str | None, Shared, str]] = {}
         # Check the bucket on startup only when uploads are enabled. In no-upload
         # mode, avoid requiring any R2 credentials at all.
         if upload:
@@ -1076,6 +1082,14 @@ class LivestreamApp:
                 command=self._on_robot_button,
             )
             controls_flow.add(self.robot_button)
+            # Plays the motion with no recording, upload or customer screen.
+            self.test_button = tk.Button(
+                controls_flow,
+                text="Test motion",
+                width=12,
+                command=self._on_test_button,
+            )
+            controls_flow.add(self.test_button)
         self.preroll_button: tk.Button | None = None
         if self.tpv is not None:
             self.preroll_button = tk.Button(
@@ -1673,21 +1687,19 @@ class LivestreamApp:
             ]
             for i, clip in enumerate(clips):
                 if self.postprocessor.upload:
-                    # The link depends only on the bucket key, so the QR code is shown
-                    # now, before the watermarking and upload run. The link is live
-                    # once the upload finishes (after the customer's consent, when
-                    # the customer screen is on).
+                    # The link depends only on the bucket key, so the QR code is made
+                    # now; it is shown once the upload finishes (after the
+                    # customer's consent, when the customer screen is on).
                     url = public_url(clip.key)
                     make_qr(url, clip.qr_file)
                     shared = Shared(video=clip.watermarked, url=url, qr=clip.qr_file)
-                    if self.kiosk is None:
-                        self._open_qr_window(shared)
-                    elif i == 0 and current is not None:
-                        self._kiosk_event(
-                            ks.Ev.VIDEO_READY,
-                            {"stamp": current.stamp, "url": url,
-                             "qr": clip.qr_file, "key": clip.key},
-                        )  # fmt: skip
+                    # Without the customer screen, every clip's QR gets a window.
+                    stamp: str | None = None
+                    if self.kiosk is not None and i == 0 and current is not None:
+                        stamp = current.stamp
+                    if self.kiosk is None or stamp is not None:
+                        waiting = (stamp, shared, clip.key)
+                        self._qr_after_upload[clip.watermarked] = waiting
                     link = f" Link (live after upload): {url}"
                 self.postprocessor.submit(clip)
             if not self.postprocessor.upload:
@@ -1726,9 +1738,26 @@ class LivestreamApp:
         logger.info(
             "Video %s available at %s (QR: %s)", shared.video, shared.url, shared.qr
         )
+        waiting = self._qr_after_upload.pop(shared.video, None)
+        if waiting is None:
+            return
+        stamp, qr, key = waiting
+        if stamp is None:
+            self._open_qr_window(qr)
+        else:
+            self._kiosk_event(
+                ks.Ev.VIDEO_READY,
+                {"stamp": stamp, "url": qr.url, "qr": qr.qr, "key": key},
+            )
 
     def _on_process_error(self, clip: Clip, error: Exception) -> None:
         self.status.set(f"Error processing {clip.original.name}: {error}")
+        waiting = self._qr_after_upload.pop(clip.watermarked, None)
+        if waiting is not None and waiting[0] is not None:
+            self._kiosk_event(
+                ks.Ev.NO_VIDEO,
+                {"stamp": waiting[0], "reason": f"processing failed: {error}"},
+            )
 
     # Customer screen ----------------------------------------------------------
     # Terms, questionnaire and QR after each recording (sw/kiosk). Its data is
@@ -1914,6 +1943,7 @@ class LivestreamApp:
             and not self._busy
             and not self._recording
             and self._takes.take is None  # the previous FPV take has finished
+            and self._ui_state is not us.UiState.TESTING  # a test records nothing
         )
 
     def _tpv_status_text(self) -> str:
@@ -2223,6 +2253,7 @@ class LivestreamApp:
         self._poll_ticks = 0
         self.motion_buttons: dict[str | None, tk.Button] = {}
         self.robot_button: tk.Button | None = None
+        self.test_button: tk.Button | None = None
         self.robot_status = tk.StringVar(master=self.root)
 
     def _build_motion_row(self, parent: ttk.Frame) -> None:
@@ -2294,6 +2325,18 @@ class LivestreamApp:
         elif state is us.UiState.FAULT:
             self._robot_event(us.Ev.FAULT_CLEARED)
 
+    def _on_test_button(self) -> None:
+        """Test motion: play the selected motion with no recording; Stop test
+        while it plays."""
+        if self._ui_state is us.UiState.TESTING:
+            self._robot_event(us.Ev.STOP_PRESSED)
+        elif self._ui_state is us.UiState.IDLE and self._test_allowed():
+            self._robot_event(us.Ev.TEST_PRESSED)
+
+    def _test_allowed(self) -> bool:
+        """Nothing else is using the camera or the take."""
+        return not (self._busy or self._recording or self._preroll_running())
+
     def _robot_context(self) -> us.Context:
         runner = self.motion_runner
         at_start, error = False, math.inf
@@ -2352,6 +2395,13 @@ class LivestreamApp:
             self._run_robot(
                 lambda: runner.run(arg),
                 lambda timing: (self._on_motion_done(timing), ev(us.Ev.MOTION_DONE)),
+                lambda e: ev(us.Ev.MOTION_FAILED, e),
+            )
+        elif kind is us.Act.TEST_RUN:
+            # Like RUN, but no take: no timing prints, no clip offset.
+            self._run_robot(
+                lambda: runner.run(arg),
+                lambda _: ev(us.Ev.MOTION_DONE),
                 lambda e: ev(us.Ev.MOTION_FAILED, e),
             )
         elif kind is us.Act.START_RECORDING:
@@ -2525,6 +2575,27 @@ class LivestreamApp:
             *us.MOTION_STATES,
         )
 
+    def _update_test_button(self) -> None:
+        if self.test_button is None:
+            return
+        if self._ui_state is us.UiState.TESTING:
+            self.test_button.config(
+                text="Stop test", bg="#c62828", fg="white", state="normal"
+            )
+            return
+        usable = (
+            self._ui_state is us.UiState.IDLE
+            and self._motion is not None
+            and self._test_allowed()
+            and self._robot_context().at_start
+        )
+        self.test_button.config(
+            text="Test motion",
+            bg="#6a1b9a" if usable else "#e0e0e0",
+            fg="white" if usable else "black",
+            state="normal" if usable else "disabled",
+        )
+
     def _update_robot_controls(self) -> None:
         if self.motion_runner is None or self._ui_state is us.UiState.CLOSED:
             return
@@ -2540,6 +2611,7 @@ class LivestreamApp:
                 disabledforeground="#9e9e9e" if ok else "#c62828",
                 state="normal" if can_change and ok else "disabled",
             )
+        self._update_test_button()
         if self.robot_button is None:
             return
         if state is us.UiState.MOVING_TO_START:

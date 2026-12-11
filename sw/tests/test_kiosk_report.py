@@ -43,15 +43,12 @@ def test_report_from_journal(tmp_path):
         (st.Ev.RECORDING_STARTED, start),
         st.Ev.RECORDING_STOPPED,
         (st.Ev.LANGUAGE, "en"),
-        (st.Ev.TERMS_ACCEPT, {**ALL_REQUIRED, "sns": True, "contact": True}),
+        (st.Ev.TERMS_ACCEPT, {**ALL_REQUIRED, "sns": True}),
         *answers(
             (20000, {"fair_price_plus": True}),
             (True, {}),
-            (True, {}),
             ("20s", {}),
-            (True, {}),
         ),  # fmt: skip
-        (st.Ev.CONTACT_SAVE, ("email", "Shop@Example.com", False)),
         (
             st.Ev.VIDEO_READY,
             {"stamp": "20261211_140000", "url": "u", "qr": "q", "key": "event/a.mp4"},
@@ -67,8 +64,22 @@ def test_report_from_journal(tmp_path):
         st.Ev.DECLINED_SURVEY,
         *answers((7000, {"fair_price_other": True}), (False, {})),
     )  # killed mid-survey: never closed
+    # A session from an earlier event, when the survey also asked these two
+    # questions and for a contact: the report still shows them.
+    journal.append("s3", "session_opened", stamp="20261211_142000")
+    journal.append(
+        "s3", "terms_answered", accepted=True,
+        consent={**ALL_REQUIRED, "contact": True},
+    )  # fmt: skip
+    journal.append("s3", "answer", q="visit_robot_studio", value=False, extra={})
+    journal.append("s3", "answer", q="business_interest", value=True, extra={})
+    journal.append(
+        "s3", "contact", contact={"kind": "email", "value": "shop@example.com"},
+        consent=True,
+    )  # fmt: skip
+    journal.append("s3", "session_closed", outcome="completed", record={})
     sessions = report.load_sessions([tmp_path])
-    assert [s["session"] for s in sessions] == ["s1", "s2"]
+    assert [s["session"] for s in sessions] == ["s1", "s2", "s3"]
     survey_csv, contacts_csv = report.write_reports(sessions, tmp_path / "out")
     with survey_csv.open(encoding="utf-8-sig") as f:
         rows = list(csv.DictReader(f))
@@ -77,21 +88,27 @@ def test_report_from_journal(tmp_path):
     assert rows[0]["fair_price_krw"] == "20000"
     assert rows[0]["fair_price_plus"] == "yes"
     assert rows[0]["consent_sns"] == "yes"
-    assert rows[0]["left_contact"] == "yes"
+    assert rows[0]["liked"] == "yes" and rows[0]["age_group"] == "20s"
+    assert rows[0]["left_contact"] == "no"
     assert rows[0]["clip_key"] == "event/a.mp4"
     assert "shop@example.com" not in survey_csv.read_text("utf-8-sig")
     assert rows[1]["outcome"] == "open"
     assert rows[1]["terms_accepted"] == "no"
     assert rows[1]["fair_price_krw"] == "7000"
-    assert rows[1]["visit_robot_studio"] == "no"
+    assert rows[1]["liked"] == "no"
+    assert rows[2]["visit_robot_studio"] == "no"
+    assert rows[2]["business_interest"] == "yes"
+    assert rows[2]["left_contact"] == "yes"
+    assert rows[2]["consent_contact"] == "yes"  # a consent no longer asked
+    assert rows[0]["consent_contact"] == ""
     with contacts_csv.open(encoding="utf-8-sig") as f:
         contacts = list(csv.DictReader(f))
     assert contacts == [
-        {"session": "s1", "started": contacts[0]["started"], "kind": "email",
+        {"session": "s3", "started": contacts[0]["started"], "kind": "email",
          "value": "shop@example.com", "business_interest": "yes"}
     ]  # fmt: skip
     text = report.summary(sessions)
-    assert "Sessions: 2" in text
-    assert "Accepted the terms: 1/2 (50%)" in text
+    assert "Sessions: 3" in text
+    assert "Accepted the terms: 2/3 (67%)" in text
     assert "Fair price: median" in text
-    assert "Customers per day: 2026-12-11 2" in text
+    assert "Customers per day: 2026-12-11 3" in text
