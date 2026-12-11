@@ -687,3 +687,85 @@ def test_failed_fpv_start_writes_no_manifest(make_app, tmp_path):
     pump(ui)
     assert ui._takes.take is None
     assert not list(tmp_path.rglob("*_take.json"))
+
+
+# -- test motion ----------------------------------------------------------------
+
+
+def test_test_motion_plays_the_motion_without_the_camera(make_app):
+    ui, controller, runner, log = make_app(motion="up_down_horizontal")
+    runner.at = (True, 0.0)
+    ui._update_controls()
+    assert ui.test_button.cget("text") == "Test motion"
+    assert str(ui.test_button.cget("state")) == "normal"
+    runner.hold.add("run")
+    before = list(log)
+    ui._on_test_button()
+    assert ui._ui_state is UiState.TESTING
+    assert ("run", "up_down_horizontal") in robot_calls(log)
+    # Nothing else may run while the robot plays the motion.
+    assert ui.test_button.cget("text") == "Stop test"
+    assert str(ui.record_button.cget("state")) == "disabled"
+    assert str(ui.robot_button.cget("state")) == "disabled"
+    assert all(str(b.cget("state")) == "disabled" for b in ui.motion_buttons.values())
+    runner.at = (False, 30.0)  # the arm ends at the motion's last pose
+    runner.resolve("run")
+    pump(ui)
+    assert ui._ui_state is UiState.IDLE
+    assert "Test of 'up_down_horizontal' done" in ui.robot_status.get()
+    new = log[len(before) :]
+    assert not [e for e in new if e[0] == "gopro"]  # no camera call at all
+    assert not [e for e in new if e[1] == "prepare"]
+    assert ui._takes.take is None and ui._motion_offset_s is None
+    # Back at the end pose: test again only after Move to Start.
+    assert str(ui.test_button.cget("state")) == "disabled"
+    assert ui.robot_button.cget("text") == "Move to Start"
+    assert str(ui.robot_button.cget("state")) == "normal"
+
+
+def test_test_motion_needs_the_arm_at_the_start(make_app):
+    ui, _, runner, log = make_app(motion="up_down_horizontal")
+    assert str(ui.test_button.cget("state")) == "disabled"  # runner.at is False
+    ui._on_test_button()
+    assert ui._ui_state is UiState.IDLE
+    assert ("run", "up_down_horizontal") not in robot_calls(log)
+
+
+def test_test_motion_is_disabled_without_a_motion(make_app):
+    ui, _, runner, _ = make_app()
+    runner.at = (True, 0.0)
+    ui._update_controls()
+    assert str(ui.test_button.cget("state")) == "disabled"
+
+
+def test_stop_test_stops_the_robot(make_app):
+    ui, _, runner, log = make_app(motion="up_down_horizontal")
+    runner.at = (True, 0.0)
+    runner.hold.add("run")
+    ui._on_test_button()
+    ui._on_test_button()  # now "Stop test"
+    assert ("stop",) in robot_calls(log)
+    assert ui._ui_state is UiState.TESTING  # until the run reports it ended
+    runner.resolve("run", error=MotionStopped("stopped"))
+    pump(ui)
+    assert ui._ui_state is UiState.IDLE
+
+
+def test_test_failure_with_a_fault_needs_clear_fault(make_app):
+    ui, controller, runner, log = make_app(motion="up_down_horizontal")
+    runner.at = (True, 0.0)
+    runner.hold.add("run")
+    ui._on_test_button()
+    runner.state = RunnerState.FAULT
+    runner.resolve("run", error=MotionError("motion did not start"))
+    pump(ui)
+    assert ui._ui_state is UiState.FAULT
+    assert ("stop",) in robot_calls(log)
+    assert "stop_recording" not in controller.pending
+    ui._on_robot_button()  # Clear fault
+    assert ui._ui_state is UiState.IDLE
+
+
+def test_no_test_button_without_a_robot(make_app):
+    ui, *_ = make_app(runner=None)
+    assert ui.test_button is None
