@@ -975,6 +975,12 @@ class LivestreamApp:
         )
         # Rendered clips waiting for their customer's consent, by take stamp.
         self._held: dict[str, list[Clip]] = {}
+        # Clips whose QR code is shown once their upload finishes, by watermarked
+        # path, with the take stamp (None: show it in the QR window instead of on
+        # the customer screen). The link is never shown before the video is in
+        # the bucket: a phone that opens it early gets the bucket's 404 page,
+        # saves it as "<name>.mp4.html", and the 404 stays in Cloudflare's cache.
+        self._qr_after_upload: dict[Path, tuple[str | None, Shared, str]] = {}
         # Check the bucket on startup only when uploads are enabled. In no-upload
         # mode, avoid requiring any R2 credentials at all.
         if upload:
@@ -1673,21 +1679,19 @@ class LivestreamApp:
             ]
             for i, clip in enumerate(clips):
                 if self.postprocessor.upload:
-                    # The link depends only on the bucket key, so the QR code is shown
-                    # now, before the watermarking and upload run. The link is live
-                    # once the upload finishes (after the customer's consent, when
-                    # the customer screen is on).
+                    # The link depends only on the bucket key, so the QR code is made
+                    # now; it is shown once the upload finishes (after the
+                    # customer's consent, when the customer screen is on).
                     url = public_url(clip.key)
                     make_qr(url, clip.qr_file)
                     shared = Shared(video=clip.watermarked, url=url, qr=clip.qr_file)
-                    if self.kiosk is None:
-                        self._open_qr_window(shared)
-                    elif i == 0 and current is not None:
-                        self._kiosk_event(
-                            ks.Ev.VIDEO_READY,
-                            {"stamp": current.stamp, "url": url,
-                             "qr": clip.qr_file, "key": clip.key},
-                        )  # fmt: skip
+                    # Without the customer screen, every clip's QR gets a window.
+                    stamp: str | None = None
+                    if self.kiosk is not None and i == 0 and current is not None:
+                        stamp = current.stamp
+                    if self.kiosk is None or stamp is not None:
+                        waiting = (stamp, shared, clip.key)
+                        self._qr_after_upload[clip.watermarked] = waiting
                     link = f" Link (live after upload): {url}"
                 self.postprocessor.submit(clip)
             if not self.postprocessor.upload:
@@ -1726,9 +1730,26 @@ class LivestreamApp:
         logger.info(
             "Video %s available at %s (QR: %s)", shared.video, shared.url, shared.qr
         )
+        waiting = self._qr_after_upload.pop(shared.video, None)
+        if waiting is None:
+            return
+        stamp, qr, key = waiting
+        if stamp is None:
+            self._open_qr_window(qr)
+        else:
+            self._kiosk_event(
+                ks.Ev.VIDEO_READY,
+                {"stamp": stamp, "url": qr.url, "qr": qr.qr, "key": key},
+            )
 
     def _on_process_error(self, clip: Clip, error: Exception) -> None:
         self.status.set(f"Error processing {clip.original.name}: {error}")
+        waiting = self._qr_after_upload.pop(clip.watermarked, None)
+        if waiting is not None and waiting[0] is not None:
+            self._kiosk_event(
+                ks.Ev.NO_VIDEO,
+                {"stamp": waiting[0], "reason": f"processing failed: {error}"},
+            )
 
     # Customer screen ----------------------------------------------------------
     # Terms, questionnaire and QR after each recording (sw/kiosk). Its data is

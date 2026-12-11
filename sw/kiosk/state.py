@@ -35,7 +35,6 @@ class Screen(enum.Enum):
     TERMS = "terms"
     DECLINED = "declined"
     SURVEY = "survey"
-    CONTACT = "contact"
     WAIT = "wait"
     QR = "qr"
     NO_VIDEO = "no_video"
@@ -65,8 +64,6 @@ class Ev(enum.Enum):
     ANSWER = "answer"  # arg: (value, extra dict)
     SKIP = "skip"
     BACK = "back"
-    CONTACT_SAVE = "contact_save"  # arg: (kind, value, consent)
-    CONTACT_SKIP = "contact_skip"
     QR_DONE = "qr_done"
 
 
@@ -105,8 +102,6 @@ class Session:
     consent: dict[str, bool] | None = None
     terms_accepted: bool | None = None  # None: not answered yet
     answers: dict[str, Any] = field(default_factory=dict)
-    contact: dict[str, str] | None = None
-    contact_consent: bool = False
     video: Video | None = None
     no_video: str | None = None  # why there is no video, if known
     abandoned: str | None = None  # why the customer stopped early, if they did
@@ -306,7 +301,7 @@ def transition(k: Kiosk, event: Event) -> tuple[Kiosk, list[Action]]:
             acts.append(_log(s, "timeout", screen=screen.value))
             k = _close(k, acts, f"abandoned:{screen.value}")
             return _go(k, Screen.WELCOME, acts), acts
-        if screen in (Screen.SURVEY, Screen.CONTACT) and s is not None:
+        if screen is Screen.SURVEY and s is not None:
             acts.append(_log(s, "timeout", screen=screen.value))
             k = _with_session(k, abandoned=screen.value)
             return _end_of_survey(k, acts), acts
@@ -355,12 +350,7 @@ def transition(k: Kiosk, event: Event) -> tuple[Kiosk, list[Action]]:
             )
             if accepted:
                 acts.append(Action(Act.RELEASE_UPLOAD, s.stamp))
-        k = _with_session(
-            k,
-            consent=consent,
-            terms_accepted=accepted,
-            contact_consent=consent.get("contact", False),
-        )
+        k = _with_session(k, consent=consent, terms_accepted=accepted)
         if accepted:
             if s.video is not None:
                 k = dataclasses.replace(k, last_video=s.video)
@@ -393,30 +383,9 @@ def transition(k: Kiosk, event: Event) -> tuple[Kiosk, list[Action]]:
             k = _with_session(k, answers=answers)
             if k.question + 1 < len(q.CHOICE_QUESTIONS):
                 return dataclasses.replace(k, question=k.question + 1), acts
-            return _go(k, Screen.CONTACT, acts), acts
+            return _end_of_survey(k, acts), acts
         if kind is Ev.BACK and k.question > 0:
             return dataclasses.replace(k, question=k.question - 1), acts
-        return k, acts
-
-    if screen is Screen.CONTACT:
-        if kind is Ev.CONTACT_SAVE:
-            contact_kind, value, consent = arg
-            consent = bool(consent) or s.contact_consent
-            if not consent or not q.contact_valid(contact_kind, value):
-                return k, acts
-            contact = {
-                "kind": contact_kind,
-                "value": q.normalize_contact(contact_kind, value),
-            }
-            acts.append(_log(s, "contact", contact=contact, consent=True))
-            k = _with_session(k, contact=contact, contact_consent=True)
-            return _end_of_survey(k, acts), acts
-        if kind is Ev.CONTACT_SKIP:
-            acts.append(_log(s, "contact", contact=None, consent=s.contact_consent))
-            return _end_of_survey(k, acts), acts
-        if kind is Ev.BACK:
-            last = len(q.CHOICE_QUESTIONS) - 1
-            return _go(k, Screen.SURVEY, acts, question=last), acts
         return k, acts
 
     if screen is Screen.QR and kind is Ev.QR_DONE:
@@ -434,8 +403,8 @@ def timeout_s(screen: Screen, idle_s: float, qr_s: float) -> float | None:
         Screen.TERMS: idle_s,
         Screen.DECLINED: idle_s,
         Screen.SURVEY: idle_s,
-        Screen.CONTACT: idle_s,
-        Screen.WAIT: 300.0,
+        # Render (up to 300 s waiting for the TPV clip) plus upload.
+        Screen.WAIT: 600.0,
         Screen.QR: qr_s,
         Screen.NO_VIDEO: 10.0,
         Screen.THANKS: 3.0,

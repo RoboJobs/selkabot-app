@@ -5,8 +5,8 @@ session is over. It is never placed on a particular monitor: move and resize
 it freely; it reopens where it was left.
 
 It only draws `state.Kiosk` and turns taps into events for the controller.
-Checkbox ticks, the keypad digits and the contact text are local until the
-customer confirms them. Everything is touch-driven: no system keyboard.
+Checkbox ticks and the keypad digits are local until the customer confirms
+them. Everything is touch-driven: no system keyboard.
 """
 
 from __future__ import annotations
@@ -43,8 +43,6 @@ DISABLED = "#c7c7cc"
 WRAP = 1120
 DEFAULT_SIZE = "1280x800"
 HIDDEN = (st.Screen.WELCOME, st.Screen.RECORDING)
-KEY_ROWS = ("1234567890", "qwertyuiop", "asdfghjkl", "zxcvbnm")
-KEY_EXTRA = ("@", ".", "_", "-", ".com")
 
 Send = Callable[[st.Ev, Any], None]
 
@@ -107,9 +105,6 @@ class KioskWindow:
         # Local input, reset whenever a new screen is drawn.
         self._ticks: dict[str, tk.BooleanVar] = {}
         self._digits = ""
-        self._contact_kind = q.EMAIL
-        self._contact_text = ""
-        self._contact_consent = tk.BooleanVar(master=self.window, value=False)
         self._keep_terms_for: str | None = None
         self._box_off, self._box_on = _box_images(self.window)
 
@@ -139,7 +134,6 @@ class KioskWindow:
             st.Screen.TERMS: self._terms,
             st.Screen.DECLINED: self._declined,
             st.Screen.SURVEY: self._survey,
-            st.Screen.CONTACT: self._contact,
             st.Screen.WAIT: self._wait,
             st.Screen.QR: self._qr,
             st.Screen.NO_VIDEO: self._no_video,
@@ -151,16 +145,11 @@ class KioskWindow:
         bar = tk.Frame(self._body, bg=BG)
         bar.pack(fill="x", padx=24, pady=(16, 0))
         if k.screen is st.Screen.SURVEY:
-            total = len(q.CHOICE_QUESTIONS) + 1
+            total = len(q.CHOICE_QUESTIONS)
             tk.Label(
                 bar, text=f"{k.question + 1} / {total}", font=self.f_body,
                 fg=MUTED, bg=BG,
             ).pack(side="left")  # fmt: skip
-        elif k.screen is st.Screen.CONTACT:
-            total = len(q.CHOICE_QUESTIONS) + 1
-            tk.Label(
-                bar, text=f"{total} / {total}", font=self.f_body, fg=MUTED, bg=BG
-            ).pack(side="left")
         other = "en" if k.lang == "ko" else "ko"
         self._button(
             bar, text("language_button", k.lang),
@@ -462,108 +451,6 @@ class KioskWindow:
                 small=True, light=True,
             ).pack(side="right")  # fmt: skip
         return footer
-
-    # Contact -----------------------------------------------------------------
-
-    def _contact(self, k: st.Kiosk) -> None:
-        lang = k.lang
-        session = k.session
-        consent_given = bool(session and session.contact_consent)
-        self._contact_text = ""
-        self._contact_kind = q.EMAIL
-        self._contact_consent.set(consent_given)
-        title = next(x for x in q.QUESTIONS if x.kind == q.CONTACT).title[lang]
-        tk.Label(
-            self._body, text=title, font=self.f_title, fg=FG, bg=BG,
-            wraplength=WRAP, justify="center",
-        ).pack(pady=(4, 8))  # fmt: skip
-
-        kinds = tk.Frame(self._body, bg=BG)
-        kinds.pack()
-        shown = tk.Label(
-            self._body, text="", font=self.f_title, fg=FG, bg=LIGHT, width=34,
-            anchor="w", padx=16, pady=6,
-        )  # fmt: skip
-        shown.pack(pady=8)
-        footer = tk.Frame(self._body, bg=BG)
-        footer.pack(side="bottom", fill="x", padx=40, pady=(4, 14))
-        save = self._button(footer, text("contact_save", lang), lambda: None)
-        kind_buttons: dict[str, tk.Button] = {}
-
-        def update() -> None:
-            prefix = "@" if self._contact_kind == q.INSTAGRAM else ""
-            shown.config(text=f"{prefix}{self._contact_text}▏")
-            ok = self._contact_consent.get() and q.contact_valid(
-                self._contact_kind, self._contact_text
-            )
-            save.config(state="normal" if ok else "disabled",
-                        bg=ACCENT if ok else DISABLED)  # fmt: skip
-            for name, button in kind_buttons.items():
-                active = name == self._contact_kind
-                button.config(bg=ACCENT if active else LIGHT,
-                              fg="white" if active else FG)  # fmt: skip
-
-        def choose(kind: str) -> None:
-            self._contact_kind = kind
-            update()
-
-        for kind, label in (
-            (q.EMAIL, "contact_email"),
-            (q.INSTAGRAM, "contact_instagram"),
-        ):
-            kind_buttons[kind] = self._button(
-                kinds, text(label, lang), lambda x=kind: choose(x), small=True
-            )
-            kind_buttons[kind].pack(side="left", padx=8)
-
-        def press(key: str) -> None:
-            if key == "⌫":
-                self._contact_text = self._contact_text[:-1]
-            elif len(self._contact_text) < 60:
-                self._contact_text += key
-            update()
-
-        board = tk.Frame(self._body, bg=BG)
-        board.pack(pady=2)
-        for r, row in enumerate((*KEY_ROWS, (*KEY_EXTRA, "⌫"))):
-            line = tk.Frame(board, bg=BG)
-            line.pack(pady=2)
-            for key in row:
-                button = self._button(
-                    line, key, lambda x=key: press(x), small=True, light=True,
-                    width=5 if len(key) > 1 else 3,
-                )  # fmt: skip
-                button.config(font=self.f_body, pady=6)
-                button.pack(side="left", padx=3)
-
-        if not consent_given:
-            tk.Checkbutton(
-                self._body, text=text("contact_consent", lang),
-                variable=self._contact_consent, command=update, font=self.f_small,
-                bg=BG, fg=FG, activebackground=BG, selectcolor=BG,
-                image=self._box_off, selectimage=self._box_on, compound="left",
-                indicatoron=False, relief="flat", offrelief="flat",
-                overrelief="flat", wraplength=1050, justify="left", bd=0,
-                highlightthickness=0, padx=6,
-            ).pack(pady=(6, 0))  # fmt: skip
-
-        def submit() -> None:
-            self._send(
-                st.Ev.CONTACT_SAVE,
-                (self._contact_kind, self._contact_text, self._contact_consent.get()),
-            )
-
-        save.config(command=submit)
-        self._button(
-            footer, text("back", lang), lambda: self._send(st.Ev.BACK, None),
-            small=True, light=True,
-        ).pack(side="left")  # fmt: skip
-        save.pack(side="right")
-        self._button(
-            footer, text("skip", lang), lambda: self._send(st.Ev.CONTACT_SKIP, None),
-            light=True,
-        ).pack(side="right", padx=16)  # fmt: skip
-        update()
 
     # QR ----------------------------------------------------------------------
 

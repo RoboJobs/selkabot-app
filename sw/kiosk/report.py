@@ -22,11 +22,16 @@ from sw.kiosk import questions as q
 from sw.kiosk.journal import DEFAULT_DATA_DIR, read_all, rebuild_sessions
 from sw.kiosk.strings import CONSENT_KEYS
 
+# Questions and consents no longer asked; kept as columns so older journals
+# still report them.
+RETIRED_QUESTIONS = ("visit_robot_studio", "business_interest")
+RETIRED_CONSENTS = ("contact",)
 ANSWER_COLUMNS = (
     "fair_price_krw",
     "fair_price_plus",
     "fair_price_other",
     *(question.id for question in q.CHOICE_QUESTIONS[1:]),
+    *RETIRED_QUESTIONS,
 )
 SURVEY_COLUMNS = (
     "session",
@@ -39,7 +44,7 @@ SURVEY_COLUMNS = (
     "survey_only",
     "language",
     "terms_accepted",
-    *(f"consent_{key}" for key in CONSENT_KEYS),
+    *(f"consent_{key}" for key in (*CONSENT_KEYS, *RETIRED_CONSENTS)),
     *ANSWER_COLUMNS,
     "left_contact",
     "clip_key",
@@ -87,7 +92,7 @@ def survey_row(rec: dict[str, Any]) -> dict[str, Any]:
         "qr_shown": bool(rec.get("qr_shown")),
         "no_video": rec.get("no_video"),
     }
-    for key in CONSENT_KEYS:
+    for key in (*CONSENT_KEYS, *RETIRED_CONSENTS):
         row[f"consent_{key}"] = consent.get(key)
     for column in ANSWER_COLUMNS:
         row[column] = answers.get(column)

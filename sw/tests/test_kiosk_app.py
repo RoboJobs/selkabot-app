@@ -227,9 +227,6 @@ def test_window_draws_every_screen_in_both_languages(root, ctl, tmp_path):
         for _ in range(len(st.q.CHOICE_QUESTIONS)):
             root.update()
             ctl.event(st.Ev.ANSWER, (True, {}))
-        assert ctl.state.screen is st.Screen.CONTACT
-        root.update()
-        ctl.event(st.Ev.CONTACT_SKIP)
         assert ctl.state.screen is st.Screen.QR
         root.update()
         ctl.event(st.Ev.QR_DONE)
@@ -314,7 +311,8 @@ def test_app_flow_record_consent_upload(root, tmp_path, monkeypatch):
         controller.resolve("download", [clip])
         pump(ui)
         assert ui._qr_window is None  # the QR goes to the customer screen instead
-        assert ui.kiosk.state.session.video.key == clip.key
+        # Not before the upload: an early scan would get the bucket's 404 page.
+        assert ui.kiosk.state.session.video is None
         ui.postprocessor.submit_job(lambda: None)
         for _ in range(50):
             pump(ui)
@@ -327,6 +325,7 @@ def test_app_flow_record_consent_upload(root, tmp_path, monkeypatch):
         ui.postprocessor._thread.join(5)
         pump(ui)
         assert uploads == [clip.key]
+        assert ui.kiosk.state.session.video.key == clip.key  # QR once uploaded
         events = journal_events(tmp_path)
         assert "session_opened" in events and "video" in events
     finally:
@@ -387,5 +386,73 @@ def test_min_height_follows_the_window_width(root, tmp_path, monkeypatch):
         assert root.minsize()[0] == narrow  # the width limit itself stays
         # Under the 1280x800 screen's room for the window's contents.
         assert wide_min < 700
+    finally:
+        ui._on_close()
+
+
+def _app_after_download(root, tmp_path, monkeypatch, kiosk: bool):
+    """An app whose take is recorded and downloaded; nothing is processed."""
+    from sw.tests.test_livestream_robot import FakeController, pump
+
+    monkeypatch.setattr(
+        l, "PreviewReader",
+        lambda *a, **k: type("P", (), {"start": lambda s: None, "stop": lambda s: None,
+                                       "latest_frame": lambda s: None})(),
+    )  # fmt: skip
+    monkeypatch.setattr(l, "sync_uploads", lambda *a, **k: None)
+    monkeypatch.setattr(l, "public_url", lambda key: f"https://v/{key}")
+    controller = FakeController(tmp_path, [])
+    ui = l.LivestreamApp(
+        root, controller, upload=True, folder="default", image="",
+        fadein_image="", fadeout_image="", config_file=tmp_path / "config.json",
+        kiosk=KioskConfig(enabled=True, data_dir=tmp_path / "data") if kiosk else None,
+    )  # fmt: skip
+    ui.postprocessor.submit = lambda clip: None  # processed by hand below
+    controller.resolve("connect", "GP-TEST")
+    pump(ui)
+    ui._on_record()
+    stamp = ui._takes.take.stamp
+    controller.resolve("start_recording", None)
+    pump(ui)
+    ui._on_record()
+    controller.resolve("stop_recording", l.StoppedRecording(["GX010001.MP4"]))
+    pump(ui)
+    base = f"{stamp}_fpv_GX010001"
+    clip_dir = tmp_path / "default"
+    clip = l.Clip(
+        clip_dir / f"{base}_original.mp4", clip_dir / f"{base}_watermarked.mp4",
+        clip_dir / f"{base}_qr.png", f"default/{base}_watermarked.mp4", [],
+        None, None,
+    )  # fmt: skip
+    controller.resolve("download", [clip])
+    pump(ui)
+    return ui, clip
+
+
+@pytest.mark.gui
+def test_failed_processing_ends_the_wait(root, tmp_path, monkeypatch):
+    ui, clip = _app_after_download(root, tmp_path, monkeypatch, kiosk=True)
+    try:
+        ui.kiosk.event(st.Ev.TERMS_ACCEPT, ALL_REQUIRED)
+        while ui.kiosk.state.screen is st.Screen.SURVEY:
+            ui.kiosk.event(st.Ev.SKIP)
+        assert ui.kiosk.state.screen is st.Screen.WAIT
+        ui._on_process_error(clip, RuntimeError("upload refused"))
+        assert ui.kiosk.state.screen is st.Screen.NO_VIDEO
+        assert ui.kiosk.state.session.video is None
+    finally:
+        ui._on_close()
+
+
+@pytest.mark.gui
+def test_qr_window_opens_once_uploaded(root, tmp_path, monkeypatch):
+    ui, clip = _app_after_download(root, tmp_path, monkeypatch, kiosk=False)
+    try:
+        assert clip.qr_file.exists() and ui._qr_window is None
+        ui._on_processed(
+            l.Shared(video=clip.watermarked, url=f"https://v/{clip.key}",
+                     qr=clip.qr_file)
+        )  # fmt: skip
+        assert ui._qr_window is not None and ui._qr_window.winfo_exists()
     finally:
         ui._on_close()
