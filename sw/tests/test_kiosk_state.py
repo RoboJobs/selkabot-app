@@ -220,12 +220,16 @@ def test_declined_back_returns_to_the_terms():
     assert consent_writes(acts)[0][2] == ACCEPTED
 
 
-def test_walking_away_from_the_terms_is_a_decline():
+def test_the_terms_never_time_out_the_operator_resets_them():
+    assert timeout_s(Screen.TERMS, 60, 90) is None
+    assert timeout_s(Screen.DECLINED, 60, 90) is None
     k = at_terms()
     k, acts = run(k, Ev.TIMEOUT)
+    assert k.screen is Screen.TERMS and not acts
+    k, acts = run(k, Ev.RESET)
     assert k.screen is Screen.WELCOME and k.session is None
     assert consent_writes(acts)[0][2] == DECLINED
-    assert logs(acts, "session_closed")[0][2]["outcome"] == "abandoned:terms"
+    assert logs(acts, "session_closed")[0][2]["outcome"] == "abandoned:operator_reset"
 
 
 def test_walking_away_mid_survey_keeps_answers_and_still_shows_the_qr():
@@ -331,7 +335,7 @@ def test_every_screen_change_is_logged():
 
 
 def test_timeouts():
-    assert timeout_s(Screen.TERMS, 60, 90) == 60
+    assert timeout_s(Screen.SURVEY, 60, 90) == 60
     assert timeout_s(Screen.QR, 60, 90) == 90
     assert timeout_s(Screen.RECORDING, 60, 90) is None
     assert timeout_s(Screen.WELCOME, 60, 90) is None

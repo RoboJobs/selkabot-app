@@ -94,16 +94,29 @@ def test_controller_journals_writes_consent_and_releases(ctl, tmp_path):
     assert "terms_answered" in events
 
 
-def test_idle_timer_declines_and_returns_to_welcome(ctl, tmp_path):
+def test_terms_wait_for_the_operator_and_the_survey_has_an_idle_timer(ctl, tmp_path):
     clip_dir = tmp_path / "videos"
     ctl.event(st.Ev.RECORDING_STARTED, {"id": "s1", "stamp": STAMP,
                                         "clip_dir": clip_dir})  # fmt: skip
     assert not ctl.timers.pending  # no timer while filming
     ctl.event(st.Ev.RECORDING_STOPPED)
+    assert not ctl.timers.pending  # the terms stay until answered or reset
+    ctl.event(st.Ev.TERMS_ACCEPT, ALL_REQUIRED)
     assert [ms for ms, _ in ctl.timers.pending.values()] == [60000]
     ctl.touched()
     assert len(ctl.timers.pending) == 1  # restarted, not doubled
     ctl.timers.fire()
+    assert ctl.state.screen is st.Screen.WAIT  # the answers so far are kept
+    data = consent.read_consent(consent.consent_path(clip_dir, STAMP))
+    assert data["status"] == consent.ACCEPTED
+
+
+def test_operator_reset_on_the_terms_declines(ctl, tmp_path):
+    clip_dir = tmp_path / "videos"
+    ctl.event(st.Ev.RECORDING_STARTED, {"id": "s1", "stamp": STAMP,
+                                        "clip_dir": clip_dir})  # fmt: skip
+    ctl.event(st.Ev.RECORDING_STOPPED)
+    ctl.event(st.Ev.RESET)
     assert ctl.state.screen is st.Screen.WELCOME
     data = consent.read_consent(consent.consent_path(clip_dir, STAMP))
     assert data["status"] == consent.DECLINED

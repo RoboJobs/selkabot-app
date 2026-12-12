@@ -350,7 +350,7 @@ def _transition(k: Kiosk, event: Event) -> tuple[Kiosk, list[Action]]:
             return _go(k, Screen.TERMS, acts), acts
         if screen is Screen.PREVIEW and k.playing:
             return k, acts  # never cut the video off
-        if screen in (Screen.TERMS, Screen.DECLINED, Screen.PREVIEW):
+        if screen is Screen.PREVIEW:
             acts.append(_log(s, "timeout", screen=screen.value))
             k = _close(k, acts, f"abandoned:{screen.value}")
             return _go(k, Screen.WELCOME, acts), acts
@@ -465,12 +465,12 @@ def timeout_s(
     """How long `screen` may stay without a touch; None for no timer."""
     if playing:
         return None  # the video plays to its end, however long it is
+    # TERMS and DECLINED have no timer: the consent screen stays until the
+    # customer answers or the operator resets it.
     return {
         # Render (up to 300 s waiting for the TPV clip).
         Screen.PROCESSING: 600.0,
         Screen.PREVIEW: idle_s,
-        Screen.TERMS: idle_s,
-        Screen.DECLINED: idle_s,
         Screen.SURVEY: idle_s,
         # Render (up to 300 s waiting for the TPV clip) plus upload.
         Screen.WAIT: 600.0,
