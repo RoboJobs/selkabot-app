@@ -1,6 +1,10 @@
 # Design: show the customer their video before the terms
 
 > Status: v2, 2026-12-12, decisions from the first review in §9.
+> Implemented 2026-12-12, phases 1-3 (`sw/kiosk/player.py`, `state.py`,
+> `window.py`, `controller.py`, `sw/livestream.py`). Turn it on with
+> `"preview": true` in the `kiosk` block. Still to do by hand: a dry run on
+> the touch screen.
 > Builds on `kiosk-consent-and-survey.md`.
 >
 > Goal: when the recording stops, the customer screen shows a "your Selkabot

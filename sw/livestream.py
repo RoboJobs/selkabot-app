@@ -124,6 +124,7 @@ MODE_AXIS_TITLES: dict[str, str] = {
 
 DEFAULT_OUTPUT_DIR = Path(__file__).resolve().parents[1] / "videos"
 DEFAULT_FOLDER = "default"
+NO_UPLOAD_REASON = "uploads are off (--no-upload)"
 DEFAULT_IMAGE = (
     ""  # Optional watermark, a file name in the current directory; "" means none
 )
@@ -198,6 +199,7 @@ class PostProcessor:
         on_error: Callable[[Clip, Exception], None],
         upload_gate: Callable[[Clip], bool] | None = None,
         on_held: Callable[[Clip], None] | None = None,
+        on_rendered: Callable[[Clip], None] | None = None,
     ) -> None:
         self.upload = upload
         self._events = events
@@ -207,6 +209,9 @@ class PostProcessor:
         # accepted the terms; until then it is handed to on_held (Tk thread).
         self._upload_gate = upload_gate
         self._on_held = on_held
+        # Told (Tk thread) as soon as clip.watermarked is rendered, before the
+        # upload: the customer screen plays it.
+        self._on_rendered = on_rendered
         self._jobs: queue.Queue[Callable[[], Any] | None] = queue.Queue()
         # Not a daemon thread: the process waits for queued jobs to finish before
         # exiting.
@@ -276,6 +281,8 @@ class PostProcessor:
                 shotcut_watermark.add_watermark(
                     clip.original, clip.watermarked, clip.watermarks, settings
                 )
+            if self._on_rendered is not None:
+                self._events.put(functools.partial(self._on_rendered, clip))
             shared = Shared(video=clip.watermarked)
             if self.upload and not self._upload_allowed(clip):
                 logger.info("Holding %s until its customer consents", clip.key)
@@ -972,6 +979,7 @@ class LivestreamApp:
                 else None
             ),
             on_held=self._on_upload_held,
+            on_rendered=self._on_clip_rendered,
         )
         # Rendered clips waiting for their customer's consent, by take stamp.
         self._held: dict[str, list[Clip]] = {}
@@ -981,6 +989,9 @@ class LivestreamApp:
         # the bucket: a phone that opens it early gets the bucket's 404 page,
         # saves it as "<name>.mp4.html", and the 404 stays in Cloudflare's cache.
         self._qr_after_upload: dict[Path, tuple[str | None, Shared, str]] = {}
+        # Clips the customer screen plays once rendered (preview on), by
+        # watermarked path, with the take stamp.
+        self._preview_for: dict[Path, str] = {}
         # Check the bucket on startup only when uploads are enabled. In no-upload
         # mode, avoid requiring any R2 credentials at all.
         if upload:
@@ -1685,7 +1696,10 @@ class LivestreamApp:
                 dataclasses.replace(c, slow_motion_percent=percent, exposure=exposure)
                 for c in clips
             ]
+            preview = self.kiosk is not None and self.kiosk.config.preview
             for i, clip in enumerate(clips):
+                if preview and i == 0 and current is not None:
+                    self._preview_for[clip.watermarked] = current.stamp
                 if self.postprocessor.upload:
                     # The link depends only on the bucket key, so the QR code is made
                     # now; it is shown once the upload finishes (after the
@@ -1702,8 +1716,9 @@ class LivestreamApp:
                         self._qr_after_upload[clip.watermarked] = waiting
                     link = f" Link (live after upload): {url}"
                 self.postprocessor.submit(clip)
-            if not self.postprocessor.upload:
-                self._kiosk_no_video(current, "uploads are off (--no-upload)")
+            if not self.postprocessor.upload and not (preview and clips):
+                # With the preview, told once the video is rendered and shown.
+                self._kiosk_no_video(current, NO_UPLOAD_REASON)
             if not clips:
                 self._kiosk_no_video(current, "nothing was downloaded")
             self.status.set(f"Watermarking {len(clips)} clip(s) in background…{link}")
@@ -1753,10 +1768,25 @@ class LivestreamApp:
     def _on_process_error(self, clip: Clip, error: Exception) -> None:
         self.status.set(f"Error processing {clip.original.name}: {error}")
         waiting = self._qr_after_upload.pop(clip.watermarked, None)
-        if waiting is not None and waiting[0] is not None:
+        preview_stamp = self._preview_for.pop(clip.watermarked, None)
+        stamp = waiting[0] if waiting is not None else None
+        stamp = stamp or preview_stamp
+        if stamp is not None:
             self._kiosk_event(
                 ks.Ev.NO_VIDEO,
-                {"stamp": waiting[0], "reason": f"processing failed: {error}"},
+                {"stamp": stamp, "reason": f"processing failed: {error}"},
+            )
+
+    def _on_clip_rendered(self, clip: Clip) -> None:
+        stamp = self._preview_for.pop(clip.watermarked, None)
+        if stamp is None:
+            return
+        self._kiosk_event(
+            ks.Ev.VIDEO_RENDERED, {"stamp": stamp, "path": clip.watermarked}
+        )
+        if not self.postprocessor.upload:
+            self._kiosk_event(
+                ks.Ev.NO_VIDEO, {"stamp": stamp, "reason": NO_UPLOAD_REASON}
             )
 
     # Customer screen ----------------------------------------------------------
@@ -1791,11 +1821,14 @@ class LivestreamApp:
         flow = _Flow(frame)
         flow.pack(fill="x")
         flow.add(ttk.Label(flow, textvariable=self.kiosk_status))
-        for label, event in (
+        buttons: list[tuple[str, ks.Ev | None]] = [
             ("New customer", None),
             ("Reset screen", ks.Ev.RESET),
             ("Show QR again", ks.Ev.SHOW_QR),
-        ):
+        ]
+        if config.preview:
+            buttons += [("Play video", ks.Ev.PLAY), ("Stop video", ks.Ev.STOP_PLAYER)]
+        for label, event in buttons:
             command = (
                 self._on_new_customer
                 if event is None
@@ -2713,6 +2746,7 @@ class LivestreamApp:
             self._robot_event(us.Ev.CLOSE)
         if self.kiosk is not None:
             self.kiosk.event(ks.Ev.CLOSE)
+            self.kiosk.player.stop()
             self.kiosk.journal.append(None, "app_closed")
         self.fpv_pane.stop()
         if self.tpv_pane is not None:
