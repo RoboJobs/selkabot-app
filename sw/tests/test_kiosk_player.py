@@ -2,7 +2,7 @@ import subprocess
 
 import pytest
 
-from sw.kiosk.player import VideoPlayer, vlc_command
+from sw.kiosk.player import VideoPlayer, player_env, vlc_command
 
 
 class FakeProc:
@@ -47,7 +47,7 @@ def make(clock, exits, procs):
         procs.append(FakeProc(cmd, **kw))
         return procs[-1]
 
-    return VideoPlayer(clock.schedule, lambda: exits.append(1), popen=popen)
+    return VideoPlayer(clock.schedule, exits.append, popen=popen)
 
 
 def test_vlc_plays_full_screen_and_exits_at_the_end():
@@ -68,7 +68,7 @@ def test_a_natural_exit_is_reported_once(video):
     assert not exits and clock.pending  # still playing: looks again later
     procs[0].code = 0
     clock.tick()
-    assert exits == [1] and not player.playing and not clock.pending
+    assert exits == [None] and not player.playing and not clock.pending
 
 
 def test_stop_and_replay_report_nothing_for_the_old_player(video):
@@ -105,8 +105,45 @@ def test_a_stuck_vlc_is_killed(video):
         def kill(self):
             self.code = -9
 
-    player = VideoPlayer(Clock().schedule, lambda: None, popen=Stuck)
+    player = VideoPlayer(Clock().schedule, lambda _error: None, popen=Stuck)
     player.play(video)
     proc = player._proc
     player.stop()
     assert proc.code == -9
+
+
+def test_a_vlc_that_crashes_is_reported_as_an_error(video):
+    clock, exits, procs = Clock(), [], []
+    player = make(clock, exits, procs)
+    player.play(video)
+    procs[0].code = 134  # SIGABRT: e.g. Qt could not start
+    clock.tick()
+    assert exits == ["VLC exited with code 134"]
+
+
+def test_vlc_does_not_get_opencvs_qt():
+    """opencv-python points Qt at its own bundled copy on import; VLC's Qt then
+    aborts before showing anything."""
+    cv2 = "/app/.venv/lib/python3.12/site-packages/cv2"
+    env = player_env({
+        "QT_QPA_PLATFORM_PLUGIN_PATH": f"{cv2}/qt/plugins",
+        "QT_QPA_FONTDIR": f"{cv2}/qt/fonts",
+        "LD_LIBRARY_PATH": f"{cv2}/../../lib64:/opt/lib",
+        "DISPLAY": ":0",
+    })  # fmt: skip
+    assert env == {"LD_LIBRARY_PATH": "/opt/lib", "DISPLAY": ":0"}
+    env = player_env({"LD_LIBRARY_PATH": f"{cv2}/../../lib64:", "QT_QPA_FONTDIR": "/f"})
+    assert env == {"QT_QPA_FONTDIR": "/f"}  # not opencv's: kept
+
+
+def test_the_app_starts_vlc_without_opencvs_qt(video, monkeypatch):
+    import cv2  # noqa: F401  (sets the variables, as in the app)
+
+    seen = {}
+
+    def popen(cmd, env=None, **_kw):
+        seen.update(env)
+        return FakeProc(cmd)
+
+    VideoPlayer(Clock().schedule, lambda _e: None, popen=popen).play(video)
+    assert not any("cv2" in v for v in seen.values())

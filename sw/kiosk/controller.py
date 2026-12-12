@@ -85,7 +85,7 @@ class KioskController:
         self.render: Callable[[st.Kiosk], None] | None = None
         self.player = player or VideoPlayer(
             schedule,
-            lambda: self.event(st.Ev.PLAYER_EXITED),
+            self._player_exited,
             screen=config.vlc_screen,
             extra_args=config.vlc_args,
         )
@@ -156,6 +156,11 @@ class KioskController:
             self._play(action.arg)
         elif action.kind is st.Act.STOP_PLAYER:
             self.player.stop()
+
+    def _player_exited(self, error: str | None) -> None:
+        if error:
+            self.player_error = error
+        self.event(st.Ev.PLAYER_EXITED, error)
 
     def _play(self, path: str) -> None:
         try:
