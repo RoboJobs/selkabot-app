@@ -271,6 +271,11 @@ def test_window_draws_the_loading_circle_and_the_preview(root, ctl, tmp_path):
         ctl.event(st.Ev.PLAYER_EXITED)
         root.update()
         assert ctl.state.screen is st.Screen.PREVIEW
+        replay = "다시 보기" if lang == "ko" else "Watch again"
+        next(b for b in _buttons(window.window) if b.cget("text") == replay).invoke()
+        assert ctl.state.playing  # the customer's own replay
+        ctl.event(st.Ev.PLAYER_EXITED)
+        root.update()
         continue_ = "계속" if lang == "ko" else "Continue"
         next(b for b in _buttons(window.window) if b.cget("text") == continue_).invoke()
         assert ctl.state.screen is st.Screen.TERMS

@@ -62,6 +62,7 @@ TEXTS: dict[str, dict[str, str]] = {
         EN: "When you have watched it, press Continue",
     },
     "preview_continue": {KO: "계속", EN: "Continue"},
+    "preview_replay": {KO: "다시 보기", EN: "Watch again"},
     "wait_title": {KO: "영상을 준비하고 있어요…", EN: "Preparing your video…"},
     "wait_sub": {KO: "잠시만 기다려 주세요", EN: "Just a moment"},
     "qr_title": {

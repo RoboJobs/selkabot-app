@@ -244,10 +244,16 @@ class KioskWindow:
 
     def _preview(self, k: st.Kiosk) -> None:
         box = self._centered(text("preview_title", k.lang), text("preview_sub", k.lang))
+        row = tk.Frame(box, bg=BG)
+        row.pack(pady=(48, 0))
         self._button(
-            box, text("preview_continue", k.lang),
+            row, text("preview_replay", k.lang),
+            lambda: self._send(st.Ev.PLAY, None), light=True, width=10,
+        ).pack(side="left", padx=12)  # fmt: skip
+        self._button(
+            row, text("preview_continue", k.lang),
             lambda: self._send(st.Ev.PREVIEW_DONE, None), width=10,
-        ).pack(pady=(48, 0))  # fmt: skip
+        ).pack(side="left", padx=12)  # fmt: skip
 
     def _wait(self, k: st.Kiosk) -> None:
         self._centered(text("wait_title", k.lang), text("wait_sub", k.lang))

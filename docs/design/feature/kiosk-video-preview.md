@@ -44,7 +44,8 @@ the consent file. While the consent is still `pending`, it hands the clip to
   on the local rendered file (`clip.watermarked`). It shows the same video the
   QR would link to, with fade-in, watermark and the two-camera cut. The
   operator controls playback (§3). When VLC exits, the customer is back on
-  the PREVIEW screen, which has one big button:
+  the PREVIEW screen, which has two big buttons:
+  - **다시 보기 / Watch again**: plays the video again from the beginning.
   - **계속 / Continue**: goes to TERMS. From there on, everything is as today.
 - If the render fails (`NO_VIDEO`) while on PROCESSING, the screen goes
   straight to TERMS. The session then runs as it does today when there is no
@@ -71,7 +72,7 @@ vlc --fullscreen --play-and-exit --no-video-title-show \
   `Space` pauses, `S` stops, `Esc` leaves full screen.
 - **Replay**: the operator's **Play video** button starts it again from the
   beginning; **Stop video** closes it (§5). The operator controls playback.
-  The customer only presses Continue.
+  The customer can also replay it with Watch again.
 - **When it ends**: `--play-and-exit` closes VLC at the end of the video, or
   when Stop is pressed. Then the PREVIEW screen with its buttons is visible
   again. No VLC window is left behind on the screen.
@@ -90,7 +91,7 @@ New screens `PROCESSING` and `PREVIEW`. New events and action:
 | Event / action | Arg | Meaning |
 |---|---|---|
 | `Ev.VIDEO_RENDERED` | `{stamp, path}` | the local rendered file exists |
-| `Ev.PLAY` | — | Play video (operator) |
+| `Ev.PLAY` | — | Watch again (customer) or Play video (operator) |
 | `Ev.PLAYER_EXITED` | — | VLC closed (end, stop, or killed) |
 | `Ev.PREVIEW_DONE` | — | Continue (customer) |
 | `Act.PLAY` | path | start VLC on the file |
@@ -177,7 +178,7 @@ show the real cost.
 Review of 2026-12-12:
 - Loading screen: a plain rotating circle, no GIF.
 - Only the operator controls playback (Play video / Stop video, plus VLC's
-  own controls). The customer screen has only **Continue**.
+  own controls). The customer screen has only **Continue** (Watch again was added the same day, see below).
 - Walking away on PREVIEW counts as abandoned: no consent, no upload.
   (Replaced on the same day, below.)
 - The video always plays full screen in VLC.
@@ -187,3 +188,6 @@ screen to the 60 s idle timer, and their takes were not uploaded (both were
 uploaded by hand). So no screen a person works through has a timer any more:
 video, terms, questionnaire, waiting for the upload and QR all wait for the
 customer or the operator's Reset screen.
+
+Also 2026-12-12: the customer can replay the video too, with **다시 보기 /
+Watch again** on the PREVIEW screen (same as the operator's Play video).
