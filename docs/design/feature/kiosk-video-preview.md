@@ -105,18 +105,19 @@ Transitions:
 - `PLAY` on PREVIEW → `Act.PLAY`, logs `preview_played` (counts replays).
 - `PREVIEW_DONE` on PREVIEW → `Act.STOP_PLAYER`, TERMS.
 - Leaving PREVIEW any other way (Start, New customer, Reset, window closed,
-  timeout, app close) adds `Act.STOP_PLAYER`.
+  app close) adds `Act.STOP_PLAYER`.
 - `VIDEO_READY` (after upload) is unchanged.
 
 Timeouts (`timeout_s`):
 
 - **PROCESSING**: 600 s, like WAIT today (the render may wait up to 300 s
   for the TPV clip). On timeout → TERMS, so the customer is never stuck.
-- **PREVIEW**: the idle timer runs only while VLC is **not** playing: a
-  2-minute video must not be cut off. While VLC runs, the controller holds
-  the timer. After `idle_timeout_s` with no touch and no player, the session
-  is closed as `abandoned:preview` (no consent, no upload), like walking away
-  from TERMS.
+- **No timer** on PREVIEW, TERMS, DECLINED, SURVEY, WAIT or QR (since
+  2026-12-12, see §9): they move at the customer's and operator's pace. The
+  operator's **Reset screen** ends a session; one that never accepted the
+  terms is then not uploaded. Only PROCESSING (600 s), NO_VIDEO (10 s) and
+  THANKS (3 s) still time out. The `qr_timeout_s` and `idle_timeout_s`
+  config keys are gone (old configs still load).
 
 ## 5. App changes (`sw/livestream.py`)
 
@@ -178,4 +179,11 @@ Review of 2026-12-12:
 - Only the operator controls playback (Play video / Stop video, plus VLC's
   own controls). The customer screen has only **Continue**.
 - Walking away on PREVIEW counts as abandoned: no consent, no upload.
+  (Replaced on the same day, below.)
 - The video always plays full screen in VLC.
+
+At the event, 2026-12-12: two customers who agreed out loud lost the terms
+screen to the 60 s idle timer, and their takes were not uploaded (both were
+uploaded by hand). So no screen a person works through has a timer any more:
+video, terms, questionnaire, waiting for the upload and QR all wait for the
+customer or the operator's Reset screen.

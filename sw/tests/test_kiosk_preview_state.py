@@ -116,14 +116,15 @@ def test_a_failed_render_goes_straight_to_the_terms():
     assert k.screen is Screen.TERMS and k.session.no_video == "x"
 
 
-def test_walking_away_from_the_preview_is_abandoned_and_not_uploaded():
+def test_the_preview_waits_for_the_operator_and_reset_is_not_uploaded():
     k, _ = at_preview()
-    k, acts = run(k, Ev.TIMEOUT)  # while the video plays: never cut off
-    assert k.screen is Screen.PREVIEW and not acts
     k, _ = run(k, Ev.PLAYER_EXITED)
     k, acts = run(k, Ev.TIMEOUT)
+    assert k.screen is Screen.PREVIEW and not acts
+    k, acts = run(k, Ev.RESET)
     assert k.screen is Screen.WELCOME and k.session is None
-    assert logs(acts, "session_closed")[0][2]["outcome"] == "abandoned:preview"
+    outcome = logs(acts, "session_closed")[0][2]["outcome"]
+    assert outcome == "abandoned:operator_reset"
     assert kinds(acts, Act.WRITE_CONSENT)[0][2] == DECLINED
 
 
@@ -157,6 +158,5 @@ def test_the_rest_of_the_session_is_unchanged():
 
 
 def test_preview_timeouts():
-    assert timeout_s(Screen.PROCESSING, 60, 90) == 600
-    assert timeout_s(Screen.PREVIEW, 60, 90) == 60
-    assert timeout_s(Screen.PREVIEW, 60, 90, playing=True) is None
+    assert timeout_s(Screen.PROCESSING) == 600
+    assert timeout_s(Screen.PREVIEW) is None

@@ -67,11 +67,11 @@ def journal_events(tmp_path):
 
 def test_kiosk_config_defaults_and_values(tmp_path):
     assert not kiosk_config(None).enabled
+    # Old configs with the removed timeout keys still load.
     cfg = kiosk_config(
         {"enabled": True, "data_dir": "~/x", "qr_timeout_s": 30, "idle_timeout_s": -1}
     )
     assert cfg.enabled and cfg.data_dir == Path.home() / "x"
-    assert cfg.qr_timeout_s == 30 and cfg.idle_timeout_s == 60
 
 
 # Controller --------------------------------------------------------------------
@@ -94,21 +94,23 @@ def test_controller_journals_writes_consent_and_releases(ctl, tmp_path):
     assert "terms_answered" in events
 
 
-def test_terms_wait_for_the_operator_and_the_survey_has_an_idle_timer(ctl, tmp_path):
+def test_no_timer_while_a_person_is_on_the_screen(ctl, tmp_path):
     clip_dir = tmp_path / "videos"
     ctl.event(st.Ev.RECORDING_STARTED, {"id": "s1", "stamp": STAMP,
                                         "clip_dir": clip_dir})  # fmt: skip
-    assert not ctl.timers.pending  # no timer while filming
     ctl.event(st.Ev.RECORDING_STOPPED)
-    assert not ctl.timers.pending  # the terms stay until answered or reset
     ctl.event(st.Ev.TERMS_ACCEPT, ALL_REQUIRED)
-    assert [ms for ms, _ in ctl.timers.pending.values()] == [60000]
-    ctl.touched()
-    assert len(ctl.timers.pending) == 1  # restarted, not doubled
+    for _ in range(len(st.q.CHOICE_QUESTIONS)):
+        assert not ctl.timers.pending
+        ctl.touched()
+        ctl.event(st.Ev.ANSWER, (True, {}))
+    ctl.event(st.Ev.VIDEO_READY, {"stamp": STAMP, "url": "https://u",
+                                  "qr": "/q.png", "key": "k"})  # fmt: skip
+    assert ctl.state.screen is st.Screen.QR and not ctl.timers.pending
+    ctl.event(st.Ev.QR_DONE)
+    assert [ms for ms, _ in ctl.timers.pending.values()] == [3000]  # thanks
     ctl.timers.fire()
-    assert ctl.state.screen is st.Screen.WAIT  # the answers so far are kept
-    data = consent.read_consent(consent.consent_path(clip_dir, STAMP))
-    assert data["status"] == consent.ACCEPTED
+    assert ctl.state.screen is st.Screen.WELCOME
 
 
 def test_operator_reset_on_the_terms_declines(ctl, tmp_path):
@@ -548,15 +550,15 @@ def test_preview_config():
     assert not cfg.preview and cfg.vlc_screen is None and cfg.vlc_args == ()
 
 
-def test_controller_plays_and_holds_the_timer_while_playing(tmp_path):
+def test_controller_plays_and_replays_the_video(tmp_path):
     player = FakePlayer()
     ctl = preview_ctl(tmp_path, player)
     to_preview(ctl, tmp_path)
     assert player.plays == ["/v/x.mp4"] and ctl.state.playing
-    assert not ctl.timers.pending  # no idle timeout while the video plays
+    assert not ctl.timers.pending
     assert "video playing" in ctl.status_text()
     ctl.event(st.Ev.PLAYER_EXITED)
-    assert ctl.timers.pending  # now the customer has idle_timeout_s
+    assert not ctl.timers.pending  # the preview waits for Continue or Reset
     ctl.event(st.Ev.PLAY)  # the operator's replay
     assert player.plays == ["/v/x.mp4"] * 2
     ctl.event(st.Ev.RESET)

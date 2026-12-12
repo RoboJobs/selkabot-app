@@ -348,20 +348,7 @@ def _transition(k: Kiosk, event: Event) -> tuple[Kiosk, list[Action]]:
         if screen is Screen.PROCESSING:
             acts.append(_log(s, "timeout", screen=screen.value))
             return _go(k, Screen.TERMS, acts), acts
-        if screen is Screen.PREVIEW and k.playing:
-            return k, acts  # never cut the video off
-        if screen is Screen.PREVIEW:
-            acts.append(_log(s, "timeout", screen=screen.value))
-            k = _close(k, acts, f"abandoned:{screen.value}")
-            return _go(k, Screen.WELCOME, acts), acts
-        if screen is Screen.SURVEY and s is not None:
-            acts.append(_log(s, "timeout", screen=screen.value))
-            k = _with_session(k, abandoned=screen.value)
-            return _end_of_survey(k, acts), acts
-        if screen is Screen.WAIT and s is not None:
-            acts.append(_log(s, "timeout", screen=screen.value))
-            return _thanks(k, acts), acts
-        if screen in (Screen.QR, Screen.NO_VIDEO):
+        if screen is Screen.NO_VIDEO:
             return _thanks(k, acts), acts
         if screen is Screen.THANKS:
             return _go(k, Screen.WELCOME, acts), acts
@@ -459,22 +446,16 @@ def _transition(k: Kiosk, event: Event) -> tuple[Kiosk, list[Action]]:
 # Timers, chosen by the app per screen -----------------------------------------
 
 
-def timeout_s(
-    screen: Screen, idle_s: float, qr_s: float, playing: bool = False
-) -> float | None:
-    """How long `screen` may stay without a touch; None for no timer."""
-    if playing:
-        return None  # the video plays to its end, however long it is
-    # TERMS and DECLINED have no timer: the consent screen stays until the
-    # customer answers or the operator resets it.
+def timeout_s(screen: Screen) -> float | None:
+    """How long `screen` may stay without a touch; None for no timer.
+
+    The screens a person works through (video, terms, survey, waiting for the
+    upload, QR) have no timer: they move at the customer's and operator's
+    pace, and the operator's Reset screen ends a session.
+    """
     return {
-        # Render (up to 300 s waiting for the TPV clip).
+        # A render that never reports back (it may wait 300 s for the TPV clip).
         Screen.PROCESSING: 600.0,
-        Screen.PREVIEW: idle_s,
-        Screen.SURVEY: idle_s,
-        # Render (up to 300 s waiting for the TPV clip) plus upload.
-        Screen.WAIT: 600.0,
-        Screen.QR: qr_s,
         Screen.NO_VIDEO: 10.0,
         Screen.THANKS: 3.0,
     }.get(screen)

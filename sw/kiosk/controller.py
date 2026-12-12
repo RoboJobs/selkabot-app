@@ -29,8 +29,6 @@ logger = logging.getLogger(__name__)
 class KioskConfig:
     enabled: bool = False
     data_dir: Path = DEFAULT_DATA_DIR
-    qr_timeout_s: float = 90.0
-    idle_timeout_s: float = 60.0
     # Show the rendered video full screen in VLC before the terms.
     preview: bool = False
     vlc_screen: int | None = None  # monitor number for full screen; None: VLC's
@@ -43,12 +41,6 @@ def kiosk_config(raw: Any) -> KioskConfig:
         return KioskConfig()
     default = KioskConfig()
 
-    def number(key: str, fallback: float) -> float:
-        value = raw.get(key, fallback)
-        if isinstance(value, bool) or not isinstance(value, (int, float)):
-            return fallback
-        return float(value) if value > 0 else fallback
-
     data_dir = raw.get("data_dir")
     screen = raw.get("vlc_screen")
     args = raw.get("vlc_args")
@@ -59,8 +51,6 @@ def kiosk_config(raw: Any) -> KioskConfig:
             if isinstance(data_dir, str) and data_dir
             else default.data_dir
         ),
-        qr_timeout_s=number("qr_timeout_s", default.qr_timeout_s),
-        idle_timeout_s=number("idle_timeout_s", default.idle_timeout_s),
         preview=raw.get("preview") is True,
         vlc_screen=(
             screen
@@ -193,12 +183,7 @@ class KioskController:
         if self._timer is not None:
             self._cancel(self._timer)
             self._timer = None
-        seconds = st.timeout_s(
-            self.state.screen,
-            self.config.idle_timeout_s,
-            self.config.qr_timeout_s,
-            playing=self.state.playing,
-        )
+        seconds = st.timeout_s(self.state.screen)
         if seconds is not None:
             self._timer = self._schedule(int(seconds * 1000), self._timed_out)
 
