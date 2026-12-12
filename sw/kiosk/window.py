@@ -42,6 +42,7 @@ LIGHT = "#f2f2f5"
 DISABLED = "#c7c7cc"
 WRAP = 1120
 DEFAULT_SIZE = "1280x800"
+SPIN_MS = 30
 HIDDEN = (st.Screen.WELCOME, st.Screen.RECORDING)
 
 Send = Callable[[st.Ev, Any], None]
@@ -131,6 +132,8 @@ class KioskWindow:
         self._body.pack(fill="both", expand=True)
         self._header(k)
         draw = {
+            st.Screen.PROCESSING: self._processing,
+            st.Screen.PREVIEW: self._preview,
             st.Screen.TERMS: self._terms,
             st.Screen.DECLINED: self._declined,
             st.Screen.SURVEY: self._survey,
@@ -204,6 +207,47 @@ class KioskWindow:
                 justify="center",
             ).pack()  # fmt: skip
         return box
+
+    def _processing(self, k: st.Kiosk) -> None:
+        box = tk.Frame(self._body, bg=BG)
+        box.place(relx=0.5, rely=0.45, anchor="center")
+        size, width = 140, 14
+        canvas = tk.Canvas(
+            box, width=size, height=size, bg=BG, highlightthickness=0, bd=0
+        )
+        canvas.pack(pady=(0, 36))
+        pad = width / 2 + 2
+        corners = (pad, pad, size - pad, size - pad)
+        canvas.create_oval(*corners, outline=LIGHT, width=width)
+        arc = canvas.create_arc(
+            *corners, start=90, extent=100, style="arc", outline=ACCENT, width=width
+        )
+        self._spin(canvas, arc, 90)
+        tk.Label(
+            box, text=text("processing_title", k.lang), font=self.f_huge, fg=FG,
+            bg=BG, wraplength=WRAP, justify="center",
+        ).pack(pady=(0, 16))  # fmt: skip
+        tk.Label(
+            box, text=text("processing_sub", k.lang), font=self.f_body, fg=MUTED,
+            bg=BG, wraplength=WRAP, justify="center",
+        ).pack()  # fmt: skip
+
+    def _spin(self, canvas: tk.Canvas, arc: int, start: int) -> None:
+        """Turn the loading circle's arc until its screen is gone."""
+        try:
+            if not canvas.winfo_exists():
+                return
+            canvas.itemconfigure(arc, start=start)
+        except tk.TclError:
+            return
+        self.window.after(SPIN_MS, self._spin, canvas, arc, (start - 12) % 360)
+
+    def _preview(self, k: st.Kiosk) -> None:
+        box = self._centered(text("preview_title", k.lang), text("preview_sub", k.lang))
+        self._button(
+            box, text("preview_continue", k.lang),
+            lambda: self._send(st.Ev.PREVIEW_DONE, None), width=10,
+        ).pack(pady=(48, 0))  # fmt: skip
 
     def _wait(self, k: st.Kiosk) -> None:
         self._centered(text("wait_title", k.lang), text("wait_sub", k.lang))

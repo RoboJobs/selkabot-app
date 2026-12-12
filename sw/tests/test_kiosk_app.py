@@ -235,6 +235,35 @@ def test_window_draws_every_screen_in_both_languages(root, ctl, tmp_path):
 
 
 @pytest.mark.gui
+def test_window_draws_the_loading_circle_and_the_preview(root, ctl, tmp_path):
+    from sw.kiosk.window import KioskWindow
+
+    window = KioskWindow(root, ctl.event, ctl.touched)
+    ctl.render = window.render
+    for lang in ("ko", "en"):
+        ctl.state = st.initial(preview=True)
+        window._key = None
+        window.render(ctl.state)
+        ctl.event(st.Ev.RECORDING_STARTED, {"id": f"s_{lang}", "stamp": STAMP,
+                                            "clip_dir": tmp_path})  # fmt: skip
+        ctl.event(st.Ev.LANGUAGE, lang)
+        ctl.event(st.Ev.RECORDING_STOPPED)
+        assert ctl.state.screen is st.Screen.PROCESSING
+        for _ in range(3):  # the circle turns
+            root.after(40)
+            root.update()
+        ctl.event(st.Ev.VIDEO_RENDERED, {"stamp": STAMP, "path": "/v/x.mp4"})
+        ctl.event(st.Ev.PLAYER_EXITED)
+        root.update()
+        assert ctl.state.screen is st.Screen.PREVIEW
+        continue_ = "계속" if lang == "ko" else "Continue"
+        next(b for b in _buttons(window.window) if b.cget("text") == continue_).invoke()
+        assert ctl.state.screen is st.Screen.TERMS
+        root.update()
+    window.destroy()
+
+
+@pytest.mark.gui
 def test_keypad_answers_the_price_question(root, ctl, tmp_path):
     from sw.kiosk.window import KioskWindow
 
