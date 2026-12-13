@@ -520,6 +520,7 @@ class GoProController:
         model: CameraModel | None = None,
         exclude_serial: str | None = None,
         beeps: str | None = None,
+        anti_flicker: str | None = None,
     ) -> None:
         self.output_dir = output_dir
         self.port = port
@@ -531,6 +532,7 @@ class GoProController:
                 serial=serial,
                 port=port,
                 beeps=beeps,
+                anti_flicker=anti_flicker,
             )
         )
         # The TPV camera's serial: with no FPV serial, the FPV camera is the one
@@ -2894,6 +2896,7 @@ def main() -> None:
             model=rig.fpv_model,
             exclude_serial=rig.tpv.spec.serial if rig.tpv else None,
             beeps=rig.fpv_beeps,
+            anti_flicker=rig.fpv_anti_flicker,
         ),
         upload=not args.no_upload,
         folder=folder,

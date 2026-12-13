@@ -20,6 +20,13 @@ from sw.camera.modes import ModeCatalog
 
 BEEP_LEVELS = ("off", "low", "medium", "high")
 
+# Anti-flicker: Open GoPro setting 134, the mains frequency of the lights the
+# camera films under. It keeps the auto exposure in step with the lights'
+# pulsing (twice the mains frequency), so lit ceilings do not flicker or band.
+# The HERO10 and HERO13 use the same setting and values.
+ANTI_FLICKER_SETTING = 134
+ANTI_FLICKER_OPTIONS = {"60Hz": 2, "50Hz": 3}
+
 
 @dataclass(frozen=True)
 class BeepSetting:

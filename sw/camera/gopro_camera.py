@@ -38,7 +38,7 @@ from open_gopro.models import constants, proto
 
 from sw.camera.clip_time import ClockSync
 from sw.camera.gopro_backend import GoProBackend
-from sw.camera.models import CameraModel
+from sw.camera.models import ANTI_FLICKER_OPTIONS, ANTI_FLICKER_SETTING, CameraModel
 from sw.camera.modes import ModeCatalog, VideoMode
 from sw.camera.take import ShutterTimes
 
@@ -65,6 +65,8 @@ class CameraSpec:
             None: the model's default.
         beeps: Beep volume set at connect, one of models.BEEP_LEVELS. None:
             keep the camera's own setting.
+        anti_flicker: Mains frequency set at connect, a key of
+            models.ANTI_FLICKER_OPTIONS. None: keep the camera's own setting.
     """
 
     role: str
@@ -75,6 +77,7 @@ class CameraSpec:
     preview: bool = True
     pause_preview_while_recording: bool | None = None
     beeps: str | None = None
+    anti_flicker: str | None = None
 
     @property
     def pauses_preview(self) -> bool:
@@ -215,6 +218,7 @@ class GoProCamera:
         await self._stop_preview()
         await self._sync_clock()
         await self._set_beeps()
+        await self._set_anti_flicker()
         _check(
             await gopro.http_command.load_preset_group(
                 group=proto.EnumPresetGroup.PRESET_GROUP_ID_VIDEO
@@ -444,6 +448,25 @@ class GoProCamera:
             )
         else:
             logger.info("%s beeps: %s", self.spec.label, used)
+
+    async def _set_anti_flicker(self) -> None:
+        """Set the anti-flicker frequency the spec asks for. Best effort, like
+        the beeps: a failure is only logged."""
+        frequency = self.spec.anti_flicker
+        if frequency is None:
+            return
+        option = ANTI_FLICKER_OPTIONS[frequency]
+        if await self._setting_value(ANTI_FLICKER_SETTING) == option:
+            logger.info("%s anti-flicker: %s (already set)", self.spec.label, frequency)
+            return
+        try:
+            _check(await HttpSetting(self.gopro, ANTI_FLICKER_SETTING).set(option))
+        except Exception:  # pylint: disable=broad-except
+            logger.warning(
+                "Could not set the anti-flicker of %s", self.spec.label, exc_info=True
+            )
+        else:
+            logger.info("%s anti-flicker: %s", self.spec.label, frequency)
 
     async def _setting_value(self, setting_id: int) -> Any:
         """The current value of a camera setting, or None if it cannot be read."""
