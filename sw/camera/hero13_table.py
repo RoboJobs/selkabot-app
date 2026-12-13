@@ -13,8 +13,9 @@ Verified on a HERO13 Black (firmware H24.01.02.10.00) with
   leveling needs HyperSmooth). A tripod camera does not need it.
 Digital zoom works in every row, but the camera reports it available only a
 moment after each mode change (see gopro_backend.ZOOM_SETTLE_S).
-1080p 30 fps SuperView (the default, for the wide tripod view) was added on
-2026-12-10 without zoom, as on the HERO10; it has not been probed yet.
+The default is 1080p 30 fps Wide (since 2026-12-13; it was SuperView before).
+1080p 30 fps SuperView was added on 2026-12-10 without zoom, as on the HERO10;
+it can still be picked, but it has not been probed yet.
 Re-run the probe after a firmware update and remove any row it rejects.
 
 Like sw/camera/hero10_table.py this module is data only.
@@ -69,7 +70,7 @@ LENS_ENUM: dict[str, VideoLens] = {
     LENS_SUPERVIEW: VideoLens.SUPERVIEW,
 }
 
-DEFAULT_MODE = VideoMode(RATIO_16_9, "1080", 30, LENS_SUPERVIEW, NO_ZOOM)
+DEFAULT_MODE = VideoMode(RATIO_16_9, "1080", 30, LENS_WIDE, NO_ZOOM)
 
 
 def zoom_supported(mode: VideoMode) -> bool:

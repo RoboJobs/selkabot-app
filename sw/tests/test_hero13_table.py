@@ -41,12 +41,13 @@ def test_zoom_follows_the_rows():
     assert t.zoom_supported(wide)
     assert t.zoom_max(wide) == t.ZOOM_MAX_PERCENT
     # SuperView has no digital zoom.
-    assert not t.zoom_supported(t.DEFAULT_MODE)
-    assert t.zoom_max(t.DEFAULT_MODE) == 0
+    superview = VideoMode("16:9", "1080", 30, "SuperView", 0)
+    assert not t.zoom_supported(superview)
+    assert t.zoom_max(superview) == 0
 
 
-def test_default_is_1080p_30_superview():
-    assert t.DEFAULT_MODE == VideoMode("16:9", "1080", 30, "SuperView", 0)
+def test_default_is_1080p_30_wide():
+    assert t.DEFAULT_MODE == VideoMode("16:9", "1080", 30, "Wide", 0)
 
 
 def test_superview_is_offered_at_1080p_30_only():
@@ -69,7 +70,7 @@ def test_state_check_uses_the_hero13_enums():
     state = {
         SettingId.VIDEO_RESOLUTION: t.RESOLUTION_ENUM[("16:9", "1080")],
         SettingId.FRAMES_PER_SECOND: t.FPS_ENUM[30],
-        SettingId.VIDEO_LENS: t.LENS_ENUM["SuperView"],
+        SettingId.VIDEO_LENS: t.LENS_ENUM["Wide"],
     }
     assert state_mismatches(mode, state, t) == ()
 
