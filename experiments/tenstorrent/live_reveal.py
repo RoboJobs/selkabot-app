@@ -72,13 +72,26 @@ NEGATIVE_PROMPT = (
 )
 
 
+def default_crop(width: int, height: int) -> list[int]:
+    """A square person crop (x, y, w, h) for a frame of this shape.
+
+    The offsets are the ones reviewed on real takes, as fractions of a 1920 px
+    long side: landscape 250 px from the left (full height, Codex's sample);
+    portrait 200 px from the top (full width, face in the upper third).
+    """
+    side = min(width, height)
+    if width > height:
+        return [min(round(width * 250 / 1920), width - side), 0, side, side]
+    return [0, min(round(height * 200 / 1920), height - side), side, side]
+
+
 class RevealPreparation:
     """A ProjectTransform for one clip; `root` holds its AI work files and cache.
 
     `clip` is a `sw.livestream.Clip`.
     """
 
-    def __init__(self, root: Path, clip: Any, crop: list[int]):
+    def __init__(self, root: Path, clip: Any, crop: list[int] | None = None):
         self.root, self.clip, self.crop = root, clip, crop
         self.success = False
 
@@ -154,6 +167,9 @@ class RevealPreparation:
             check=True,
         )
         image = Image.open(full).convert("RGB")
+        if self.crop is None:
+            self.crop = default_crop(image.width, image.height)
+            print(f"AI: default crop {self.crop} for {image.size}", flush=True)
         x, y, cw, ch = self.crop
         if min(x, y) < 0 or x + cw > image.width or y + ch > image.height:
             raise ValueError("Reviewed crop does not fit normalized frame")

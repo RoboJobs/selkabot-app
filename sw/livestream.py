@@ -184,11 +184,14 @@ class Clip:
     take_manifest: Path | None = None  # <stamp>_take.json of this clip's take
 
 
-def ai_reveal_transform(crop: list[int]) -> Callable[[Clip], ProjectTransform]:
+def ai_reveal_transform(
+    crop: list[int] | None = None,
+) -> Callable[[Clip], ProjectTransform]:
     """Per-clip P100a character reveal (experiments/tenstorrent/live_reveal.py).
 
-    `crop` is the reviewed person crop (x, y, w, h) in the normalized frame. The
-    AI work files go into `<watermarked stem>_ai/` next to the rendered video.
+    `crop` is the person crop (x, y, w, h) in the normalized frame; None picks a
+    square that fits the frame's shape. The AI work files go into
+    `<watermarked stem>_ai/` next to the rendered video.
     """
 
     def for_clip(clip: Clip) -> ProjectTransform:
@@ -985,6 +988,7 @@ class LivestreamApp:
         tpv: TpvConfig | None = None,
         preroll_keep_s: float = take.DEFAULT_PREROLL_KEEP_S,
         kiosk: KioskConfig | None = None,
+        ai_reveal: bool = False,
         ai_reveal_crop: list[int] | None = None,
         simulated_motion: str | None = None,
     ) -> None:
@@ -1013,7 +1017,7 @@ class LivestreamApp:
             ),
             on_held=self._on_upload_held,
             project_transform_for=(
-                ai_reveal_transform(ai_reveal_crop) if ai_reveal_crop else None
+                ai_reveal_transform(ai_reveal_crop) if ai_reveal else None
             ),
         )
         # Rendered clips waiting for their customer's consent, by take stamp.
@@ -2803,10 +2807,11 @@ def main() -> None:
         "--ai-crop",
         type=int,
         nargs=4,
-        default=[250, 0, 1080, 1080],
+        default=None,
         metavar=("X", "Y", "W", "H"),
-        help="Person crop in the normalized FPV frame for --ai-reveal "
-        "(default: 250 0 1080 1080)",
+        help="Person crop in the normalized FPV frame for --ai-reveal (default: "
+        "a square fitting the frame; portrait 0 200 1080 1080, landscape "
+        "250 0 1080 1080)",
     )
     parser.add_argument("--verbose", action="store_true", help="Enable debug logging")
     args = parser.parse_args()
@@ -2888,7 +2893,8 @@ def main() -> None:
         kiosk=None
         if args.no_kiosk
         else kiosk_config(_read_config(CONFIG_FILE).get("kiosk")),
-        ai_reveal_crop=args.ai_crop if args.ai_reveal else None,
+        ai_reveal=args.ai_reveal,
+        ai_reveal_crop=args.ai_crop,
         simulated_motion=simulated_motion,
     )
     root.mainloop()

@@ -83,7 +83,8 @@ uv run python -m sw.livestream --ai-reveal   # experimental P100a character reve
 
 `--ai-reveal` (off by default) adds a short P100a-generated armored-character
 insert between slowdowns in each rendered video; `--ai-crop X Y W H` sets the
-person crop (default `250 0 1080 1080`). It needs the Tenstorrent card and
+person crop (default: a square fitting the frame, `0 200 1080 1080` portrait,
+`250 0 1080 1080` landscape). It needs the Tenstorrent card and
 `/home/juan/repos/tt-metal`. If the AI step fails, the normal edit is rendered.
 The AI clip goes after a slowdown, so with `--no-robot` the edit is timed as if the
 saved `motion` (or `--sim-motion NAME`; `''` for none) had run from the pre-roll on.

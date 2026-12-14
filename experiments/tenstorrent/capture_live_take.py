@@ -44,7 +44,13 @@ def main():
         action="store_true",
         help="Submit the downloaded take to the AI-enabled PostProcessor",
     )
-    parser.add_argument("--crop", type=int, nargs=4, default=[250, 0, 1080, 1080])
+    parser.add_argument(
+        "--crop",
+        type=int,
+        nargs=4,
+        default=None,
+        help="x y w h; default: fits the frame shape",
+    )
     args = parser.parse_args()
     root = args.root.resolve()
     root.mkdir(parents=True, exist_ok=True)
@@ -261,8 +267,7 @@ def main():
                 "-m",
                 "experiments.tenstorrent.render_live_take",
                 str(root),
-                "--crop",
-                *map(str, args.crop),
+                *(["--crop", *map(str, args.crop)] if args.crop else []),
             ],
             check=True,
         )

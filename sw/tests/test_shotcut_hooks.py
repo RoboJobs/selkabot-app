@@ -206,6 +206,39 @@ def test_ai_reveal_works_next_to_the_rendered_video(tmp_path):
     assert prep.crop == [250, 0, 1080, 1080]
 
 
+@pytest.mark.parametrize(
+    ("size", "crop"),
+    [
+        ((1920, 1080), [250, 0, 1080, 1080]),  # the reviewed landscape crop
+        ((1080, 1920), [0, 200, 1080, 1080]),  # the reviewed portrait crop
+        ((1280, 720), [167, 0, 720, 720]),
+        ((720, 1280), [0, 133, 720, 720]),
+        ((1080, 1080), [0, 0, 1080, 1080]),
+    ],
+)
+def test_default_crop_fits_the_frame_shape(size, crop):
+    pytest.importorskip("cv2")
+    from experiments.tenstorrent.live_reveal import default_crop
+
+    assert default_crop(*size) == crop
+    x, y, w, h = crop
+    assert w == h and x + w <= size[0] and y + h <= size[1]
+
+
+def test_ai_reveal_without_a_crop_defers_to_the_frame(tmp_path):
+    pytest.importorskip("cv2")
+    clip = livestream.Clip(
+        original=tmp_path / "x_original.mp4",
+        watermarked=tmp_path / "x_watermarked.mp4",
+        qr_file=tmp_path / "x.png",
+        key="x_watermarked.mp4",
+        watermarks=[],
+        fadein_image=None,
+        fadeout_image=None,
+    )
+    assert livestream.ai_reveal_transform()(clip).crop is None
+
+
 def test_ai_reveal_prompt_does_not_describe_one_person():
     pytest.importorskip("cv2")
     from experiments.tenstorrent.live_reveal import PROMPT

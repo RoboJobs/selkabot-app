@@ -28,7 +28,13 @@ class LiveExperimentProcessor(PostProcessor):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("root", type=Path)
-    parser.add_argument("--crop", type=int, nargs=4, default=[250, 0, 1080, 1080])
+    parser.add_argument(
+        "--crop",
+        type=int,
+        nargs=4,
+        default=None,
+        help="x y w h; default: fits the frame shape",
+    )
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO)
     root = args.root.resolve()
