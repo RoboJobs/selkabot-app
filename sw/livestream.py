@@ -50,6 +50,7 @@ import threading
 import time
 import tkinter as tk
 from collections.abc import Callable, Coroutine
+from contextlib import AbstractContextManager, nullcontext
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -102,6 +103,7 @@ from sw.robot.schema import (
     load_motion_config,
     robot_settings_from_dict,
 )
+from sw.shotcut_hooks import ProjectTransform, project_transform
 from sw.sync_uploads import sync_uploads
 from sw.uploader import make_qr, public_url, upload_video
 
@@ -182,6 +184,26 @@ class Clip:
     take_manifest: Path | None = None  # <stamp>_take.json of this clip's take
 
 
+def ai_reveal_transform(
+    crop: list[int] | None = None,
+) -> Callable[[Clip], ProjectTransform]:
+    """Per-clip P100a character reveal (experiments/tenstorrent/live_reveal.py).
+
+    `crop` is the person crop (x, y, w, h) in the normalized frame; None picks a
+    square that fits the frame's shape. The AI work files go into
+    `<watermarked stem>_ai/` next to the rendered video.
+    """
+
+    def for_clip(clip: Clip) -> ProjectTransform:
+        # Imported here: it needs the P100a toolchain only when enabled.
+        from experiments.tenstorrent.live_reveal import RevealPreparation
+
+        root = clip.watermarked.with_name(clip.watermarked.stem + "_ai")
+        return RevealPreparation(root, clip, crop)
+
+    return for_clip
+
+
 class PostProcessor:
     """Watermarks, and optionally uploads, clips one at a time on a background thread.
 
@@ -198,6 +220,7 @@ class PostProcessor:
         on_error: Callable[[Clip, Exception], None],
         upload_gate: Callable[[Clip], bool] | None = None,
         on_held: Callable[[Clip], None] | None = None,
+        project_transform_for: Callable[[Clip], ProjectTransform] | None = None,
     ) -> None:
         self.upload = upload
         self._events = events
@@ -207,6 +230,9 @@ class PostProcessor:
         # accepted the terms; until then it is handed to on_held (Tk thread).
         self._upload_gate = upload_gate
         self._on_held = on_held
+        # Optional per-clip preparation of the Shotcut project just before melt
+        # runs (the P100a AI reveal). A failing preparation keeps the base edit.
+        self._project_transform_for = project_transform_for
         self._jobs: queue.Queue[Callable[[], Any] | None] = queue.Queue()
         # Not a daemon thread: the process waits for queued jobs to finish before
         # exiting.
@@ -272,10 +298,11 @@ class PostProcessor:
                 slow_motion_percent=clip.slow_motion_percent,
                 exposure=clip.exposure,
             )
-            if not self._try_two_camera(clip, settings):
-                shotcut_watermark.add_watermark(
-                    clip.original, clip.watermarked, clip.watermarks, settings
-                )
+            with self._preparation(clip):
+                if not self._try_two_camera(clip, settings):
+                    shotcut_watermark.add_watermark(
+                        clip.original, clip.watermarked, clip.watermarks, settings
+                    )
             shared = Shared(video=clip.watermarked)
             if self.upload and not self._upload_allowed(clip):
                 logger.info("Holding %s until its customer consents", clip.key)
@@ -295,6 +322,17 @@ class PostProcessor:
             self._events.put(functools.partial(self._on_error, clip, e))
         else:
             self._events.put(functools.partial(self._on_done, shared))
+
+    def _preparation(self, clip: Clip) -> AbstractContextManager[None]:
+        """Scope this clip's project transform, if any, to its render."""
+        if self._project_transform_for is None:
+            return nullcontext()
+        try:
+            transform = self._project_transform_for(clip)
+        except Exception:  # pylint: disable=broad-except
+            logger.exception("No project preparation for %s", clip.original.name)
+            return nullcontext()
+        return project_transform(transform)
 
     def _upload_allowed(self, clip: Clip) -> bool:
         if self._upload_gate is None:
@@ -950,6 +988,9 @@ class LivestreamApp:
         tpv: TpvConfig | None = None,
         preroll_keep_s: float = take.DEFAULT_PREROLL_KEEP_S,
         kiosk: KioskConfig | None = None,
+        ai_reveal: bool = False,
+        ai_reveal_crop: list[int] | None = None,
+        simulated_motion: str | None = None,
     ) -> None:
         self.root = root
         self.controller = controller
@@ -960,6 +1001,9 @@ class LivestreamApp:
         self.flash_enabled = flash_enabled
         self.fades_enabled = fades_enabled
         self._events: queue.Queue[Callable[[], None]] = queue.Queue()
+        # Without a robot, the edit (slowdowns, two-camera plan) can still be
+        # timed as if this motion had run from the pre-roll on. Nothing moves.
+        self._simulated_motion = simulated_motion if motion_runner is None else None
         kiosk_on = kiosk is not None and kiosk.enabled
         self.postprocessor = PostProcessor(
             upload,
@@ -972,6 +1016,9 @@ class LivestreamApp:
                 else None
             ),
             on_held=self._on_upload_held,
+            project_transform_for=(
+                ai_reveal_transform(ai_reveal_crop) if ai_reveal else None
+            ),
         )
         # Rendered clips waiting for their customer's consent, by take stamp.
         self._held: dict[str, list[Clip]] = {}
@@ -1648,11 +1695,12 @@ class LivestreamApp:
             logger.info(
                 "Motion start not measured; assuming the pre-roll %.3f s", offset
             )
+        motion = self._motion or self._simulated_motion
         current = self._takes.take
         if current is not None:
             current.fpv.stop = stopped.stop
             current.fpv.files = [take.TakeFile(f) for f in camera_files]
-            current.motion = self._motion
+            current.motion = motion
             current.motion_offset_s = offset
             self._takes.save()
         if not camera_files:
@@ -1719,7 +1767,7 @@ class LivestreamApp:
             self.controller.download(
                 camera_files,
                 progress,
-                self._motion,
+                motion,
                 offset,
                 stamp=current.stamp if current is not None else None,
                 take_manifest=current.manifest_path if current is not None else None,
@@ -2809,6 +2857,34 @@ def main() -> None:
         action="store_true",
         help="No customer screen (terms, survey, QR); show the QR on this screen",
     )
+    parser.add_argument(
+        "--sim-motion",
+        default=None,
+        metavar="NAME",
+        help=(
+            "With --no-robot, edit the video as if this motion had run (its "
+            "slowdowns and two-camera timing). Default: the saved 'motion' in "
+            "the config file; pass '' for none"
+        ),
+    )
+    parser.add_argument(
+        "--ai-reveal",
+        action="store_true",
+        help=(
+            "Insert a P100a-generated character reveal into each rendered video "
+            "(experimental; needs the Tenstorrent card and tt-metal)"
+        ),
+    )
+    parser.add_argument(
+        "--ai-crop",
+        type=int,
+        nargs=4,
+        default=None,
+        metavar=("X", "Y", "W", "H"),
+        help="Person crop in the normalized FPV frame for --ai-reveal (default: "
+        "a square fitting the frame; portrait 0 200 1080 1080, landscape "
+        "250 0 1080 1080)",
+    )
     parser.add_argument("--verbose", action="store_true", help="Enable debug logging")
     args = parser.parse_args()
 
@@ -2850,6 +2926,14 @@ def main() -> None:
                 settings = dataclasses.replace(settings, ip=args.robot_ip)
             motions, broken = load_motions(MOTIONS_DIR)
             runner = MotionRunner.for_robot(settings, motions)
+    simulated_motion = None
+    if args.no_robot:
+        name = motion if args.sim_motion is None else args.sim_motion
+        if name and (MOTIONS_DIR / name).is_dir():
+            simulated_motion = name
+            logger.info("No robot: editing videos as if %r had run", name)
+        elif name:
+            logger.warning("No motion %r in %s; no simulated motion", name, MOTIONS_DIR)
     root = tk.Tk()
     LivestreamApp(
         root,
@@ -2881,6 +2965,9 @@ def main() -> None:
         kiosk=None
         if args.no_kiosk
         else kiosk_config(_read_config(CONFIG_FILE).get("kiosk")),
+        ai_reveal=args.ai_reveal,
+        ai_reveal_crop=args.ai_crop,
+        simulated_motion=simulated_motion,
     )
     root.mainloop()
 

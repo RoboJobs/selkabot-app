@@ -1,0 +1,212 @@
+[
+  {
+    "job": "82-anime",
+    "frame": 1,
+    "seconds": 47.89958646800005,
+    "cpu_seconds": 49.373512076000004,
+    "outside_crop_mask_max_difference": 0
+  },
+  {
+    "job": "82-anime",
+    "frame": 2,
+    "seconds": 2.640445257002284,
+    "cpu_seconds": 2.630677546000001,
+    "outside_crop_mask_max_difference": 0
+  },
+  {
+    "job": "82-anime",
+    "frame": 3,
+    "seconds": 2.627576352999313,
+    "cpu_seconds": 2.6420165749999995,
+    "outside_crop_mask_max_difference": 0
+  },
+  {
+    "job": "82-armor",
+    "frame": 1,
+    "seconds": 2.9567063719987345,
+    "cpu_seconds": 2.9715309240000067,
+    "outside_crop_mask_max_difference": 0
+  },
+  {
+    "job": "82-armor",
+    "frame": 2,
+    "seconds": 2.9576445429993328,
+    "cpu_seconds": 2.975018158999987,
+    "outside_crop_mask_max_difference": 0
+  },
+  {
+    "job": "82-armor",
+    "frame": 3,
+    "seconds": 2.957698383997922,
+    "cpu_seconds": 2.97439134599999,
+    "outside_crop_mask_max_difference": 0
+  },
+  {
+    "job": "GamiphyAI-anime",
+    "frame": 1,
+    "seconds": 2.63046156999917,
+    "cpu_seconds": 2.6438680629999993,
+    "outside_crop_mask_max_difference": 0
+  },
+  {
+    "job": "GamiphyAI-anime",
+    "frame": 2,
+    "seconds": 2.6277295849977236,
+    "cpu_seconds": 2.6448342039999915,
+    "outside_crop_mask_max_difference": 0
+  },
+  {
+    "job": "GamiphyAI-anime",
+    "frame": 3,
+    "seconds": 2.62829913799942,
+    "cpu_seconds": 2.6446072099999895,
+    "outside_crop_mask_max_difference": 0
+  },
+  {
+    "job": "GamiphyAI-armor",
+    "frame": 1,
+    "seconds": 3.210425672998099,
+    "cpu_seconds": 2.9715219440000027,
+    "outside_crop_mask_max_difference": 0
+  },
+  {
+    "job": "GamiphyAI-armor",
+    "frame": 2,
+    "seconds": 2.959725647000596,
+    "cpu_seconds": 2.9710223869999766,
+    "outside_crop_mask_max_difference": 0
+  },
+  {
+    "job": "GamiphyAI-armor",
+    "frame": 3,
+    "seconds": 2.9641692449986294,
+    "cpu_seconds": 2.9699519749999865,
+    "outside_crop_mask_max_difference": 0
+  },
+  {
+    "job": "GX012198-anime",
+    "frame": 1,
+    "seconds": 2.6305570129989064,
+    "cpu_seconds": 2.6456801390000066,
+    "outside_crop_mask_max_difference": 0
+  },
+  {
+    "job": "GX012198-anime",
+    "frame": 2,
+    "seconds": 2.6305874829995446,
+    "cpu_seconds": 2.6436983870000006,
+    "outside_crop_mask_max_difference": 0
+  },
+  {
+    "job": "GX012198-anime",
+    "frame": 3,
+    "seconds": 2.8781709789982415,
+    "cpu_seconds": 2.662626958000004,
+    "outside_crop_mask_max_difference": 0
+  },
+  {
+    "job": "GX012198-armor",
+    "frame": 1,
+    "seconds": 2.958270873001311,
+    "cpu_seconds": 2.978409782,
+    "outside_crop_mask_max_difference": 0
+  },
+  {
+    "job": "GX012198-armor",
+    "frame": 2,
+    "seconds": 2.957117353002104,
+    "cpu_seconds": 2.9747806300000263,
+    "outside_crop_mask_max_difference": 0
+  },
+  {
+    "job": "GX012198-armor",
+    "frame": 3,
+    "seconds": 2.9566513009995106,
+    "cpu_seconds": 2.976788214999999,
+    "outside_crop_mask_max_difference": 0
+  },
+  {
+    "job": "GX012206-anime",
+    "frame": 1,
+    "seconds": 2.62882461800109,
+    "cpu_seconds": 2.6456770679999977,
+    "outside_crop_mask_max_difference": 0
+  },
+  {
+    "job": "GX012206-anime",
+    "frame": 2,
+    "seconds": 2.6287350120001065,
+    "cpu_seconds": 2.644742758999996,
+    "outside_crop_mask_max_difference": 0
+  },
+  {
+    "job": "GX012206-anime",
+    "frame": 3,
+    "seconds": 2.628350364997459,
+    "cpu_seconds": 2.643436756,
+    "outside_crop_mask_max_difference": 0
+  },
+  {
+    "job": "GX012206-armor",
+    "frame": 1,
+    "seconds": 2.9577045909973094,
+    "cpu_seconds": 2.9771474289999844,
+    "outside_crop_mask_max_difference": 0
+  },
+  {
+    "job": "GX012206-armor",
+    "frame": 2,
+    "seconds": 2.9583779070017044,
+    "cpu_seconds": 2.976916168999992,
+    "outside_crop_mask_max_difference": 0
+  },
+  {
+    "job": "GX012206-armor",
+    "frame": 3,
+    "seconds": 2.95765381000092,
+    "cpu_seconds": 2.9484116769999957,
+    "outside_crop_mask_max_difference": 0
+  },
+  {
+    "job": "GX012211-anime",
+    "frame": 1,
+    "seconds": 2.631695404998027,
+    "cpu_seconds": 2.649478651999999,
+    "outside_crop_mask_max_difference": 0
+  },
+  {
+    "job": "GX012211-anime",
+    "frame": 2,
+    "seconds": 2.630050225001469,
+    "cpu_seconds": 2.6481706910000185,
+    "outside_crop_mask_max_difference": 0
+  },
+  {
+    "job": "GX012211-anime",
+    "frame": 3,
+    "seconds": 2.633893727001123,
+    "cpu_seconds": 2.6492373149999935,
+    "outside_crop_mask_max_difference": 0
+  },
+  {
+    "job": "GX012211-armor",
+    "frame": 1,
+    "seconds": 2.9565920870008995,
+    "cpu_seconds": 2.9786059969999883,
+    "outside_crop_mask_max_difference": 0
+  },
+  {
+    "job": "GX012211-armor",
+    "frame": 2,
+    "seconds": 2.9567977340011566,
+    "cpu_seconds": 2.977360052999984,
+    "outside_crop_mask_max_difference": 0
+  },
+  {
+    "job": "GX012211-armor",
+    "frame": 3,
+    "seconds": 2.9608307579983375,
+    "cpu_seconds": 2.9789331230000187,
+    "outside_crop_mask_max_difference": 0
+  }
+]

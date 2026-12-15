@@ -1,0 +1,32 @@
+[
+  {
+    "case": "GX012554",
+    "frame": 1,
+    "retained_mask_fraction": 0.9609323703217334
+  },
+  {
+    "case": "GX012554",
+    "frame": 2,
+    "retained_mask_fraction": 0.9774877650897227
+  },
+  {
+    "case": "GX012475",
+    "frame": 1,
+    "retained_mask_fraction": 0.992955135335558
+  },
+  {
+    "case": "GX012475",
+    "frame": 2,
+    "retained_mask_fraction": 0.9936779471922648
+  },
+  {
+    "case": "GX012481",
+    "frame": 1,
+    "retained_mask_fraction": 0.9671448093959347
+  },
+  {
+    "case": "GX012481",
+    "frame": 2,
+    "retained_mask_fraction": 0.9673680657139642
+  }
+]

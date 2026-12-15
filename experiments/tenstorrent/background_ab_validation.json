@@ -1,0 +1,250 @@
+{
+  "frames": 48,
+  "paired_input_checks": true,
+  "transparent_alpha_checks": true,
+  "background_composite_checks": [
+    {
+      "job": "GX012523-fantasy-original",
+      "frame": 1,
+      "outside_mask_equal": true
+    },
+    {
+      "job": "GX012523-fantasy-original",
+      "frame": 2,
+      "outside_mask_equal": true
+    },
+    {
+      "job": "GX012523-fantasy-neutral",
+      "frame": 1,
+      "outside_mask_equal": true
+    },
+    {
+      "job": "GX012523-fantasy-neutral",
+      "frame": 2,
+      "outside_mask_equal": true
+    },
+    {
+      "job": "GX012523-bold-original",
+      "frame": 1,
+      "outside_mask_equal": true
+    },
+    {
+      "job": "GX012523-bold-original",
+      "frame": 2,
+      "outside_mask_equal": true
+    },
+    {
+      "job": "GX012523-bold-neutral",
+      "frame": 1,
+      "outside_mask_equal": true
+    },
+    {
+      "job": "GX012523-bold-neutral",
+      "frame": 2,
+      "outside_mask_equal": true
+    },
+    {
+      "job": "GX012515-fantasy-original",
+      "frame": 1,
+      "outside_mask_equal": true
+    },
+    {
+      "job": "GX012515-fantasy-original",
+      "frame": 2,
+      "outside_mask_equal": true
+    },
+    {
+      "job": "GX012515-fantasy-neutral",
+      "frame": 1,
+      "outside_mask_equal": true
+    },
+    {
+      "job": "GX012515-fantasy-neutral",
+      "frame": 2,
+      "outside_mask_equal": true
+    },
+    {
+      "job": "GX012515-bold-original",
+      "frame": 1,
+      "outside_mask_equal": true
+    },
+    {
+      "job": "GX012515-bold-original",
+      "frame": 2,
+      "outside_mask_equal": true
+    },
+    {
+      "job": "GX012515-bold-neutral",
+      "frame": 1,
+      "outside_mask_equal": true
+    },
+    {
+      "job": "GX012515-bold-neutral",
+      "frame": 2,
+      "outside_mask_equal": true
+    },
+    {
+      "job": "GX012475-fantasy-original",
+      "frame": 1,
+      "outside_mask_equal": true
+    },
+    {
+      "job": "GX012475-fantasy-original",
+      "frame": 2,
+      "outside_mask_equal": true
+    },
+    {
+      "job": "GX012475-fantasy-neutral",
+      "frame": 1,
+      "outside_mask_equal": true
+    },
+    {
+      "job": "GX012475-fantasy-neutral",
+      "frame": 2,
+      "outside_mask_equal": true
+    },
+    {
+      "job": "GX012475-bold-original",
+      "frame": 1,
+      "outside_mask_equal": true
+    },
+    {
+      "job": "GX012475-bold-original",
+      "frame": 2,
+      "outside_mask_equal": true
+    },
+    {
+      "job": "GX012475-bold-neutral",
+      "frame": 1,
+      "outside_mask_equal": true
+    },
+    {
+      "job": "GX012475-bold-neutral",
+      "frame": 2,
+      "outside_mask_equal": true
+    },
+    {
+      "job": "GX012486-fantasy-original",
+      "frame": 1,
+      "outside_mask_equal": true
+    },
+    {
+      "job": "GX012486-fantasy-original",
+      "frame": 2,
+      "outside_mask_equal": true
+    },
+    {
+      "job": "GX012486-fantasy-neutral",
+      "frame": 1,
+      "outside_mask_equal": true
+    },
+    {
+      "job": "GX012486-fantasy-neutral",
+      "frame": 2,
+      "outside_mask_equal": true
+    },
+    {
+      "job": "GX012486-bold-original",
+      "frame": 1,
+      "outside_mask_equal": true
+    },
+    {
+      "job": "GX012486-bold-original",
+      "frame": 2,
+      "outside_mask_equal": true
+    },
+    {
+      "job": "GX012486-bold-neutral",
+      "frame": 1,
+      "outside_mask_equal": true
+    },
+    {
+      "job": "GX012486-bold-neutral",
+      "frame": 2,
+      "outside_mask_equal": true
+    },
+    {
+      "job": "GX012554-fantasy-original",
+      "frame": 1,
+      "outside_mask_equal": true
+    },
+    {
+      "job": "GX012554-fantasy-original",
+      "frame": 2,
+      "outside_mask_equal": true
+    },
+    {
+      "job": "GX012554-fantasy-neutral",
+      "frame": 1,
+      "outside_mask_equal": true
+    },
+    {
+      "job": "GX012554-fantasy-neutral",
+      "frame": 2,
+      "outside_mask_equal": true
+    },
+    {
+      "job": "GX012554-bold-original",
+      "frame": 1,
+      "outside_mask_equal": true
+    },
+    {
+      "job": "GX012554-bold-original",
+      "frame": 2,
+      "outside_mask_equal": true
+    },
+    {
+      "job": "GX012554-bold-neutral",
+      "frame": 1,
+      "outside_mask_equal": true
+    },
+    {
+      "job": "GX012554-bold-neutral",
+      "frame": 2,
+      "outside_mask_equal": true
+    },
+    {
+      "job": "GX012481-fantasy-original",
+      "frame": 1,
+      "outside_mask_equal": true
+    },
+    {
+      "job": "GX012481-fantasy-original",
+      "frame": 2,
+      "outside_mask_equal": true
+    },
+    {
+      "job": "GX012481-fantasy-neutral",
+      "frame": 1,
+      "outside_mask_equal": true
+    },
+    {
+      "job": "GX012481-fantasy-neutral",
+      "frame": 2,
+      "outside_mask_equal": true
+    },
+    {
+      "job": "GX012481-bold-original",
+      "frame": 1,
+      "outside_mask_equal": true
+    },
+    {
+      "job": "GX012481-bold-original",
+      "frame": 2,
+      "outside_mask_equal": true
+    },
+    {
+      "job": "GX012481-bold-neutral",
+      "frame": 1,
+      "outside_mask_equal": true
+    },
+    {
+      "job": "GX012481-bold-neutral",
+      "frame": 2,
+      "outside_mask_equal": true
+    }
+  ],
+  "h264_reviews": 12,
+  "frames_per_review": 2,
+  "gallery_links_exist": true
+}

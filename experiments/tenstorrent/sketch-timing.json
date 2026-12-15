@@ -1,0 +1,25 @@
+{
+  "style": "sketch",
+  "backend": "TT-XLA/P100a",
+  "crop": [
+    1020,
+    230,
+    490,
+    490
+  ],
+  "frames": 8,
+  "inference_seconds": [
+    68.35402042999885,
+    0.5210639819997596,
+    0.517825676000939,
+    0.5188364389996423,
+    0.5170626899998751,
+    0.5245997740003077,
+    0.5179642410002998,
+    0.5202657190002355
+  ],
+  "first_call_includes_compilation": true,
+  "xla_aten_counters": {
+    "aten::_local_scalar_dense": 14
+  }
+}

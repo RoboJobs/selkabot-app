@@ -77,8 +77,18 @@ robot's, and the controller rejects files computed on it.
 
 ```bash
 uv run python -m sw.livestream               # with the robot (IP from the config)
-uv run python -m sw.livestream --no-robot    # recording only
+uv run python -m sw.livestream --no-robot    # recording only; edit as if the saved motion ran
+uv run python -m sw.livestream --ai-reveal   # experimental P100a character reveal
 ```
+
+`--ai-reveal` (off by default) adds a short P100a-generated armored-character
+insert between slowdowns in each rendered video; `--ai-crop X Y W H` sets the
+person crop (default: a square fitting the frame, `0 200 1080 1080` portrait,
+`250 0 1080 1080` landscape). It needs the Tenstorrent card and
+`/home/juan/repos/tt-metal`. If the AI step fails, the normal edit is rendered.
+The AI clip goes after a slowdown, so with `--no-robot` the edit is timed as if the
+saved `motion` (or `--sim-motion NAME`; `''` for none) had run from the pre-roll on.
+See `docs/design/feature/tenstorrent-shotcut-reveals.md`.
 
 1. At startup the app checks every published motion on the controller (its
    MD5 hash). A motion that fails stays visible but disabled; hover over it to

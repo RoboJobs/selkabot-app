@@ -1,0 +1,92 @@
+[
+  {
+    "id": "82-armor",
+    "case": "82",
+    "source": "/home/juan/Downloads/82.mp4",
+    "start": 8,
+    "crop": [
+      850,
+      260,
+      1100,
+      1100
+    ],
+    "style": "armor",
+    "strength": 0.82,
+    "prompt": "masterpiece, best quality, anime fantasy RPG character illustration, detailed fitted plate armor, metallic armored chestplate, engraved metal gauntlets, 1woman, solo, adult woman, black hair, smiling, standing, hand on hip, visible face, elven royal knight, fitted emerald and silver plate armor, engraved leaf motifs, green gemstone brooch, fantasy character illustration, masterpiece, best quality, very aesthetic, preserve pose and composition",
+    "negative": "lowres, blurry, bad anatomy, malformed face, deformed hands, extra fingers, missing fingers, extra limbs, extra people, duplicate face, helmet, face mask, covered face, giant shoulder armor, wings, altered pose, text, watermark, oversaturated, nude, nsfw, business suit, ordinary shirt, plain dress, casual clothing",
+    "seed": 42,
+    "frames": 1
+  },
+  {
+    "id": "GamiphyAI-armor",
+    "case": "GamiphyAI",
+    "source": "/home/juan/Videos/GamiphyAI_KSGC.mp4",
+    "start": 8,
+    "crop": [
+      300,
+      0,
+      864,
+      864
+    ],
+    "style": "armor",
+    "strength": 0.82,
+    "prompt": "masterpiece, best quality, anime fantasy RPG character illustration, detailed fitted plate armor, metallic armored chestplate, engraved metal gauntlets, 1man, solo, adult man, short dark curly hair, black rectangular eyeglasses, light stubble, looking at viewer, upper body, science fiction engineer, fitted white ceramic exosuit, cyan circuit inlays, silver collar, futuristic game character portrait, eyeglasses, masterpiece, best quality, very aesthetic, preserve pose and composition",
+    "negative": "lowres, blurry, bad anatomy, malformed face, deformed hands, extra fingers, missing fingers, extra limbs, extra people, duplicate face, helmet, face mask, covered face, giant shoulder armor, wings, altered pose, text, watermark, oversaturated, nude, nsfw, business suit, ordinary shirt, plain dress, casual clothing",
+    "seed": 42,
+    "frames": 1
+  },
+  {
+    "id": "GX012198-armor",
+    "case": "GX012198",
+    "source": "/home/juan/Downloads/GX012198.mp4",
+    "start": 15,
+    "crop": [
+      400,
+      1150,
+      1760,
+      1760
+    ],
+    "style": "armor",
+    "strength": 0.82,
+    "prompt": "masterpiece, best quality, anime fantasy RPG character illustration, detailed fitted plate armor, metallic armored chestplate, engraved metal gauntlets, 1man, solo, adult man, short black hair, looking at viewer, standing, hands clasped in front, visible face, royal guardian knight, fitted gunmetal and sapphire plate armor, restrained silver engraving, blue collar, handsome mature face, fantasy RPG character, masterpiece, best quality, very aesthetic, preserve pose and composition",
+    "negative": "lowres, blurry, bad anatomy, malformed face, deformed hands, extra fingers, missing fingers, extra limbs, extra people, duplicate face, helmet, face mask, covered face, giant shoulder armor, wings, altered pose, text, watermark, oversaturated, nude, nsfw, business suit, ordinary shirt, plain dress, casual clothing",
+    "seed": 42,
+    "frames": 1
+  },
+  {
+    "id": "GX012206-armor",
+    "case": "GX012206",
+    "source": "/home/juan/Downloads/GX012206.mp4",
+    "start": 10,
+    "crop": [
+      0,
+      1680,
+      2160,
+      2160
+    ],
+    "style": "armor",
+    "strength": 0.82,
+    "prompt": "masterpiece, best quality, anime fantasy RPG character illustration, detailed fitted plate armor, metallic armored chestplate, engraved metal gauntlets, 2men, two adult men standing side by side, black hair, man on left wearing eyeglasses, man on right without glasses, holding open certificate folder together, visible faces, two allied fantasy knights, fitted blue steel armor on left, fitted ivory silver armor on right, holding open document folder, ceremonial guild portrait, RPG character illustration, masterpiece, best quality, very aesthetic, preserve pose and composition",
+    "negative": "lowres, blurry, bad anatomy, malformed face, deformed hands, extra fingers, missing fingers, extra limbs, extra people, duplicate face, helmet, face mask, covered face, giant shoulder armor, wings, altered pose, text, watermark, oversaturated, nude, nsfw, business suit, ordinary shirt, plain dress, casual clothing",
+    "seed": 42,
+    "frames": 1
+  },
+  {
+    "id": "GX012211-armor",
+    "case": "GX012211",
+    "source": "/home/juan/Downloads/GX012211.mp4",
+    "start": 22,
+    "crop": [
+      0,
+      1500,
+      2160,
+      2160
+    ],
+    "style": "armor",
+    "strength": 0.82,
+    "prompt": "masterpiece, best quality, anime fantasy RPG character illustration, detailed fitted plate armor, metallic armored chestplate, engraved metal gauntlets, 1man, solo, adult man, short black hair, looking at viewer, both hands making peace signs, visible face, samurai inspired game hero, fitted black and crimson lamellar armor, small gold accents, exposed head, both hands making peace signs, fantasy character portrait, masterpiece, best quality, very aesthetic, preserve pose and composition",
+    "negative": "lowres, blurry, bad anatomy, malformed face, deformed hands, extra fingers, missing fingers, extra limbs, extra people, duplicate face, helmet, face mask, covered face, giant shoulder armor, wings, altered pose, text, watermark, oversaturated, nude, nsfw, business suit, ordinary shirt, plain dress, casual clothing",
+    "seed": 42,
+    "frames": 1
+  }
+]

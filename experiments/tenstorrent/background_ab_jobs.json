@@ -1,0 +1,486 @@
+[
+  {
+    "case": "GX012523",
+    "source": "/home/juan/Downloads/cakeshoptest_20261207_115008_GX012523_watermarked.mp4",
+    "duration": 9.749333,
+    "start": 4.875,
+    "crop": [
+      0,
+      614,
+      1080,
+      1080
+    ],
+    "id": "GX012523-fantasy-original",
+    "style": "fantasy",
+    "strength": 0.65,
+    "prompt": "1woman, solo, adult woman, long dark brown hair, smiling, standing, arms down, visible face, elven royal guardian, fitted emerald and silver armor, ornate leaf engraving, emerald brooch, fantasy RPG character portrait, masterpiece, best quality, very aesthetic, preserve pose and composition",
+    "negative": "lowres, blurry, bad anatomy, malformed face, deformed hands, extra fingers, missing fingers, extra limbs, extra people, duplicate face, helmet, face mask, covered face, giant shoulder armor, wings, altered pose, text, watermark, oversaturated, nude, nsfw",
+    "seed": 42,
+    "frames": 2,
+    "input_background": "original"
+  },
+  {
+    "case": "GX012523",
+    "source": "/home/juan/Downloads/cakeshoptest_20261207_115008_GX012523_watermarked.mp4",
+    "duration": 9.749333,
+    "start": 4.875,
+    "crop": [
+      0,
+      614,
+      1080,
+      1080
+    ],
+    "id": "GX012523-fantasy-neutral",
+    "style": "fantasy",
+    "strength": 0.65,
+    "prompt": "1woman, solo, adult woman, long dark brown hair, smiling, standing, arms down, visible face, elven royal guardian, fitted emerald and silver armor, ornate leaf engraving, emerald brooch, fantasy RPG character portrait, masterpiece, best quality, very aesthetic, preserve pose and composition",
+    "negative": "lowres, blurry, bad anatomy, malformed face, deformed hands, extra fingers, missing fingers, extra limbs, extra people, duplicate face, helmet, face mask, covered face, giant shoulder armor, wings, altered pose, text, watermark, oversaturated, nude, nsfw",
+    "seed": 42,
+    "frames": 2,
+    "input_background": "neutral"
+  },
+  {
+    "case": "GX012523",
+    "source": "/home/juan/Downloads/cakeshoptest_20261207_115008_GX012523_watermarked.mp4",
+    "duration": 9.749333,
+    "start": 4.875,
+    "crop": [
+      0,
+      614,
+      1080,
+      1080
+    ],
+    "id": "GX012523-bold-original",
+    "style": "bold",
+    "strength": 0.82,
+    "prompt": "masterpiece, best quality, anime fantasy RPG character illustration, detailed fitted plate armor, metallic armored chestplate, engraved metal gauntlets, 1woman, solo, adult woman, long dark brown hair, smiling, standing, arms down, visible face, elven royal guardian, fitted emerald and silver armor, ornate leaf engraving, emerald brooch, fantasy RPG character portrait, masterpiece, best quality, very aesthetic, preserve pose and composition",
+    "negative": "lowres, blurry, bad anatomy, malformed face, deformed hands, extra fingers, missing fingers, extra limbs, extra people, duplicate face, helmet, face mask, covered face, giant shoulder armor, wings, altered pose, text, watermark, oversaturated, nude, nsfw, business suit, ordinary shirt, plain dress, casual clothing",
+    "seed": 42,
+    "frames": 2,
+    "input_background": "original"
+  },
+  {
+    "case": "GX012523",
+    "source": "/home/juan/Downloads/cakeshoptest_20261207_115008_GX012523_watermarked.mp4",
+    "duration": 9.749333,
+    "start": 4.875,
+    "crop": [
+      0,
+      614,
+      1080,
+      1080
+    ],
+    "id": "GX012523-bold-neutral",
+    "style": "bold",
+    "strength": 0.82,
+    "prompt": "masterpiece, best quality, anime fantasy RPG character illustration, detailed fitted plate armor, metallic armored chestplate, engraved metal gauntlets, 1woman, solo, adult woman, long dark brown hair, smiling, standing, arms down, visible face, elven royal guardian, fitted emerald and silver armor, ornate leaf engraving, emerald brooch, fantasy RPG character portrait, masterpiece, best quality, very aesthetic, preserve pose and composition",
+    "negative": "lowres, blurry, bad anatomy, malformed face, deformed hands, extra fingers, missing fingers, extra limbs, extra people, duplicate face, helmet, face mask, covered face, giant shoulder armor, wings, altered pose, text, watermark, oversaturated, nude, nsfw, business suit, ordinary shirt, plain dress, casual clothing",
+    "seed": 42,
+    "frames": 2,
+    "input_background": "neutral"
+  },
+  {
+    "case": "GX012515",
+    "source": "/home/juan/Downloads/cakeshoptest_20261207_113359_GX012515_watermarked.mp4",
+    "duration": 9.706667,
+    "start": 2.427,
+    "crop": [
+      0,
+      614,
+      1080,
+      1080
+    ],
+    "id": "GX012515-fantasy-original",
+    "style": "fantasy",
+    "strength": 0.65,
+    "prompt": "1woman, solo, adult woman, long black hair, smiling, one hand near chin, other hand on hip, standing, visible face, fantasy adventurer, fitted bronze and ivory armor, delicate gold engraving, amber gemstone, fantasy RPG character portrait, masterpiece, best quality, very aesthetic, preserve pose and composition",
+    "negative": "lowres, blurry, bad anatomy, malformed face, deformed hands, extra fingers, missing fingers, extra limbs, extra people, duplicate face, helmet, face mask, covered face, giant shoulder armor, wings, altered pose, text, watermark, oversaturated, nude, nsfw",
+    "seed": 42,
+    "frames": 2,
+    "input_background": "original"
+  },
+  {
+    "case": "GX012515",
+    "source": "/home/juan/Downloads/cakeshoptest_20261207_113359_GX012515_watermarked.mp4",
+    "duration": 9.706667,
+    "start": 2.427,
+    "crop": [
+      0,
+      614,
+      1080,
+      1080
+    ],
+    "id": "GX012515-fantasy-neutral",
+    "style": "fantasy",
+    "strength": 0.65,
+    "prompt": "1woman, solo, adult woman, long black hair, smiling, one hand near chin, other hand on hip, standing, visible face, fantasy adventurer, fitted bronze and ivory armor, delicate gold engraving, amber gemstone, fantasy RPG character portrait, masterpiece, best quality, very aesthetic, preserve pose and composition",
+    "negative": "lowres, blurry, bad anatomy, malformed face, deformed hands, extra fingers, missing fingers, extra limbs, extra people, duplicate face, helmet, face mask, covered face, giant shoulder armor, wings, altered pose, text, watermark, oversaturated, nude, nsfw",
+    "seed": 42,
+    "frames": 2,
+    "input_background": "neutral"
+  },
+  {
+    "case": "GX012515",
+    "source": "/home/juan/Downloads/cakeshoptest_20261207_113359_GX012515_watermarked.mp4",
+    "duration": 9.706667,
+    "start": 2.427,
+    "crop": [
+      0,
+      614,
+      1080,
+      1080
+    ],
+    "id": "GX012515-bold-original",
+    "style": "bold",
+    "strength": 0.82,
+    "prompt": "masterpiece, best quality, anime fantasy RPG character illustration, detailed fitted plate armor, metallic armored chestplate, engraved metal gauntlets, 1woman, solo, adult woman, long black hair, smiling, one hand near chin, other hand on hip, standing, visible face, fantasy adventurer, fitted bronze and ivory armor, delicate gold engraving, amber gemstone, fantasy RPG character portrait, masterpiece, best quality, very aesthetic, preserve pose and composition",
+    "negative": "lowres, blurry, bad anatomy, malformed face, deformed hands, extra fingers, missing fingers, extra limbs, extra people, duplicate face, helmet, face mask, covered face, giant shoulder armor, wings, altered pose, text, watermark, oversaturated, nude, nsfw, business suit, ordinary shirt, plain dress, casual clothing",
+    "seed": 42,
+    "frames": 2,
+    "input_background": "original"
+  },
+  {
+    "case": "GX012515",
+    "source": "/home/juan/Downloads/cakeshoptest_20261207_113359_GX012515_watermarked.mp4",
+    "duration": 9.706667,
+    "start": 2.427,
+    "crop": [
+      0,
+      614,
+      1080,
+      1080
+    ],
+    "id": "GX012515-bold-neutral",
+    "style": "bold",
+    "strength": 0.82,
+    "prompt": "masterpiece, best quality, anime fantasy RPG character illustration, detailed fitted plate armor, metallic armored chestplate, engraved metal gauntlets, 1woman, solo, adult woman, long black hair, smiling, one hand near chin, other hand on hip, standing, visible face, fantasy adventurer, fitted bronze and ivory armor, delicate gold engraving, amber gemstone, fantasy RPG character portrait, masterpiece, best quality, very aesthetic, preserve pose and composition",
+    "negative": "lowres, blurry, bad anatomy, malformed face, deformed hands, extra fingers, missing fingers, extra limbs, extra people, duplicate face, helmet, face mask, covered face, giant shoulder armor, wings, altered pose, text, watermark, oversaturated, nude, nsfw, business suit, ordinary shirt, plain dress, casual clothing",
+    "seed": 42,
+    "frames": 2,
+    "input_background": "neutral"
+  },
+  {
+    "case": "GX012475",
+    "source": "/home/juan/Downloads/cakeshoptest_20261125_224025_GX012475_watermarked.mp4",
+    "duration": 8.533333,
+    "start": 2.133,
+    "crop": [
+      557,
+      54,
+      1026,
+      1026
+    ],
+    "id": "GX012475-fantasy-original",
+    "style": "fantasy",
+    "strength": 0.65,
+    "prompt": "2women, two adult women, long black hair, woman on left crouching wearing black, woman on right standing with hand on hip wearing pale blue, visible faces, allied fantasy knights, black and amethyst armor on left, silver and sapphire armor on right, fantasy RPG character portrait, masterpiece, best quality, very aesthetic, preserve pose and composition",
+    "negative": "lowres, blurry, bad anatomy, malformed face, deformed hands, extra fingers, missing fingers, extra limbs, extra people, duplicate face, helmet, face mask, covered face, giant shoulder armor, wings, altered pose, text, watermark, oversaturated, nude, nsfw",
+    "seed": 42,
+    "frames": 2,
+    "input_background": "original"
+  },
+  {
+    "case": "GX012475",
+    "source": "/home/juan/Downloads/cakeshoptest_20261125_224025_GX012475_watermarked.mp4",
+    "duration": 8.533333,
+    "start": 2.133,
+    "crop": [
+      557,
+      54,
+      1026,
+      1026
+    ],
+    "id": "GX012475-fantasy-neutral",
+    "style": "fantasy",
+    "strength": 0.65,
+    "prompt": "2women, two adult women, long black hair, woman on left crouching wearing black, woman on right standing with hand on hip wearing pale blue, visible faces, allied fantasy knights, black and amethyst armor on left, silver and sapphire armor on right, fantasy RPG character portrait, masterpiece, best quality, very aesthetic, preserve pose and composition",
+    "negative": "lowres, blurry, bad anatomy, malformed face, deformed hands, extra fingers, missing fingers, extra limbs, extra people, duplicate face, helmet, face mask, covered face, giant shoulder armor, wings, altered pose, text, watermark, oversaturated, nude, nsfw",
+    "seed": 42,
+    "frames": 2,
+    "input_background": "neutral"
+  },
+  {
+    "case": "GX012475",
+    "source": "/home/juan/Downloads/cakeshoptest_20261125_224025_GX012475_watermarked.mp4",
+    "duration": 8.533333,
+    "start": 2.133,
+    "crop": [
+      557,
+      54,
+      1026,
+      1026
+    ],
+    "id": "GX012475-bold-original",
+    "style": "bold",
+    "strength": 0.82,
+    "prompt": "masterpiece, best quality, anime fantasy RPG character illustration, detailed fitted plate armor, metallic armored chestplate, engraved metal gauntlets, 2women, two adult women, long black hair, woman on left crouching wearing black, woman on right standing with hand on hip wearing pale blue, visible faces, allied fantasy knights, black and amethyst armor on left, silver and sapphire armor on right, fantasy RPG character portrait, masterpiece, best quality, very aesthetic, preserve pose and composition",
+    "negative": "lowres, blurry, bad anatomy, malformed face, deformed hands, extra fingers, missing fingers, extra limbs, extra people, duplicate face, helmet, face mask, covered face, giant shoulder armor, wings, altered pose, text, watermark, oversaturated, nude, nsfw, business suit, ordinary shirt, plain dress, casual clothing",
+    "seed": 42,
+    "frames": 2,
+    "input_background": "original"
+  },
+  {
+    "case": "GX012475",
+    "source": "/home/juan/Downloads/cakeshoptest_20261125_224025_GX012475_watermarked.mp4",
+    "duration": 8.533333,
+    "start": 2.133,
+    "crop": [
+      557,
+      54,
+      1026,
+      1026
+    ],
+    "id": "GX012475-bold-neutral",
+    "style": "bold",
+    "strength": 0.82,
+    "prompt": "masterpiece, best quality, anime fantasy RPG character illustration, detailed fitted plate armor, metallic armored chestplate, engraved metal gauntlets, 2women, two adult women, long black hair, woman on left crouching wearing black, woman on right standing with hand on hip wearing pale blue, visible faces, allied fantasy knights, black and amethyst armor on left, silver and sapphire armor on right, fantasy RPG character portrait, masterpiece, best quality, very aesthetic, preserve pose and composition",
+    "negative": "lowres, blurry, bad anatomy, malformed face, deformed hands, extra fingers, missing fingers, extra limbs, extra people, duplicate face, helmet, face mask, covered face, giant shoulder armor, wings, altered pose, text, watermark, oversaturated, nude, nsfw, business suit, ordinary shirt, plain dress, casual clothing",
+    "seed": 42,
+    "frames": 2,
+    "input_background": "neutral"
+  },
+  {
+    "case": "GX012486",
+    "source": "/home/juan/Downloads/cakeshoptest_20261126_001248_GX012486_watermarked.mp4",
+    "duration": 12.544,
+    "start": 9.5,
+    "crop": [
+      650,
+      60,
+      1000,
+      1000
+    ],
+    "extraction_filter": "transpose=2",
+    "id": "GX012486-fantasy-original",
+    "style": "fantasy",
+    "strength": 0.65,
+    "prompt": "1man, solo, adult man, short dark hair, standing in doorway, wearing dark clothing, raised bent arm, fantasy shadow guardian, fitted black and silver armor, restrained crimson accents, visible face, fantasy RPG character portrait, masterpiece, best quality, very aesthetic, preserve pose and composition",
+    "negative": "lowres, blurry, bad anatomy, malformed face, deformed hands, extra fingers, missing fingers, extra limbs, extra people, duplicate face, helmet, face mask, covered face, giant shoulder armor, wings, altered pose, text, watermark, oversaturated, nude, nsfw",
+    "seed": 42,
+    "frames": 2,
+    "input_background": "original"
+  },
+  {
+    "case": "GX012486",
+    "source": "/home/juan/Downloads/cakeshoptest_20261126_001248_GX012486_watermarked.mp4",
+    "duration": 12.544,
+    "start": 9.5,
+    "crop": [
+      650,
+      60,
+      1000,
+      1000
+    ],
+    "extraction_filter": "transpose=2",
+    "id": "GX012486-fantasy-neutral",
+    "style": "fantasy",
+    "strength": 0.65,
+    "prompt": "1man, solo, adult man, short dark hair, standing in doorway, wearing dark clothing, raised bent arm, fantasy shadow guardian, fitted black and silver armor, restrained crimson accents, visible face, fantasy RPG character portrait, masterpiece, best quality, very aesthetic, preserve pose and composition",
+    "negative": "lowres, blurry, bad anatomy, malformed face, deformed hands, extra fingers, missing fingers, extra limbs, extra people, duplicate face, helmet, face mask, covered face, giant shoulder armor, wings, altered pose, text, watermark, oversaturated, nude, nsfw",
+    "seed": 42,
+    "frames": 2,
+    "input_background": "neutral"
+  },
+  {
+    "case": "GX012486",
+    "source": "/home/juan/Downloads/cakeshoptest_20261126_001248_GX012486_watermarked.mp4",
+    "duration": 12.544,
+    "start": 9.5,
+    "crop": [
+      650,
+      60,
+      1000,
+      1000
+    ],
+    "extraction_filter": "transpose=2",
+    "id": "GX012486-bold-original",
+    "style": "bold",
+    "strength": 0.82,
+    "prompt": "masterpiece, best quality, anime fantasy RPG character illustration, detailed fitted plate armor, metallic armored chestplate, engraved metal gauntlets, 1man, solo, adult man, short dark hair, standing in doorway, wearing dark clothing, raised bent arm, fantasy shadow guardian, fitted black and silver armor, restrained crimson accents, visible face, fantasy RPG character portrait, masterpiece, best quality, very aesthetic, preserve pose and composition",
+    "negative": "lowres, blurry, bad anatomy, malformed face, deformed hands, extra fingers, missing fingers, extra limbs, extra people, duplicate face, helmet, face mask, covered face, giant shoulder armor, wings, altered pose, text, watermark, oversaturated, nude, nsfw, business suit, ordinary shirt, plain dress, casual clothing",
+    "seed": 42,
+    "frames": 2,
+    "input_background": "original"
+  },
+  {
+    "case": "GX012486",
+    "source": "/home/juan/Downloads/cakeshoptest_20261126_001248_GX012486_watermarked.mp4",
+    "duration": 12.544,
+    "start": 9.5,
+    "crop": [
+      650,
+      60,
+      1000,
+      1000
+    ],
+    "extraction_filter": "transpose=2",
+    "id": "GX012486-bold-neutral",
+    "style": "bold",
+    "strength": 0.82,
+    "prompt": "masterpiece, best quality, anime fantasy RPG character illustration, detailed fitted plate armor, metallic armored chestplate, engraved metal gauntlets, 1man, solo, adult man, short dark hair, standing in doorway, wearing dark clothing, raised bent arm, fantasy shadow guardian, fitted black and silver armor, restrained crimson accents, visible face, fantasy RPG character portrait, masterpiece, best quality, very aesthetic, preserve pose and composition",
+    "negative": "lowres, blurry, bad anatomy, malformed face, deformed hands, extra fingers, missing fingers, extra limbs, extra people, duplicate face, helmet, face mask, covered face, giant shoulder armor, wings, altered pose, text, watermark, oversaturated, nude, nsfw, business suit, ordinary shirt, plain dress, casual clothing",
+    "seed": 42,
+    "frames": 2,
+    "input_background": "neutral"
+  },
+  {
+    "case": "GX012554",
+    "source": "/home/juan/Downloads/cakeshoptest_20261207_145827_GX012554_watermarked.mp4",
+    "duration": 14.613333,
+    "start": 7.3,
+    "crop": [
+      250,
+      450,
+      830,
+      830
+    ],
+    "id": "GX012554-fantasy-original",
+    "style": "fantasy",
+    "strength": 0.65,
+    "prompt": "1man, solo, adult man, short black hair, black rectangular eyeglasses, light stubble, standing, one hand extended forward holding a small object, visible face, royal guardian knight, fitted gunmetal and sapphire armor, intricate silver engraving, blue collar, fantasy RPG character portrait, masterpiece, best quality, very aesthetic, preserve pose and composition",
+    "negative": "lowres, blurry, bad anatomy, malformed face, deformed hands, extra fingers, missing fingers, extra limbs, extra people, duplicate face, helmet, face mask, covered face, giant shoulder armor, wings, altered pose, text, watermark, oversaturated, nude, nsfw",
+    "seed": 42,
+    "frames": 2,
+    "input_background": "original"
+  },
+  {
+    "case": "GX012554",
+    "source": "/home/juan/Downloads/cakeshoptest_20261207_145827_GX012554_watermarked.mp4",
+    "duration": 14.613333,
+    "start": 7.3,
+    "crop": [
+      250,
+      450,
+      830,
+      830
+    ],
+    "id": "GX012554-fantasy-neutral",
+    "style": "fantasy",
+    "strength": 0.65,
+    "prompt": "1man, solo, adult man, short black hair, black rectangular eyeglasses, light stubble, standing, one hand extended forward holding a small object, visible face, royal guardian knight, fitted gunmetal and sapphire armor, intricate silver engraving, blue collar, fantasy RPG character portrait, masterpiece, best quality, very aesthetic, preserve pose and composition",
+    "negative": "lowres, blurry, bad anatomy, malformed face, deformed hands, extra fingers, missing fingers, extra limbs, extra people, duplicate face, helmet, face mask, covered face, giant shoulder armor, wings, altered pose, text, watermark, oversaturated, nude, nsfw",
+    "seed": 42,
+    "frames": 2,
+    "input_background": "neutral"
+  },
+  {
+    "case": "GX012554",
+    "source": "/home/juan/Downloads/cakeshoptest_20261207_145827_GX012554_watermarked.mp4",
+    "duration": 14.613333,
+    "start": 7.3,
+    "crop": [
+      250,
+      450,
+      830,
+      830
+    ],
+    "id": "GX012554-bold-original",
+    "style": "bold",
+    "strength": 0.82,
+    "prompt": "masterpiece, best quality, anime fantasy RPG character illustration, detailed fitted plate armor, metallic armored chestplate, engraved metal gauntlets, 1man, solo, adult man, short black hair, black rectangular eyeglasses, light stubble, standing, one hand extended forward holding a small object, visible face, royal guardian knight, fitted gunmetal and sapphire armor, intricate silver engraving, blue collar, fantasy RPG character portrait, masterpiece, best quality, very aesthetic, preserve pose and composition",
+    "negative": "lowres, blurry, bad anatomy, malformed face, deformed hands, extra fingers, missing fingers, extra limbs, extra people, duplicate face, helmet, face mask, covered face, giant shoulder armor, wings, altered pose, text, watermark, oversaturated, nude, nsfw, business suit, ordinary shirt, plain dress, casual clothing",
+    "seed": 42,
+    "frames": 2,
+    "input_background": "original"
+  },
+  {
+    "case": "GX012554",
+    "source": "/home/juan/Downloads/cakeshoptest_20261207_145827_GX012554_watermarked.mp4",
+    "duration": 14.613333,
+    "start": 7.3,
+    "crop": [
+      250,
+      450,
+      830,
+      830
+    ],
+    "id": "GX012554-bold-neutral",
+    "style": "bold",
+    "strength": 0.82,
+    "prompt": "masterpiece, best quality, anime fantasy RPG character illustration, detailed fitted plate armor, metallic armored chestplate, engraved metal gauntlets, 1man, solo, adult man, short black hair, black rectangular eyeglasses, light stubble, standing, one hand extended forward holding a small object, visible face, royal guardian knight, fitted gunmetal and sapphire armor, intricate silver engraving, blue collar, fantasy RPG character portrait, masterpiece, best quality, very aesthetic, preserve pose and composition",
+    "negative": "lowres, blurry, bad anatomy, malformed face, deformed hands, extra fingers, missing fingers, extra limbs, extra people, duplicate face, helmet, face mask, covered face, giant shoulder armor, wings, altered pose, text, watermark, oversaturated, nude, nsfw, business suit, ordinary shirt, plain dress, casual clothing",
+    "seed": 42,
+    "frames": 2,
+    "input_background": "neutral"
+  },
+  {
+    "case": "GX012481",
+    "source": "/home/juan/Downloads/cakeshoptest_20261125_225801_GX012481_watermarked.mp4",
+    "duration": 13.418667,
+    "start": 9.393,
+    "crop": [
+      0,
+      840,
+      1080,
+      1080
+    ],
+    "id": "GX012481-fantasy-original",
+    "style": "fantasy",
+    "strength": 0.65,
+    "prompt": "1woman, solo, adult woman, long black hair, straight bangs, visible face, standing, one arm extended sideways, fantasy moon knight, fitted ivory and silver armor, delicate moon engraving, sapphire gemstone, fantasy RPG character portrait, masterpiece, best quality, very aesthetic, preserve pose and composition",
+    "negative": "lowres, blurry, bad anatomy, malformed face, deformed hands, extra fingers, missing fingers, extra limbs, extra people, duplicate face, helmet, face mask, covered face, giant shoulder armor, wings, altered pose, text, watermark, oversaturated, nude, nsfw",
+    "seed": 42,
+    "frames": 2,
+    "input_background": "original"
+  },
+  {
+    "case": "GX012481",
+    "source": "/home/juan/Downloads/cakeshoptest_20261125_225801_GX012481_watermarked.mp4",
+    "duration": 13.418667,
+    "start": 9.393,
+    "crop": [
+      0,
+      840,
+      1080,
+      1080
+    ],
+    "id": "GX012481-fantasy-neutral",
+    "style": "fantasy",
+    "strength": 0.65,
+    "prompt": "1woman, solo, adult woman, long black hair, straight bangs, visible face, standing, one arm extended sideways, fantasy moon knight, fitted ivory and silver armor, delicate moon engraving, sapphire gemstone, fantasy RPG character portrait, masterpiece, best quality, very aesthetic, preserve pose and composition",
+    "negative": "lowres, blurry, bad anatomy, malformed face, deformed hands, extra fingers, missing fingers, extra limbs, extra people, duplicate face, helmet, face mask, covered face, giant shoulder armor, wings, altered pose, text, watermark, oversaturated, nude, nsfw",
+    "seed": 42,
+    "frames": 2,
+    "input_background": "neutral"
+  },
+  {
+    "case": "GX012481",
+    "source": "/home/juan/Downloads/cakeshoptest_20261125_225801_GX012481_watermarked.mp4",
+    "duration": 13.418667,
+    "start": 9.393,
+    "crop": [
+      0,
+      840,
+      1080,
+      1080
+    ],
+    "id": "GX012481-bold-original",
+    "style": "bold",
+    "strength": 0.82,
+    "prompt": "masterpiece, best quality, anime fantasy RPG character illustration, detailed fitted plate armor, metallic armored chestplate, engraved metal gauntlets, 1woman, solo, adult woman, long black hair, straight bangs, visible face, standing, one arm extended sideways, fantasy moon knight, fitted ivory and silver armor, delicate moon engraving, sapphire gemstone, fantasy RPG character portrait, masterpiece, best quality, very aesthetic, preserve pose and composition",
+    "negative": "lowres, blurry, bad anatomy, malformed face, deformed hands, extra fingers, missing fingers, extra limbs, extra people, duplicate face, helmet, face mask, covered face, giant shoulder armor, wings, altered pose, text, watermark, oversaturated, nude, nsfw, business suit, ordinary shirt, plain dress, casual clothing",
+    "seed": 42,
+    "frames": 2,
+    "input_background": "original"
+  },
+  {
+    "case": "GX012481",
+    "source": "/home/juan/Downloads/cakeshoptest_20261125_225801_GX012481_watermarked.mp4",
+    "duration": 13.418667,
+    "start": 9.393,
+    "crop": [
+      0,
+      840,
+      1080,
+      1080
+    ],
+    "id": "GX012481-bold-neutral",
+    "style": "bold",
+    "strength": 0.82,
+    "prompt": "masterpiece, best quality, anime fantasy RPG character illustration, detailed fitted plate armor, metallic armored chestplate, engraved metal gauntlets, 1woman, solo, adult woman, long black hair, straight bangs, visible face, standing, one arm extended sideways, fantasy moon knight, fitted ivory and silver armor, delicate moon engraving, sapphire gemstone, fantasy RPG character portrait, masterpiece, best quality, very aesthetic, preserve pose and composition",
+    "negative": "lowres, blurry, bad anatomy, malformed face, deformed hands, extra fingers, missing fingers, extra limbs, extra people, duplicate face, helmet, face mask, covered face, giant shoulder armor, wings, altered pose, text, watermark, oversaturated, nude, nsfw, business suit, ordinary shirt, plain dress, casual clothing",
+    "seed": 42,
+    "frames": 2,
+    "input_background": "neutral"
+  }
+]

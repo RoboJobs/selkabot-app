@@ -1,0 +1,142 @@
+Tenstorrent effects checkpoint — 2026-12-10
+
+Working baseline, saved before character-transformation experiments.
+
+1. sw/ttfx_tenstorrent.py: SegFormer person segmentation on P100a through TTNN.
+   Effects: bokeh (background blur), pop (color people, desaturated background).
+   Environment: /home/juan/repos/tt-metal/.venv; PYTHONPATH=/home/juan/repos/tt-metal
+   Example: TT_METAL_ARCH_NAME=blackhole PYTHONPATH=/home/juan/repos/tt-metal /home/juan/repos/tt-metal/.venv/bin/python -m sw.ttfx_tenstorrent --in INPUT.mp4 --out OUTPUT.mp4 --effect pop --max-frames 8
+   User feedback: works, but basic; bokeh too slow and visually unappealing.
+
+2. sw/ttfx_faststyle_tt.py: PyTorch Fast Neural Style, TT-XLA BF16 on P100a.
+   Styles: mosaic, candy, rain_princess, udnie.
+   Environment: /home/juan/.venvs/tt-xla-style (pjrt-plugin-tt 1.4.0).
+   Example: TT_METAL_ARCH_NAME=blackhole /home/juan/.venvs/tt-xla-style/bin/python -m sw.ttfx_faststyle_tt --in INPUT.mp4 --out OUTPUT.mp4 --style rain_princess --size 1024 --max-frames 8
+   Videos now always limited to first second; --max-frames can shorten this.
+   Warm inference measured ~0.31s at 512 square, ~1.15s at 1024 square.
+   Cold graph compile takes tens of seconds. Timings exclude initialization.
+   Aspect-preserving resize, square padding, crop, upscale to original frame.
+   H264 MP4 tested successfully through sw.shotcut_pipeline.edit_clip.
+   User feedback: better than segmentation but not convincing character conversion.
+
+3. sw/ttfx_animegan_tt.py: AnimeGANv2; paprika, face_paint_512_v2,
+   face_paint_512_v1, celeba_distill; same TT-XLA environment. 512 square.
+   Warm ~0.7s on tested shape; 1024 experiment exhausted device memory.
+   Videos need explicit --max-frames to avoid full processing.
+
+Samples: /home/juan/Pictures/tenstorrent-faststyle-*.png and *.mp4.
+Shotcut sample was a repeated still, not motion-quality validation.
+gangnam2.mp4 has black sidebars: full-frame 512 inference reduces actual
+portrait content to ~162x288. 69.mp4 is 2560x1440 at 60fps, without sidebars.
+New target: fewer than 10 transformed frames for brief cartoon/anime/game
+character transitions. Prefer quality over sustained video throughput.
+Neural inference must use P100a; reserve CPU for IO/composition.
+
+References:
+https://github.com/pytorch/examples/tree/main/fast_neural_style
+https://github.com/bryandlee/animegan2-pytorch
+https://docs.tenstorrent.com/tt-forge/model-bring-up-guide.html
+
+Character-model milestone:
+- Baseline commit: 28a2afb; precommit checks: 881 passed, 6 skipped.
+- New sw/ttfx_character_tt.py: AnimeGANv3 Ghibli-c1 and portrait sketch.
+- ONNX graph converted to PyTorch then TT-XLA BF16. Fixed NHWC reflection
+  padding, constant reshape dimensions and original asymmetric bilinear x2
+  interpolation. One-time CPU reference comparisons with original ONNX:
+  Ghibli max abs error 9.51e-6, mean 1.12e-6; sketch max 1.18e-4, mean 6.32e-7.
+  These validation runs are not the production inference path.
+- Ghibli actual P100a run on 69.mp4 at t=2s, crop X=1020 Y=230 W=490 H=490:
+  8 consecutive source frames; first inference 45.06s (compile), subsequent
+  ~0.60s/frame. XLA aten fallback counters empty. 490x490 H264, 12fps playback.
+  Result: /home/juan/Pictures/69-ghibli-transition.mp4
+  Still: /home/juan/Pictures/69-ghibli-v3.png
+  This is clear cartoonization but eyes are overly smoothed in this crop.
+- Runner defaults to eight frames; accepts 1–9, --start, --crop, --fps,
+  --composite (feather edited rectangle back into full frame).
+  No tracking: choose a crop containing the head throughout this short interval.
+- Models cached under ~/.cache/animeganv3. Upstream license is noncommercial;
+  commercial use requires the author's authorization. This is an experiment.
+- Official models/source:
+  https://github.com/TachibanaYoshino/AnimeGANv3_Portrait_Inference
+  https://github.com/TachibanaYoshino/AnimeGANv3
+- SDXL refiner native TTNN trial completed its neural pass, but first save
+  failed (tensor vs PIL), and retry image was corrupted. Discovered warmup
+  changes scheduler/latent state; restoring img2img inputs after warmup before
+  further assessment. Do not treat that trial as a quality-validated effect.
+
+Successful diffusion milestone:
+- sw/ttfx_diffusion_tt.py, Animagine XL 3.1 via native TTNN SDXL img2img.
+- Correct warmup handling was essential: regenerate image latents/timesteps
+  AFTER compile_image_processing, as in upstream demo. The original refiner
+  trial did not do this and produced a corrupted image. Fixed in saved trial.
+- Actual source: /home/juan/Downloads/69.mp4, t=2s, portrait crop 1020 230 490 490.
+- Three-frame prompt cycle produced good anime and fantasy-armour portraits.
+  Superhero sample obscured/distorted the face: rejected. Updated hero prompt
+  is not yet visually validated. Source identity/background details can change.
+- /home/juan/Pictures/69-diffusion-comparison.jpg compares source/anime/fantasy.
+- Three-frame run: 141.21s total; first inference 83.02s including warmup;
+  subsequent frames 3.23s, including changed prompt encoding.
+- Four consecutive frames with one anime prompt: 93.62s total on cached kernels;
+  first frame 46.24s including warmup, later frames 3.13–3.16s.
+  Host process CPU time later frames ~3.15s/frame: approximately one CPU core
+  remains busy, despite all neural networks executing on P100a. This is NOT
+  zero-CPU inference. Weight loading and cold compilation have extra host cost.
+- Four-frame file: /home/juan/Pictures/69-anime-final.mp4, 1024x1024 H264,
+  12fps playback, 0.333s. Individual frames and timing JSON saved beside it.
+- Visual check: clear anime character conversion; clothing/background details
+  change between consecutive frames. Suitable for brief flash inserts or held
+  keyframes, not yet temporally coherent continuous video.
+- Native TTNN environment + usage recorded in RUNNING.txt. Each invocation
+  reloads the model; a persistent worker would be needed for warm per-job latency.
+- Sketch P100a 8-frame run completed: first 68.35s, warm ~0.52s/frame.
+  XLA counters report 14 scalar reads; no neural aten fallback counters recorded.
+- Baseline commits: 28a2afb (segmentation/style), d437af5 (portrait GAN runner).
+
+Shotcut validation: sw.shotcut_pipeline.edit_clip rendered the four-frame
+1024x1024, 12fps anime MP4 successfully to
+/home/juan/Pictures/69-anime-shotcut.mp4 (H264).
+
+Five-video background-preserving sample batch (2026-12-10)
+- Sources/timestamps: 82 at 8s (skips first 7s), GamiphyAI_KSGC at 8s
+  (actual file under Videos), GX012198 at 15s, GX012206 at 10s, GX012211 at 22s.
+- 30 native TTNN Animagine outputs: two prompts x three frames x five videos.
+  Warm inference 2.63-3.21s, median 2.96s, excluding file encoding/compositing.
+- SegFormer masks also run on P100a; manual mask cleanup removes festival
+  decoration/signage false positives. Feather is inward, never outward.
+- Exact outside-mask source pixel equality verified on all 30 1024-square
+  composite PNGs. Full-resolution original frames retained around crop.
+  Source motion remains natural; only generated background flicker is excluded.
+- MP4s verified: three frames each; correct 2160x3840 GoPro autorotation.
+- Shotcut edit_clip rendered 82-anime to 82-shotcut.mp4: H264,1280x720,3frames.
+- Weak point: GX012211 loses eye details in some frames, even with fixed seed.
+  Masks do not enforce generated anatomy or identity. Gallery flags the issue.
+- Output: /home/juan/Pictures/tt-character-samples/index.html, comparison JPGs,
+  full-resolution PNGs, 12fps full-frame transitions, 2fps crop review videos.
+- Added five stronger single-keyframe armor trials (strength .82, positive
+  metal/plate armor emphasis, negative ordinary clothing), seven generated
+  samples per video total. 82 now has clear emerald plate armor; Gamiphy has
+  white/cyan sci-fi armor; GX012198 strong silver knight; GX012206 paired
+  blue/white knights. GX012211 bold changes pose and leaves hand remnants;
+  treat that case as a failure/experiment, not a clean finished transition.
+- Stronger outputs are under bold/ and in the fourth comparison column.
+  They preserve outside-mask pixels, but change identity/gaze/pose more.
+  This is still img2img + segmentation compositing, not masked diffusion or
+  pose-conditioned video generation. Segmentation mistakes may affect nearby
+  background and source/generated silhouette differences remain visible.
+
+Background-input A/B follow-up: six corrected clip IDs, 48 final frames.
+Branch feature/tenstorrent-image-edits; PR #15 on RoboJobs/selkabot-app.
+Original vs neutral-gray input tested with matching prompt/seed/frame/strength;
+outputs include original-background composites and source-mask RGBA cutouts.
+See docs/design/feature/tenstorrent-character-transitions.md for detailed results,
+corrected filenames, manual-mask caveat for GX012486, and GX012481 mask correction.
+Output gallery: /home/juan/Pictures/tt-background-ab/index.html
+
+Quality follow-up: DreamShaper XL Lightning and Animagine XL 4.0 both run natively
+on P100a. Twelve samples each; Lightning warm 1.32–1.49s, Animagine 4 3.45–4.13s.
+A native custom-timestep adapter preserves trailing Euler schedules with a sigma
+parity assertion. CLIP truncation of earlier long prompts was confirmed.
+Eight-frame source-flow propagation preserves a generated keyframe's appearance;
+CPU flow/blend ~0.04–0.05s/frame excluding IO. Not a temporal diffusion model.
+See docs/design/feature/tenstorrent-quality-consistency.md and quality/ records.
+Gallery: /home/juan/Pictures/tt-quality-comparison/index.html

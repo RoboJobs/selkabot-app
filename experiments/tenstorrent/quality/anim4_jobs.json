@@ -1,0 +1,122 @@
+[
+  {
+    "case": "GX012554",
+    "source": "/home/juan/Downloads/cakeshoptest_20261207_145827_GX012554_watermarked.mp4",
+    "duration": 14.613333,
+    "start": 7.3,
+    "crop": [
+      250,
+      450,
+      830,
+      830
+    ],
+    "id": "GX012554-anim4-0.65",
+    "style": "bold",
+    "strength": 0.65,
+    "prompt": "1boy, solo, adult man, black hair, glasses, stubble, standing, holding small object, fantasy knight, fitted dark steel armor, sapphire trim, uncovered face, intricate armor, masterpiece, high score, great score, absurdres",
+    "negative": "lowres, bad anatomy, bad hands, malformed face, extra fingers, extra limbs, extra people, duplicate face, helmet, face mask, covered face, text, watermark, blurry, low score, bad score, worst quality, low quality, nsfw",
+    "seed": 42,
+    "frames": 2,
+    "input_background": "neutral"
+  },
+  {
+    "case": "GX012554",
+    "source": "/home/juan/Downloads/cakeshoptest_20261207_145827_GX012554_watermarked.mp4",
+    "duration": 14.613333,
+    "start": 7.3,
+    "crop": [
+      250,
+      450,
+      830,
+      830
+    ],
+    "id": "GX012554-anim4-0.82",
+    "style": "bold",
+    "strength": 0.82,
+    "prompt": "1boy, solo, adult man, black hair, glasses, stubble, standing, holding small object, fantasy knight, fitted dark steel armor, sapphire trim, uncovered face, intricate armor, masterpiece, high score, great score, absurdres",
+    "negative": "lowres, bad anatomy, bad hands, malformed face, extra fingers, extra limbs, extra people, duplicate face, helmet, face mask, covered face, text, watermark, blurry, low score, bad score, worst quality, low quality, nsfw",
+    "seed": 42,
+    "frames": 2,
+    "input_background": "neutral"
+  },
+  {
+    "case": "GX012475",
+    "source": "/home/juan/Downloads/cakeshoptest_20261125_224025_GX012475_watermarked.mp4",
+    "duration": 8.533333,
+    "start": 2.133,
+    "crop": [
+      557,
+      54,
+      1026,
+      1026
+    ],
+    "id": "GX012475-anim4-0.65",
+    "style": "bold",
+    "strength": 0.65,
+    "prompt": "2girls, adult women, black hair, one crouching, one standing with hand on hip, allied knights, fitted black armor and blue silver armor, uncovered faces, intricate armor, masterpiece, high score, great score, absurdres",
+    "negative": "lowres, bad anatomy, bad hands, malformed face, extra fingers, extra limbs, extra people, duplicate face, helmet, face mask, covered face, text, watermark, blurry, low score, bad score, worst quality, low quality, nsfw",
+    "seed": 42,
+    "frames": 2,
+    "input_background": "neutral"
+  },
+  {
+    "case": "GX012475",
+    "source": "/home/juan/Downloads/cakeshoptest_20261125_224025_GX012475_watermarked.mp4",
+    "duration": 8.533333,
+    "start": 2.133,
+    "crop": [
+      557,
+      54,
+      1026,
+      1026
+    ],
+    "id": "GX012475-anim4-0.82",
+    "style": "bold",
+    "strength": 0.82,
+    "prompt": "2girls, adult women, black hair, one crouching, one standing with hand on hip, allied knights, fitted black armor and blue silver armor, uncovered faces, intricate armor, masterpiece, high score, great score, absurdres",
+    "negative": "lowres, bad anatomy, bad hands, malformed face, extra fingers, extra limbs, extra people, duplicate face, helmet, face mask, covered face, text, watermark, blurry, low score, bad score, worst quality, low quality, nsfw",
+    "seed": 42,
+    "frames": 2,
+    "input_background": "neutral"
+  },
+  {
+    "case": "GX012481",
+    "source": "/home/juan/Downloads/cakeshoptest_20261125_225801_GX012481_watermarked.mp4",
+    "duration": 13.418667,
+    "start": 9.393,
+    "crop": [
+      0,
+      840,
+      1080,
+      1080
+    ],
+    "id": "GX012481-anim4-0.65",
+    "style": "bold",
+    "strength": 0.65,
+    "prompt": "1girl, solo, adult woman, black hair, bangs, standing, one arm extended sideways, moon knight, fitted ivory and silver armor, uncovered face, intricate armor, masterpiece, high score, great score, absurdres",
+    "negative": "lowres, bad anatomy, bad hands, malformed face, extra fingers, extra limbs, extra people, duplicate face, helmet, face mask, covered face, text, watermark, blurry, low score, bad score, worst quality, low quality, nsfw",
+    "seed": 42,
+    "frames": 2,
+    "input_background": "neutral"
+  },
+  {
+    "case": "GX012481",
+    "source": "/home/juan/Downloads/cakeshoptest_20261125_225801_GX012481_watermarked.mp4",
+    "duration": 13.418667,
+    "start": 9.393,
+    "crop": [
+      0,
+      840,
+      1080,
+      1080
+    ],
+    "id": "GX012481-anim4-0.82",
+    "style": "bold",
+    "strength": 0.82,
+    "prompt": "1girl, solo, adult woman, black hair, bangs, standing, one arm extended sideways, moon knight, fitted ivory and silver armor, uncovered face, intricate armor, masterpiece, high score, great score, absurdres",
+    "negative": "lowres, bad anatomy, bad hands, malformed face, extra fingers, extra limbs, extra people, duplicate face, helmet, face mask, covered face, text, watermark, blurry, low score, bad score, worst quality, low quality, nsfw",
+    "seed": 42,
+    "frames": 2,
+    "input_background": "neutral"
+  }
+]
