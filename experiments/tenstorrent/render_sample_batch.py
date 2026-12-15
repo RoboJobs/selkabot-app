@@ -22,6 +22,15 @@ parser.add_argument("--model", default="cagliostrolab/animagine-xl-3.1")
 parser.add_argument("--variant", default=None)
 parser.add_argument("--steps", type=int, default=24)
 parser.add_argument("--guidance", type=float, default=7)
+parser.add_argument("--revision", default=None)
+parser.add_argument("--photomaker", type=Path, default=None)
+parser.add_argument(
+    "--photomaker-source",
+    type=Path,
+    default=Path.home() / "repos/PhotoMaker/photomaker/model.py",
+)
+parser.add_argument("--photomaker-scale", type=float, default=1.0)
+parser.add_argument("--reference-backend", choices=("cpu", "ttnn"), default="cpu")
 parser.add_argument(
     "--timestep-spacing",
     default="leading",
@@ -31,13 +40,29 @@ args = parser.parse_args()
 if args.steps < 1 or args.guidance <= 0:
     parser.error("steps and guidance must be positive")
 root = args.root
+started = time.perf_counter()
 jobs = json.loads((root / "jobs.json").read_text())
 (root / "run-config.json").write_text(json.dumps(vars(args), default=str, indent=2))
 torch.set_num_threads(1)
 cv2.setNumThreads(1)
 pipeline = StableDiffusionXLImg2ImgPipeline.from_pretrained(
-    args.model, variant=args.variant, torch_dtype=torch.float32, use_safetensors=True
+    args.model,
+    variant=args.variant,
+    revision=args.revision,
+    torch_dtype=torch.float32,
+    use_safetensors=True,
 )
+reference = None
+if args.photomaker:
+    from photomaker_reference import PhotoMakerReference
+
+    reference = PhotoMakerReference(
+        pipeline,
+        args.photomaker,
+        args.photomaker_source,
+        args.photomaker_scale,
+        args.reference_backend,
+    )
 pipeline.scheduler = EulerDiscreteScheduler.from_config(
     pipeline.scheduler.config, timestep_spacing=args.timestep_spacing
 )
@@ -56,6 +81,8 @@ pipeline.scheduler = EulerDiscreteScheduler.from_config(
 device = ttnn.open_mesh_device(
     mesh_shape=ttnn.MeshShape(1, 1), l1_small_size=32768, trace_region_size=0
 )
+if reference is not None:
+    reference.device = device
 metrics = []
 try:
     config = TtSDXLImg2ImgPipelineConfig(
@@ -69,11 +96,30 @@ try:
     )
     model = TtSDXLImg2ImgPipeline(device, pipeline, config)
     model.compile_text_encoding()
+    (root / "startup.json").write_text(
+        json.dumps(
+            {
+                "model_and_text_warmup_seconds": time.perf_counter() - started,
+                "image_warmup_in_first_frame": True,
+            },
+            indent=2,
+        )
+    )
     for job in jobs:
         output = root / job["id"]
         output.mkdir(exist_ok=True)
         model.set_strength(job["strength"])
         embeddings, pooled = model.encode_prompts([job["prompt"]], [job["negative"]])
+        if reference is not None:
+            embeddings = reference.condition(
+                embeddings,
+                pipeline,
+                job,
+                root / "sources" / f"{job['case']}-crop-01.png",
+            )
+            (root / "reference-metrics.json").write_text(
+                json.dumps(reference.metrics, indent=2)
+            )
         for i in range(1, job["frames"] + 1):
             source = Image.open(
                 root / "sources" / f"{job['case']}-crop-{i:02d}.png"
@@ -122,6 +168,8 @@ try:
                 seconds=time.perf_counter() - tick,
                 cpu_seconds=time.process_time() - cpu,
                 input_background=mode,
+                effective_steps=int(args.steps * job["strength"]),
+                photomaker=reference is not None,
             )
             result.save(output / f"raw-{i:02d}.png")
             mask = (
@@ -164,4 +212,6 @@ try:
             (root / "metrics.json").write_text(json.dumps(metrics, indent=2))
             print(json.dumps(record), flush=True)
 finally:
+    if reference is not None and reference.tt_encoder is not None:
+        reference.tt_encoder.close()
     ttnn.close_mesh_device(device)
