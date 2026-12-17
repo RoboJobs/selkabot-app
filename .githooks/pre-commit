@@ -30,11 +30,26 @@ else
     echo "==> No staged Python files; skipping Ruff checks"
 fi
 
-run_check "Running unit tests" \
-    uv run pytest \
-    --cov=sw.livestream \
-    --cov=sw.shotcut_watermark \
-    --cov=sw.shotcut_pipeline \
-    --cov-report=term-missing \
-    -m "not gui" \
-    sw/tests/
+# Only the tests the staged files can affect run (.githooks/select_tests.py:
+# the import graph, plus the setup and data files tests read). Files no test
+# reads, such as motions, docs or these hooks, run none. CI runs every test on
+# every pull request whatever this hook skipped.
+selection="$(uv run --no-sync python .githooks/select_tests.py)" ||
+    { echo "Pre-commit check failed: selecting tests" >&2; exit 1; }
+
+if [[ -z "$selection" ]]; then
+    echo "==> No staged file affects the unit tests; skipping them"
+elif [[ "$selection" == "ALL" ]]; then
+    run_check "Running all unit tests" \
+        uv run pytest \
+        --cov=sw.livestream \
+        --cov=sw.shotcut_watermark \
+        --cov=sw.shotcut_pipeline \
+        --cov-report=term-missing \
+        -m "not gui" \
+        sw/tests/
+else
+    mapfile -t tests <<<"$selection"
+    run_check "Running the ${#tests[@]} affected test files" \
+        uv run pytest -q -m "not gui" "${tests[@]}"
+fi

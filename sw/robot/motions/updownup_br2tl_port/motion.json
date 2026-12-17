@@ -1,0 +1,40 @@
+{
+  "name": "updownup_br2tl_port",
+  "backend": "lua",
+  "controller_file": "/fruser/motion_updownup_br2tl_port_2ms.lua",
+  "md5": "5192f79f43c0edcee42624489d0f5b99",
+  "num_points": 5223,
+  "sample_period_ms": 2,
+  "duration_s": 10.444,
+  "design_duration_s": 9.4,
+  "start_joints": [
+    89.7094,
+    -90.3374,
+    0.161,
+    20.9054,
+    2.0,
+    51.2555
+  ],
+  "end_joints": [
+    -4.205,
+    -43.9006,
+    14.4565,
+    -150.5559,
+    112.4453,
+    145.6668
+  ],
+  "start_pose": [
+    188.6188659667968,
+    -448.6852722167968,
+    758.1038208007812,
+    175.8849639892578,
+    62.94419479370117,
+    85.33519744873047
+  ],
+  "tool_id": 1,
+  "approved_ovl": 90,
+  "design_sha256": "7aa2f339f0ac961a7837c8eb9889e33ca4042db704d0ce0c8bd5ec0761ef3db3",
+  "published_at": "2026-12-13T11:38:13",
+  "format": "portrait",
+  "program_sha256": "95f3ceef5be894db132e273ccccde1bd70e2fcad86d1773103e4a8ca097ce11d"
+}
