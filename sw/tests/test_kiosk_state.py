@@ -220,23 +220,34 @@ def test_declined_back_returns_to_the_terms():
     assert consent_writes(acts)[0][2] == ACCEPTED
 
 
-def test_walking_away_from_the_terms_is_a_decline():
+def test_the_terms_never_time_out_the_operator_resets_them():
+    assert timeout_s(Screen.TERMS) is None
+    assert timeout_s(Screen.DECLINED) is None
     k = at_terms()
     k, acts = run(k, Ev.TIMEOUT)
+    assert k.screen is Screen.TERMS and not acts
+    k, acts = run(k, Ev.RESET)
     assert k.screen is Screen.WELCOME and k.session is None
     assert consent_writes(acts)[0][2] == DECLINED
-    assert logs(acts, "session_closed")[0][2]["outcome"] == "abandoned:terms"
+    assert logs(acts, "session_closed")[0][2]["outcome"] == "abandoned:operator_reset"
 
 
-def test_walking_away_mid_survey_keeps_answers_and_still_shows_the_qr():
+def test_the_survey_wait_and_qr_never_time_out():
     k = at_terms()
-    k, _ = run(k, video(), (Ev.TERMS_ACCEPT, ALL_REQUIRED), (Ev.ANSWER, (1000, {})))
+    k, _ = run(k, (Ev.TERMS_ACCEPT, ALL_REQUIRED), (Ev.ANSWER, (1000, {})))
     k, acts = run(k, Ev.TIMEOUT)
-    assert k.screen is Screen.QR
+    assert k.screen is Screen.SURVEY and k.question == 1 and not acts
+    k = answer_all(k)
+    assert k.screen is Screen.WAIT
     k, acts = run(k, Ev.TIMEOUT)
+    assert k.screen is Screen.WAIT and not acts
+    k, _ = run(k, video())
+    k, acts = run(k, Ev.TIMEOUT)
+    assert k.screen is Screen.QR and not acts
+    k, acts = run(k, Ev.RESET)  # the operator ends it
     closed = logs(acts, "session_closed")[0][2]
-    assert closed["outcome"] == "abandoned:survey"
-    assert closed["record"]["answers"] == {"fair_price_krw": 1000}
+    assert closed["outcome"] == "abandoned:operator_reset"
+    assert closed["record"]["answers"]["fair_price_krw"] == 1000
 
 
 def test_next_recording_closes_the_open_session():
@@ -331,10 +342,12 @@ def test_every_screen_change_is_logged():
 
 
 def test_timeouts():
-    assert timeout_s(Screen.TERMS, 60, 90) == 60
-    assert timeout_s(Screen.QR, 60, 90) == 90
-    assert timeout_s(Screen.RECORDING, 60, 90) is None
-    assert timeout_s(Screen.WELCOME, 60, 90) is None
+    timed = {Screen.PROCESSING, Screen.NO_VIDEO, Screen.THANKS}
+    for screen in set(Screen) - timed:
+        assert timeout_s(screen) is None, screen
+    assert timeout_s(Screen.PROCESSING) == 600
+    assert timeout_s(Screen.NO_VIDEO) == 10
+    assert timeout_s(Screen.THANKS) == 3
 
 
 def test_closing_the_window_mid_survey_abandons_the_session():

@@ -15,6 +15,7 @@ from typing import Any
 from sw.camera.gopro_camera import CameraSpec, same_camera
 from sw.camera.mode_persistence import mode_from_dict
 from sw.camera.models import (
+    ANTI_FLICKER_OPTIONS,
     BEEP_LEVELS,
     DEFAULT_FPV_MODEL,
     CameraModel,
@@ -36,6 +37,8 @@ DEADLINE_RANGE_S = (0.5, 600.0)
 # ends; the TPV camera on its tripod stays silent.
 DEFAULT_FPV_BEEPS = "high"
 DEFAULT_TPV_BEEPS = "off"
+# Both cameras film under the venue's lights; Korea's mains run at 60 Hz.
+DEFAULT_ANTI_FLICKER = "60Hz"
 
 
 @dataclass(frozen=True)
@@ -55,6 +58,7 @@ class RigConfig:
     # Pre-roll kept in the rendered video; stored in every take's manifest.
     preroll_keep_s: float = DEFAULT_PREROLL_KEEP_S
     fpv_beeps: str | None = DEFAULT_FPV_BEEPS
+    fpv_anti_flicker: str | None = DEFAULT_ANTI_FLICKER
 
 
 @dataclass(frozen=True)
@@ -133,6 +137,21 @@ def _bool(block: dict, key: str, default: bool | None, where: str) -> bool | Non
     return default
 
 
+def _anti_flicker(block: dict, where: str) -> str | None:
+    """The block's anti-flicker frequency; null keeps the camera's own setting."""
+    value = block.get("anti_flicker", DEFAULT_ANTI_FLICKER)
+    if value is None or value in ANTI_FLICKER_OPTIONS:
+        return value
+    logger.warning(
+        "Ignoring invalid %s.anti_flicker %r (one of %s or null); using %s",
+        where,
+        value,
+        ", ".join(ANTI_FLICKER_OPTIONS),
+        DEFAULT_ANTI_FLICKER,
+    )
+    return DEFAULT_ANTI_FLICKER
+
+
 def _beeps(block: dict, default: str, where: str) -> str | None:
     """The block's beep level; null keeps the camera's own setting."""
     value = block.get("beeps", default)
@@ -204,7 +223,15 @@ def load_rig_config(data: dict, overrides: Overrides = Overrides()) -> RigConfig
     elif tpv_block:
         logger.info("TPV camera disabled on the command line (--no-tpv)")
     fpv_beeps = _beeps(fpv_block, DEFAULT_FPV_BEEPS, "fpv_camera")
-    return RigConfig(fpv_model, fpv_serial, fpv_port, tpv, preroll_keep_s, fpv_beeps)
+    return RigConfig(
+        fpv_model,
+        fpv_serial,
+        fpv_port,
+        tpv,
+        preroll_keep_s,
+        fpv_beeps,
+        _anti_flicker(fpv_block, "fpv_camera"),
+    )
 
 
 def _load_tpv(
@@ -285,6 +312,7 @@ def _load_tpv(
         preview=bool(preview),
         pause_preview_while_recording=pause,
         beeps=_beeps(block, DEFAULT_TPV_BEEPS, where),
+        anti_flicker=_anti_flicker(block, where),
     )
     return TpvConfig(
         spec=spec,

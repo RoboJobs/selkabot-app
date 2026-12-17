@@ -67,11 +67,11 @@ def journal_events(tmp_path):
 
 def test_kiosk_config_defaults_and_values(tmp_path):
     assert not kiosk_config(None).enabled
+    # Old configs with the removed timeout keys still load.
     cfg = kiosk_config(
         {"enabled": True, "data_dir": "~/x", "qr_timeout_s": 30, "idle_timeout_s": -1}
     )
     assert cfg.enabled and cfg.data_dir == Path.home() / "x"
-    assert cfg.qr_timeout_s == 30 and cfg.idle_timeout_s == 60
 
 
 # Controller --------------------------------------------------------------------
@@ -94,16 +94,31 @@ def test_controller_journals_writes_consent_and_releases(ctl, tmp_path):
     assert "terms_answered" in events
 
 
-def test_idle_timer_declines_and_returns_to_welcome(ctl, tmp_path):
+def test_no_timer_while_a_person_is_on_the_screen(ctl, tmp_path):
     clip_dir = tmp_path / "videos"
     ctl.event(st.Ev.RECORDING_STARTED, {"id": "s1", "stamp": STAMP,
                                         "clip_dir": clip_dir})  # fmt: skip
-    assert not ctl.timers.pending  # no timer while filming
     ctl.event(st.Ev.RECORDING_STOPPED)
-    assert [ms for ms, _ in ctl.timers.pending.values()] == [60000]
-    ctl.touched()
-    assert len(ctl.timers.pending) == 1  # restarted, not doubled
+    ctl.event(st.Ev.TERMS_ACCEPT, ALL_REQUIRED)
+    for _ in range(len(st.q.CHOICE_QUESTIONS)):
+        assert not ctl.timers.pending
+        ctl.touched()
+        ctl.event(st.Ev.ANSWER, (True, {}))
+    ctl.event(st.Ev.VIDEO_READY, {"stamp": STAMP, "url": "https://u",
+                                  "qr": "/q.png", "key": "k"})  # fmt: skip
+    assert ctl.state.screen is st.Screen.QR and not ctl.timers.pending
+    ctl.event(st.Ev.QR_DONE)
+    assert [ms for ms, _ in ctl.timers.pending.values()] == [3000]  # thanks
     ctl.timers.fire()
+    assert ctl.state.screen is st.Screen.WELCOME
+
+
+def test_operator_reset_on_the_terms_declines(ctl, tmp_path):
+    clip_dir = tmp_path / "videos"
+    ctl.event(st.Ev.RECORDING_STARTED, {"id": "s1", "stamp": STAMP,
+                                        "clip_dir": clip_dir})  # fmt: skip
+    ctl.event(st.Ev.RECORDING_STOPPED)
+    ctl.event(st.Ev.RESET)
     assert ctl.state.screen is st.Screen.WELCOME
     data = consent.read_consent(consent.consent_path(clip_dir, STAMP))
     assert data["status"] == consent.DECLINED
@@ -230,6 +245,40 @@ def test_window_draws_every_screen_in_both_languages(root, ctl, tmp_path):
         assert ctl.state.screen is st.Screen.QR
         root.update()
         ctl.event(st.Ev.QR_DONE)
+        root.update()
+    window.destroy()
+
+
+@pytest.mark.gui
+def test_window_draws_the_loading_circle_and_the_preview(root, ctl, tmp_path):
+    from sw.kiosk.window import KioskWindow
+
+    window = KioskWindow(root, ctl.event, ctl.touched)
+    ctl.render = window.render
+    for lang in ("ko", "en"):
+        ctl.state = st.initial(preview=True)
+        window._key = None
+        window.render(ctl.state)
+        ctl.event(st.Ev.RECORDING_STARTED, {"id": f"s_{lang}", "stamp": STAMP,
+                                            "clip_dir": tmp_path})  # fmt: skip
+        ctl.event(st.Ev.LANGUAGE, lang)
+        ctl.event(st.Ev.RECORDING_STOPPED)
+        assert ctl.state.screen is st.Screen.PROCESSING
+        for _ in range(3):  # the circle turns
+            root.after(40)
+            root.update()
+        ctl.event(st.Ev.VIDEO_RENDERED, {"stamp": STAMP, "path": "/v/x.mp4"})
+        ctl.event(st.Ev.PLAYER_EXITED)
+        root.update()
+        assert ctl.state.screen is st.Screen.PREVIEW
+        replay = "다시 보기" if lang == "ko" else "Watch again"
+        next(b for b in _buttons(window.window) if b.cget("text") == replay).invoke()
+        assert ctl.state.playing  # the customer's own replay
+        ctl.event(st.Ev.PLAYER_EXITED)
+        root.update()
+        continue_ = "계속" if lang == "ko" else "Continue"
+        next(b for b in _buttons(window.window) if b.cget("text") == continue_).invoke()
+        assert ctl.state.screen is st.Screen.TERMS
         root.update()
     window.destroy()
 
@@ -454,5 +503,150 @@ def test_qr_window_opens_once_uploaded(root, tmp_path, monkeypatch):
                      qr=clip.qr_file)
         )  # fmt: skip
         assert ui._qr_window is not None and ui._qr_window.winfo_exists()
+    finally:
+        ui._on_close()
+
+
+# Video preview ----------------------------------------------------------------
+
+
+class FakePlayer:
+    def __init__(self, *_a, fail=None, **_kw):
+        self.plays = []
+        self.stops = 0
+        self.fail = fail
+
+    def play(self, path):
+        if self.fail:
+            raise FileNotFoundError(self.fail)
+        self.plays.append(str(path))
+
+    def stop(self):
+        self.stops += 1
+
+
+def preview_ctl(tmp_path, player):
+    timers = Timers()
+    controller = KioskController(
+        j.Journal(tmp_path / "data"),
+        KioskConfig(enabled=True, data_dir=tmp_path / "data", preview=True),
+        timers.schedule,
+        timers.cancel,
+        lambda _stamp: None,
+        player=player,
+    )
+    controller.timers = timers
+    return controller
+
+
+def to_preview(ctl, tmp_path):
+    ctl.event(st.Ev.RECORDING_STARTED, {"id": "s1", "stamp": STAMP,
+                                        "clip_dir": tmp_path})  # fmt: skip
+    ctl.event(st.Ev.RECORDING_STOPPED)
+    assert ctl.state.screen is st.Screen.PROCESSING
+    ctl.event(st.Ev.VIDEO_RENDERED, {"stamp": STAMP, "path": "/v/x.mp4"})
+
+
+def test_preview_config():
+    cfg = kiosk_config({"enabled": True, "preview": True, "vlc_screen": 1,
+                        "vlc_args": ["--no-audio"]})  # fmt: skip
+    assert cfg.preview and cfg.vlc_screen == 1 and cfg.vlc_args == ("--no-audio",)
+    cfg = kiosk_config({"preview": "yes", "vlc_screen": True, "vlc_args": [3]})
+    assert not cfg.preview and cfg.vlc_screen is None and cfg.vlc_args == ()
+
+
+def test_controller_plays_and_replays_the_video(tmp_path):
+    player = FakePlayer()
+    ctl = preview_ctl(tmp_path, player)
+    to_preview(ctl, tmp_path)
+    assert player.plays == ["/v/x.mp4"] and ctl.state.playing
+    assert not ctl.timers.pending
+    assert "video playing" in ctl.status_text()
+    ctl.event(st.Ev.PLAYER_EXITED)
+    assert not ctl.timers.pending  # the preview waits for Continue or Reset
+    ctl.event(st.Ev.PLAY)  # the operator's replay
+    assert player.plays == ["/v/x.mp4"] * 2
+    ctl.event(st.Ev.RESET)
+    assert player.stops == 1 and ctl.state.screen is st.Screen.WELCOME
+
+
+def test_a_player_that_cannot_start_is_shown_to_the_operator(tmp_path):
+    ctl = preview_ctl(tmp_path, FakePlayer(fail="no video at /v/x.mp4"))
+    to_preview(ctl, tmp_path)
+    assert ctl.errors == ["Video player: no video at /v/x.mp4"]
+    ctl.timers.fire()  # the scheduled PLAYER_EXITED
+    assert not ctl.state.playing and ctl.state.screen is st.Screen.PREVIEW
+    assert "player_failed" in journal_events(tmp_path)
+
+
+@pytest.mark.gui
+@pytest.mark.parametrize("upload", [True, False])
+def test_app_flow_with_the_video_preview(root, tmp_path, monkeypatch, upload):
+    from sw.tests.test_livestream_robot import FakeController, pump
+
+    players = []
+    monkeypatch.setattr(
+        "sw.kiosk.controller.VideoPlayer",
+        lambda *a, **k: players.append(FakePlayer()) or players[-1],
+    )
+    monkeypatch.setattr(
+        l, "PreviewReader",
+        lambda *a, **k: type("P", (), {"start": lambda s: None, "stop": lambda s: None,
+                                       "latest_frame": lambda s: None})(),
+    )  # fmt: skip
+    monkeypatch.setattr(l, "sync_uploads", lambda *a, **k: None)
+    monkeypatch.setattr(l, "public_url", lambda key: f"https://v/{key}")
+    monkeypatch.setattr(l.shotcut_watermark, "add_watermark", lambda *a, **k: None)
+    monkeypatch.setattr(
+        l.shotcut_watermark, "settings_for_recording", lambda *a, **k: None
+    )
+    monkeypatch.setattr(l.two_camera, "render_two_camera", lambda *a, **k: None)
+    uploads = []
+    monkeypatch.setattr(l, "upload_video", lambda path, key: uploads.append(key))
+    controller = FakeController(tmp_path, [])
+    ui = l.LivestreamApp(
+        root, controller, upload=upload, folder="default", image="",
+        fadein_image="", fadeout_image="", config_file=tmp_path / "config.json",
+        kiosk=KioskConfig(enabled=True, data_dir=tmp_path / "data", preview=True),
+    )  # fmt: skip
+    try:
+        controller.resolve("connect", "GP-TEST")
+        pump(ui)
+        ui._on_record()
+        stamp = ui._takes.take.stamp
+        controller.resolve("start_recording", None)
+        pump(ui)
+        ui._on_record()
+        controller.resolve("stop_recording", l.StoppedRecording(["GX010001.MP4"]))
+        pump(ui)
+        assert ui.kiosk.state.screen is st.Screen.PROCESSING
+        clip_dir = tmp_path / "default"
+        base = f"{stamp}_fpv_GX010001"
+        clip = l.Clip(
+            clip_dir / f"{base}_original.mp4", clip_dir / f"{base}_watermarked.mp4",
+            clip_dir / f"{base}_qr.png", f"default/{base}_watermarked.mp4", [],
+            None, None,
+        )  # fmt: skip
+        controller.resolve("download", [clip])
+        for _ in range(50):
+            pump(ui)
+            if ui.kiosk.state.screen is st.Screen.PREVIEW:
+                break
+        assert ui.kiosk.state.screen is st.Screen.PREVIEW
+        assert players[0].plays == [str(clip.watermarked)]
+        assert uploads == []  # watching needs no consent; uploading does
+        ui.kiosk.event(st.Ev.PREVIEW_DONE)
+        assert ui.kiosk.state.screen is st.Screen.TERMS
+        assert players[0].stops == 1
+        ui.kiosk.event(st.Ev.TERMS_ACCEPT, ALL_REQUIRED)
+        ui.postprocessor.stop()
+        ui.postprocessor._thread.join(5)
+        pump(ui)
+        if upload:
+            assert uploads == [clip.key]
+            assert ui.kiosk.state.session.video.key == clip.key
+        else:
+            assert uploads == []
+            assert ui.kiosk.state.session.no_video == l.NO_UPLOAD_REASON
     finally:
         ui._on_close()

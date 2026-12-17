@@ -32,6 +32,8 @@ DECLINED = "declined"
 class Screen(enum.Enum):
     WELCOME = "welcome"
     RECORDING = "recording"
+    PROCESSING = "processing"  # the video is rendering (preview on)
+    PREVIEW = "preview"  # the rendered video plays in VLC (preview on)
     TERMS = "terms"
     DECLINED = "declined"
     SURVEY = "survey"
@@ -46,14 +48,18 @@ class Ev(enum.Enum):
     RECORDING_STARTED = "recording_started"  # arg: dict id, stamp, motion, clip_dir
     RECORDING_FAILED = "recording_failed"  # arg: reason
     RECORDING_STOPPED = "recording_stopped"
+    VIDEO_RENDERED = "video_rendered"  # arg: dict stamp, path (the local file)
     VIDEO_READY = "video_ready"  # arg: dict stamp, url, qr, key
     NO_VIDEO = "no_video"  # arg: dict stamp, reason
+    PLAYER_EXITED = "player_exited"  # VLC closed; arg: error text or None
     TIMEOUT = "timeout"  # the screen's timer ran out
     CLOSE = "close"  # the app is closing
     # From the operator
     NEW_CUSTOMER = "new_customer"  # arg: session id
     RESET = "reset"
     SHOW_QR = "show_qr"
+    PLAY = "play"  # play the rendered video (again), on PREVIEW
+    STOP_PLAYER = "stop_player"
     WINDOW_CLOSED = "window_closed"  # the window's close button
     # From the customer
     LANGUAGE = "language"  # arg: "ko" or "en"
@@ -65,12 +71,15 @@ class Ev(enum.Enum):
     SKIP = "skip"
     BACK = "back"
     QR_DONE = "qr_done"
+    PREVIEW_DONE = "preview_done"  # Continue, after watching the video
 
 
 class Act(enum.Enum):
     LOG = "log"  # arg: (session id or None, event name, fields)
     WRITE_CONSENT = "write_consent"  # arg: (clip_dir, stamp, status, fields)
     RELEASE_UPLOAD = "release_upload"  # arg: stamp
+    PLAY = "play"  # arg: path of the video file to play full screen
+    STOP_PLAYER = "stop_player"
 
 
 @dataclass(frozen=True)
@@ -103,6 +112,7 @@ class Session:
     terms_accepted: bool | None = None  # None: not answered yet
     answers: dict[str, Any] = field(default_factory=dict)
     video: Video | None = None
+    rendered: str | None = None  # the local rendered video, once it exists
     no_video: str | None = None  # why there is no video, if known
     abandoned: str | None = None  # why the customer stopped early, if they did
     qr_shown: bool = False
@@ -125,10 +135,13 @@ class Kiosk:
     session: Session | None = None
     question: int = 0  # index into questions.CHOICE_QUESTIONS on SURVEY
     last_video: Video | None = None  # for the operator's "Show QR again"
+    # Show the rendered video (PROCESSING, PREVIEW) before the terms.
+    preview: bool = False
+    playing: bool = False  # the video player is open
 
 
-def initial() -> Kiosk:
-    return Kiosk()
+def initial(preview: bool = False) -> Kiosk:
+    return Kiosk(preview=preview)
 
 
 def _log(session: Session | None, ev: str, **fields: Any) -> Action:
@@ -219,6 +232,23 @@ def _open(k: Kiosk, acts: list[Action], session: Session, screen: Screen) -> Kio
 
 
 def transition(k: Kiosk, event: Event) -> tuple[Kiosk, list[Action]]:
+    new, acts = _transition(k, event)
+    if new.playing and new.screen is not Screen.PREVIEW:
+        # However the customer left the preview, the video stops with it.
+        acts.append(Action(Act.STOP_PLAYER))
+        new = dataclasses.replace(new, playing=False)
+    return new, acts
+
+
+def _play(k: Kiosk, acts: list[Action]) -> Kiosk:
+    s = k.session
+    assert s is not None and s.rendered is not None
+    acts.append(_log(s, "preview_played"))
+    acts.append(Action(Act.PLAY, s.rendered))
+    return dataclasses.replace(k, playing=True)
+
+
+def _transition(k: Kiosk, event: Event) -> tuple[Kiosk, list[Action]]:
     acts: list[Action] = []
     kind, arg = event.kind, event.arg
     s = k.session
@@ -257,6 +287,14 @@ def transition(k: Kiosk, event: Event) -> tuple[Kiosk, list[Action]]:
         if s is not None:
             return k, acts  # never interrupt the customer on the screen
         return _go(k, Screen.QR, acts), acts
+    if kind is Ev.STOP_PLAYER:
+        if k.playing:
+            acts.append(Action(Act.STOP_PLAYER))
+        return dataclasses.replace(k, playing=False), acts
+    if kind is Ev.PLAYER_EXITED:
+        if arg:
+            acts.append(_log(s, "player_failed", error=str(arg)))
+        return dataclasses.replace(k, playing=False), acts
     if kind is Ev.LANGUAGE:
         if arg not in LANGUAGES or arg == k.lang:
             return k, acts
@@ -273,7 +311,15 @@ def transition(k: Kiosk, event: Event) -> tuple[Kiosk, list[Action]]:
     if kind is Ev.RECORDING_STOPPED:
         if s is None or screen is not Screen.RECORDING:
             return k, acts
-        return _go(k, Screen.TERMS, acts), acts
+        return _go(k, Screen.PROCESSING if k.preview else Screen.TERMS, acts), acts
+    if kind is Ev.VIDEO_RENDERED:
+        if s is None or s.stamp is None or arg.get("stamp") != s.stamp:
+            return k, acts
+        acts.append(_log(s, "video_rendered", path=str(arg["path"])))
+        k = _with_session(k, rendered=str(arg["path"]))
+        if screen is Screen.PROCESSING:
+            return _play(_go(k, Screen.PREVIEW, acts), acts), acts
+        return k, acts
     if kind is Ev.VIDEO_READY:
         if s is None or s.stamp is None or arg.get("stamp") != s.stamp:
             return k, acts
@@ -293,22 +339,16 @@ def transition(k: Kiosk, event: Event) -> tuple[Kiosk, list[Action]]:
         k = _with_session(k, no_video=reason)
         if screen is Screen.WAIT:
             k = _go(k, Screen.NO_VIDEO, acts)
+        elif screen is Screen.PROCESSING:
+            k = _go(k, Screen.TERMS, acts)  # nothing to show: on to the terms
         return k, acts
 
     # Timers ------------------------------------------------------------------
     if kind is Ev.TIMEOUT:
-        if screen in (Screen.TERMS, Screen.DECLINED):
+        if screen is Screen.PROCESSING:
             acts.append(_log(s, "timeout", screen=screen.value))
-            k = _close(k, acts, f"abandoned:{screen.value}")
-            return _go(k, Screen.WELCOME, acts), acts
-        if screen is Screen.SURVEY and s is not None:
-            acts.append(_log(s, "timeout", screen=screen.value))
-            k = _with_session(k, abandoned=screen.value)
-            return _end_of_survey(k, acts), acts
-        if screen is Screen.WAIT and s is not None:
-            acts.append(_log(s, "timeout", screen=screen.value))
-            return _thanks(k, acts), acts
-        if screen in (Screen.QR, Screen.NO_VIDEO):
+            return _go(k, Screen.TERMS, acts), acts
+        if screen is Screen.NO_VIDEO:
             return _thanks(k, acts), acts
         if screen is Screen.THANKS:
             return _go(k, Screen.WELCOME, acts), acts
@@ -318,6 +358,15 @@ def transition(k: Kiosk, event: Event) -> tuple[Kiosk, list[Action]]:
     if s is None:
         if kind is Ev.QR_DONE and screen is Screen.QR:  # an operator replay
             return _go(k, Screen.WELCOME, acts), acts
+        return k, acts
+
+    if screen is Screen.PREVIEW:
+        if kind is Ev.PLAY and s.rendered is not None:
+            if k.playing:
+                acts.append(Action(Act.STOP_PLAYER))  # restart from the beginning
+            return _play(k, acts), acts
+        if kind is Ev.PREVIEW_DONE:
+            return _go(k, Screen.TERMS, acts), acts
         return k, acts
 
     if screen is Screen.TERMS and kind in (Ev.TERMS_ACCEPT, Ev.TERMS_DECLINE):
@@ -397,15 +446,16 @@ def transition(k: Kiosk, event: Event) -> tuple[Kiosk, list[Action]]:
 # Timers, chosen by the app per screen -----------------------------------------
 
 
-def timeout_s(screen: Screen, idle_s: float, qr_s: float) -> float | None:
-    """How long `screen` may stay without a touch; None for no timer."""
+def timeout_s(screen: Screen) -> float | None:
+    """How long `screen` may stay without a touch; None for no timer.
+
+    The screens a person works through (video, terms, survey, waiting for the
+    upload, QR) have no timer: they move at the customer's and operator's
+    pace, and the operator's Reset screen ends a session.
+    """
     return {
-        Screen.TERMS: idle_s,
-        Screen.DECLINED: idle_s,
-        Screen.SURVEY: idle_s,
-        # Render (up to 300 s waiting for the TPV clip) plus upload.
-        Screen.WAIT: 600.0,
-        Screen.QR: qr_s,
+        # A render that never reports back (it may wait 300 s for the TPV clip).
+        Screen.PROCESSING: 600.0,
         Screen.NO_VIDEO: 10.0,
         Screen.THANKS: 3.0,
     }.get(screen)

@@ -216,3 +216,22 @@ def test_an_invalid_beep_level_falls_back_to_the_role_default(caplog):
     )
     assert (rig.fpv_beeps, rig.tpv.spec.beeps) == ("high", "off")
     assert "Ignoring invalid fpv_camera.beeps 'loud'" in caplog.text
+
+
+def test_both_cameras_use_60hz_anti_flicker_by_default():
+    rig = load_rig_config({"tpv_camera": TPV_BLOCK})
+    assert rig.fpv_anti_flicker == "60Hz"
+    assert rig.tpv.spec.anti_flicker == "60Hz"
+
+
+def test_anti_flicker_can_be_set_per_role_or_left_to_the_camera(caplog):
+    rig = load_rig_config(
+        {
+            "fpv_camera": {"anti_flicker": "50Hz"},
+            "tpv_camera": {**TPV_BLOCK, "anti_flicker": None},
+        }
+    )
+    assert (rig.fpv_anti_flicker, rig.tpv.spec.anti_flicker) == ("50Hz", None)
+    rig = load_rig_config({"fpv_camera": {"anti_flicker": 60}})
+    assert rig.fpv_anti_flicker == "60Hz"
+    assert "Ignoring invalid fpv_camera.anti_flicker 60" in caplog.text

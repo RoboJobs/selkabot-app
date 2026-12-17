@@ -51,6 +51,18 @@ TEXTS: dict[str, dict[str, str]] = {
     "keypad_unit": {KO: "원", EN: "won"},
     "keypad_ok": {KO: "확인", EN: "OK"},
     "keypad_title": {KO: "금액을 입력해 주세요", EN: "Enter an amount"},
+    "processing_title": {
+        KO: "셀카봇 영상을 만들고 있어요…",
+        EN: "Your Selkabot video is being generated…",
+    },
+    "processing_sub": {KO: "잠시만 기다려 주세요", EN: "Just a moment"},
+    "preview_title": {KO: "영상이 완성되었어요!", EN: "Your video is ready!"},
+    "preview_sub": {
+        KO: "영상을 다 보셨으면 계속을 눌러 주세요",
+        EN: "When you have watched it, press Continue",
+    },
+    "preview_continue": {KO: "계속", EN: "Continue"},
+    "preview_replay": {KO: "다시 보기", EN: "Watch again"},
     "wait_title": {KO: "영상을 준비하고 있어요…", EN: "Preparing your video…"},
     "wait_sub": {KO: "잠시만 기다려 주세요", EN: "Just a moment"},
     "qr_title": {

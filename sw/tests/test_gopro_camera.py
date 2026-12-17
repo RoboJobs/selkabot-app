@@ -396,3 +396,45 @@ def test_a_lost_connection_is_not_retried(no_wait):
     with pytest.raises(ConnectionError):
         run(camera.start_shutter())
     assert len(calls) == 1
+
+
+# -- anti-flicker -------------------------------------------------------------------
+
+
+def test_connect_sets_the_anti_flicker_before_selecting_video():
+    camera = _camera(anti_flicker="60Hz")
+    run(camera.connect(None))
+    assert commands(camera) == [
+        "preview_off",
+        "gopro/camera/setting?setting=134&option=2",
+        "load_preset",
+        "preview_on",
+    ]
+
+
+def test_hero13_anti_flicker_50hz():
+    camera = _camera(model=HERO13, anti_flicker="50Hz")
+    run(camera.connect(None))
+    assert "gopro/camera/setting?setting=134&option=3" in commands(camera)
+
+
+def test_an_anti_flicker_already_set_is_not_written_again(caplog):
+    caplog.set_level("INFO")
+    camera = _camera(anti_flicker="60Hz")
+    camera._gopro = FakeWired("C3461324698034")
+
+    async def get_camera_state():
+        return SimpleNamespace(ok=True, status="ok", identifier="f", data={134: 2})
+
+    camera.gopro.http_command.get_camera_state = get_camera_state
+    run(camera._set_anti_flicker())
+    assert not [c for c in commands(camera) if "setting=134" in c]
+    assert "anti-flicker: 60Hz (already set)" in caplog.text
+
+
+def test_a_refused_anti_flicker_does_not_stop_the_connect(monkeypatch, caplog):
+    monkeypatch.setattr(FakeWired, "setting_ok", False)
+    camera = _camera(anti_flicker="60Hz")
+    run(camera.connect(None))
+    assert camera.connected and commands(camera)[-1] == "preview_on"
+    assert "Could not set the anti-flicker of TPV camera" in caplog.text
