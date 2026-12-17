@@ -30,6 +30,23 @@ else
     echo "==> No staged Python files; skipping Ruff checks"
 fi
 
+# The unit tests only run when the commit can change their result. Files that no
+# test reads (trajectory designs and their compiled output, docs) skip them; any
+# other staged path, deletions included, runs the whole suite. CI runs every test
+# on every pull request whatever this hook skipped.
+needs_tests=false
+while IFS= read -r -d '' file; do
+    case "$file" in
+        sw/robot/motions/*|docs/*|*.md) ;;
+        *) needs_tests=true ;;
+    esac
+done < <(git diff --cached --name-only -z)
+
+if [[ "$needs_tests" == false ]]; then
+    echo "==> Only motion data or docs staged; skipping unit tests"
+    exit 0
+fi
+
 run_check "Running unit tests" \
     uv run pytest \
     --cov=sw.livestream \
