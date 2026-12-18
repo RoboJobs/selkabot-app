@@ -165,6 +165,36 @@ class SubjectSnapshot:
         return point
 
 
+def aggregate_observations(
+    observations: Sequence[PersonObservation],
+) -> tuple[PersonObservation, ...]:
+    """Robustly aggregate a short inference burst by tracker/person id."""
+
+    grouped: dict[str, list[PersonObservation]] = {}
+    for observation in observations:
+        grouped.setdefault(observation.person_id, []).append(observation)
+    aggregated: list[PersonObservation] = []
+    for person_id, items in grouped.items():
+        by_name: dict[str, list[LandmarkObservation]] = {}
+        for item in items:
+            for landmark in item.landmarks:
+                by_name.setdefault(landmark.name, []).append(landmark)
+        landmarks = tuple(
+            LandmarkObservation(
+                name,
+                np.median(np.array([item.pixel for item in values]), axis=0),
+                float(np.median([item.confidence for item in values])),
+            )
+            for name, values in by_name.items()
+        )
+        aggregated.append(
+            PersonObservation(
+                person_id, landmarks, max(item.timestamp for item in items)
+            )
+        )
+    return tuple(aggregated)
+
+
 def _landmark(person: PersonObservation, names: set[str]) -> LandmarkObservation | None:
     candidates = [item for item in person.landmarks if item.name in names]
     return max(candidates, key=lambda item: item.confidence, default=None)
@@ -184,7 +214,7 @@ def build_snapshot(
     if uncertainty < 0 or not np.isfinite(uncertainty):
         raise ValueError("uncertainty must be nonnegative")
     subjects: list[SubjectPoint] = []
-    for person in observations:
+    for person in aggregate_observations(observations):
         head = _landmark(person, {"nose", "head", "left_eye", "right_eye"})
         if head is None or head.confidence < min_confidence:
             continue

@@ -7,6 +7,7 @@ from sw.robot.target_aware import (
     LandmarkObservation,
     PersonObservation,
     StandingPlane,
+    aggregate_observations,
     build_snapshot,
     look_at_rotation,
     reaim_request,
@@ -76,3 +77,13 @@ def test_reaim_request_updates_goals_and_freezes_subject_points():
     assert adapted.subjects is not None
     assert adapted.goals[0].joints[0] == pytest.approx(0.1)
     assert adapted.goals[0].rot[:, 2] == pytest.approx([1, 0, 1] / np.sqrt(2))
+
+
+def test_observation_burst_aggregates_same_person_by_median():
+    observations = [
+        PersonObservation("alice", (LandmarkObservation("nose", [0, 0], 1),), 1.0),
+        PersonObservation("alice", (LandmarkObservation("nose", [2, 0], 0.8),), 2.0),
+    ]
+    aggregate = aggregate_observations(observations)
+    assert len(aggregate) == 1
+    assert aggregate[0].landmarks[0].pixel == pytest.approx([1, 0])
