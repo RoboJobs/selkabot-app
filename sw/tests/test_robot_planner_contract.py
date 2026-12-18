@@ -2,11 +2,13 @@ import numpy as np
 import pytest
 
 from sw.robot.planner_contract import (
+    CollisionObject,
     Goal,
     Limits,
     PlanRequest,
     PlanResult,
     Reference,
+    SceneSnapshot,
     Trajectory,
 )
 
@@ -94,3 +96,11 @@ def test_subjects_and_reference_are_immutable_contract_inputs() -> None:
 def test_plan_result_requires_keyframes_inside_trajectory() -> None:
     with pytest.raises(ValueError, match="exceed"):
         PlanResult(_trajectory(), np.array([0.0, 0.3]))
+
+
+def test_scene_snapshot_validates_collision_geometry() -> None:
+    obstacle = CollisionObject("pedestal", "box", np.eye(4), np.array([1.0, 2.0, 3.0]))
+    scene = SceneSnapshot("model", "base", "scene-7", (obstacle,), padding=0.01)
+    assert scene.objects[0].object_id == "pedestal"
+    with pytest.raises(ValueError, match="mesh_uri"):
+        CollisionObject("mesh", "mesh", np.eye(4), np.ones(3))

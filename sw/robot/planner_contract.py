@@ -59,6 +59,17 @@ def _rotation(value: Any, name: str) -> np.ndarray:
     return rotation
 
 
+def _transform(value: Any, name: str) -> np.ndarray:
+    transform = _array(value, (4, 4), name)
+    if not np.allclose(transform[3], [0.0, 0.0, 0.0, 1.0], atol=1e-8):
+        raise ValueError(f"{name} must be a homogeneous transform")
+    if not np.allclose(transform[:3, :3].T @ transform[:3, :3], np.eye(3), atol=1e-6):
+        raise ValueError(f"{name} rotation must be orthonormal")
+    if not np.isclose(np.linalg.det(transform[:3, :3]), 1.0, atol=1e-6):
+        raise ValueError(f"{name} rotation must have determinant +1")
+    return transform
+
+
 @dataclass(frozen=True)
 class Goal:
     """A camera keyframe and a reachable joint witness, in SI units."""
@@ -190,6 +201,61 @@ class Reference:
 
 
 @dataclass(frozen=True)
+class CollisionObject:
+    """One immutable world or attached collision shape in the base frame."""
+
+    object_id: str
+    shape: str
+    pose: np.ndarray
+    dimensions: np.ndarray
+    mesh_uri: str | None = None
+
+    def __post_init__(self) -> None:
+        if not self.object_id:
+            raise ValueError("collision object_id must be nonempty")
+        if self.shape not in {"box", "sphere", "cylinder", "mesh"}:
+            raise ValueError("collision shape must be box, sphere, cylinder, or mesh")
+        object.__setattr__(self, "pose", _transform(self.pose, "collision.pose"))
+        dimensions = np.array(self.dimensions, dtype=float, copy=True)
+        if (
+            dimensions.ndim != 1
+            or len(dimensions) == 0
+            or not np.isfinite(dimensions).all()
+        ):
+            raise ValueError("collision dimensions must be a finite nonempty vector")
+        if (dimensions <= 0).any():
+            raise ValueError("collision dimensions must be positive")
+        dimensions.setflags(write=False)
+        object.__setattr__(self, "dimensions", dimensions)
+        if self.shape == "mesh" and not self.mesh_uri:
+            raise ValueError("mesh collision objects require mesh_uri")
+
+
+@dataclass(frozen=True)
+class SceneSnapshot:
+    """Versioned collision inputs shared by planner and independent checker."""
+
+    model_hash: str
+    base_frame: str
+    revision: str
+    objects: tuple[CollisionObject, ...]
+    allowed_collision_pairs: tuple[tuple[str, str], ...] = ()
+    padding: float = 0.0
+
+    def __post_init__(self) -> None:
+        if not self.model_hash or not self.base_frame or not self.revision:
+            raise ValueError("scene requires model_hash, base_frame, and revision")
+        if any(not isinstance(item, CollisionObject) for item in self.objects):
+            raise TypeError("scene.objects must contain CollisionObject instances")
+        if self.padding < 0 or not np.isfinite(self.padding):
+            raise ValueError("scene.padding must be nonnegative")
+        object_ids = {item.object_id for item in self.objects}
+        for pair in self.allowed_collision_pairs:
+            if len(pair) != 2 or pair[0] not in object_ids or pair[1] not in object_ids:
+                raise ValueError("allowed collision pairs must name scene objects")
+
+
+@dataclass(frozen=True)
 class PlanRequest:
     """A complete planner request; geometry is expressed in the robot base frame."""
 
@@ -203,7 +269,7 @@ class PlanRequest:
     subjects: np.ndarray | None = None
     aim_tolerance: float = 0.0175
     max_stretch: float = 0.0
-    scene: Any | None = None
+    scene: SceneSnapshot | None = None
     min_clearance: float = 0.0
     deadline: float = 30.0
 
