@@ -1143,7 +1143,12 @@ def _add_ip(p: argparse.ArgumentParser, default: str = SIM_IP) -> None:
 
 
 def cmd_ros(args: argparse.Namespace) -> None:
-    """Check or play a motion through ROS (docs/runbooks/ros-motion.md)."""
+    """Check, play or show a motion through ROS (docs/runbooks/ros-motion.md)."""
+    if args.action == "view":
+        _ros_view(args)
+        return
+    if args.name is None:
+        raise CommandError(f"ros {args.action} needs the name of a motion")
     from sw.robot.deployment import DeploymentTarget, profile_for
     from sw.robot.motion_service import MotionService
     from sw.robot.target_aware import manual_snapshot
@@ -1205,6 +1210,24 @@ def cmd_ros(args: argparse.Namespace) -> None:
         raise CommandError(str(exc)) from exc
     finally:
         service.close()
+
+
+def _ros_view(args: argparse.Namespace) -> None:
+    """RViz with the arm, the pedestal and the motion; no robot is contacted."""
+    from sw.robot.deployment import profile_for
+    from sw.robot.legacy_trajectory import LegacyTrajectory
+    from sw.robot.robot_model import RobotModel
+    from sw.robot.robot_view import show
+
+    motion = None
+    try:
+        if args.name is not None:
+            motion = LegacyTrajectory.load_published(MOTIONS_DIR / args.name)
+        show(RobotModel.load(profile_for(args.deployment).robot_model), motion)
+    except (OSError, RuntimeError, ValueError) as exc:
+        raise CommandError(str(exc)) from exc
+    except KeyboardInterrupt:
+        pass
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -1360,9 +1383,9 @@ def build_parser() -> argparse.ArgumentParser:
         _add_ip(p, default=ROBOT_IP)
         p.set_defaults(func=cmd_play)
 
-    p = sub.add_parser("ros", help="check or play a motion through ROS")
-    p.add_argument("action", choices=("check", "play"))
-    p.add_argument("name")
+    p = sub.add_parser("ros", help="check, play or show a motion through ROS")
+    p.add_argument("action", choices=("check", "play", "view"))
+    p.add_argument("name", nargs="?", help="the motion; optional for view")
     p.add_argument(
         "--deployment",
         choices=schema.DEPLOYMENTS,

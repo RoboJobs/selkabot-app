@@ -44,6 +44,8 @@ Each one checks the model that the controller reports before motion is enabled.
 ```bash
 # Check only; no robot is contacted.
 .venv/bin/python -m sw.robot.motionctl ros check up_down_port
+# See the arm, the pedestal and the motion in RViz; no robot is contacted.
+.venv/bin/python -m sw.robot.motionctl ros view up_down_port
 # Approach, play, return, on the simulator.
 .venv/bin/python -m sw.robot.motionctl ros play up_down_port --go-back
 # The same motion aimed at a measured point (metres, robot base frame).
