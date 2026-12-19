@@ -8,18 +8,20 @@ when no staged file can change a test result.
   other modules (the import graph is read from the source with `ast`; a module
   named in a string, as in monkeypatch.setattr("sw.x.y", ...), counts too).
 - The project setup (RUN_ALL_FILES, any conftest.py, the tests' __init__.py)
-  and the data files that tests read (TEST_DATA_FILES) run the whole suite.
+  and the data files that tests read (TEST_DATA_FILES, TEST_DATA_DIRS) run the
+  whole suite.
 - A staged Python file under INSTALLED_DIRS (code installed as a dependency,
   such as the Fairino SDK) runs the whole suite. Other Python outside the
   package (main.py, these hooks) runs nothing, unless a module imports it by
   name, which runs the whole suite.
-- Every other file (motions, docs, hardware, images, CI workflows) runs
+- Every other file (docs, hardware, images, CI workflows) runs
   nothing: no test reads it.
 
 Checked 2026-12-17 against real runs: TEST_DATA_FILES is every non-Python repo
 file the suite opened (a sys.addaudithook "open" hook around pytest), and every
 sw module each test file loaded, run alone, is in its import closure here. A
-test that starts reading another repo file must add it to TEST_DATA_FILES.
+test that starts reading another repo file must add it to TEST_DATA_FILES or
+TEST_DATA_DIRS (added later, for the ROS backend).
 
 Usage: python .githooks/select_tests.py   (run from the repo root)
 """
@@ -39,6 +41,11 @@ TEST_DATA_FILES = {
     "sw/livestream_config.json",
     "videos/shotcut/test-melt/shots.mlt",
 }
+TEST_DATA_DIRS = (
+    Path("sw/robot/models"),  # arm models, studio and camera
+    Path("sw/robot/motions"),  # the published motions are checked and planned
+    Path("sw/tests/data"),
+)
 
 
 def staged_paths() -> set[str]:
@@ -107,6 +114,8 @@ def imports_of(
 def select(staged: set[str]) -> list[str] | None:
     """Test files to run; None means all of them."""
     if staged & (RUN_ALL_FILES | TEST_DATA_FILES):
+        return None
+    if any(Path(p).is_relative_to(d) for p in staged for d in TEST_DATA_DIRS):
         return None
     # pytest itself loads these, so no import names them.
     if any(Path(p).name == "conftest.py" for p in staged):

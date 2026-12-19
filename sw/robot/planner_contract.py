@@ -202,13 +202,17 @@ class Reference:
 
 @dataclass(frozen=True)
 class CollisionObject:
-    """One immutable world or attached collision shape in the base frame."""
+    """One immutable collision shape: in the base frame, or on a robot link.
+
+    ``dimensions`` in metres: box (x, y, z), sphere (radius), cylinder (radius,
+    length along z), mesh (scale x, y, z)."""
 
     object_id: str
     shape: str
     pose: np.ndarray
     dimensions: np.ndarray
     mesh_uri: str | None = None
+    link: str | None = None  # attached to this robot link; pose is then in its frame
 
     def __post_init__(self) -> None:
         if not self.object_id:
@@ -225,6 +229,9 @@ class CollisionObject:
             raise ValueError("collision dimensions must be a finite nonempty vector")
         if (dimensions <= 0).any():
             raise ValueError("collision dimensions must be positive")
+        expected = {"box": 3, "sphere": 1, "cylinder": 2, "mesh": 3}[self.shape]
+        if len(dimensions) != expected:
+            raise ValueError(f"a {self.shape} needs {expected} dimension(s)")
         dimensions.setflags(write=False)
         object.__setattr__(self, "dimensions", dimensions)
         if self.shape == "mesh" and not self.mesh_uri:
@@ -249,10 +256,13 @@ class SceneSnapshot:
             raise TypeError("scene.objects must contain CollisionObject instances")
         if self.padding < 0 or not np.isfinite(self.padding):
             raise ValueError("scene.padding must be nonnegative")
-        object_ids = {item.object_id for item in self.objects}
+        object_ids = [item.object_id for item in self.objects]
+        if len(set(object_ids)) != len(object_ids):
+            raise ValueError("scene object ids must be unique")
         for pair in self.allowed_collision_pairs:
-            if len(pair) != 2 or pair[0] not in object_ids or pair[1] not in object_ids:
-                raise ValueError("allowed collision pairs must name scene objects")
+            # The other name may be a robot link, e.g. the base on its pedestal.
+            if len(pair) != 2 or not set(pair) & set(object_ids):
+                raise ValueError("allowed collision pairs must name a scene object")
 
 
 @dataclass(frozen=True)
@@ -282,6 +292,16 @@ class PlanRequest:
             raise TypeError("goals must contain Goal instances")
         if any(a.t >= b.t for a, b in zip(self.goals, self.goals[1:])):
             raise ValueError("goal times must be strictly increasing")
+        if self.goals[0].t != 0:
+            raise ValueError("the first goal must be at t = 0")
+        for index, goal in enumerate(self.goals):
+            low, high = self.limits.joint_lower, self.limits.joint_upper
+            if (goal.joints < low).any() or (goal.joints > high).any():
+                raise ValueError(f"goal {index} joints are outside the joint limits")
+        if self.reference is not None and not isinstance(self.reference, Reference):
+            raise TypeError("reference must be a Reference")
+        if self.scene is not None and not isinstance(self.scene, SceneSnapshot):
+            raise TypeError("scene must be a SceneSnapshot")
         object.__setattr__(self, "roll", float(self.roll))
         object.__setattr__(
             self, "roll_tolerance", _nonnegative(self.roll_tolerance, "roll_tolerance")

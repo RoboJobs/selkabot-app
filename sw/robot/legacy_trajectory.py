@@ -10,13 +10,16 @@ artifact without changing the authoring and validation pipeline.
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Mapping
 
 import numpy as np
+from scipy.interpolate import make_interp_spline
 
-from sw.robot.planner_contract import JOINT_COUNT
+from sw.robot.planner_contract import JOINT_COUNT, Trajectory
+from sw.robot.schema import load_motion_config, program_file_name, sha256_file
 
 
 class LegacyTrajectoryError(ValueError):
@@ -79,6 +82,47 @@ class LegacyTrajectory:
         """Duration of the exact sampled artifact, in seconds."""
 
         return float(self.t[-1])
+
+    @classmethod
+    def load_published(cls, motion_dir: str | Path) -> "LegacyTrajectory":
+        """The rows and times the controller plays today: the committed Lua
+        program, with the approved speed already in it. ``validated.json`` is the
+        design at full speed, which is a different motion when published slower."""
+
+        folder = Path(motion_dir)
+        config = load_motion_config(folder / "motion.json")
+        program = folder / program_file_name(config.name, config.sample_period_ms)
+        if not program.exists():
+            raise LegacyTrajectoryError(f"{program} is missing: re-publish the motion")
+        if config.program_sha256 and sha256_file(program) != config.program_sha256:
+            raise LegacyTrajectoryError(f"{program} is not the published program")
+        table = program.read_text().split("P = {", 1)[-1].split("\n}", 1)[0]
+        rows = [
+            [float(x) for x in row.split(",")]
+            for row in re.findall(r"{([^{}]+)}", table)
+        ]
+        if len(rows) != config.num_points:
+            raise LegacyTrajectoryError(
+                f"{program} has {len(rows)} rows, motion.json says {config.num_points}"
+            )
+        period = config.sample_period_ms / 1000.0
+        times = np.arange(len(rows)) * period
+        return cls(times, np.deg2rad(rows), period, config.name, config.design_sha256)
+
+    def to_trajectory(self, period: float = 0.02) -> tuple[Trajectory, float]:
+        """A smooth copy with derivatives, to plan around, and its largest joint
+        error (rad) against these samples. This object stays the original."""
+
+        step = max(1, round(period / self.sample_period))
+        knots = np.unique(np.append(np.arange(0, len(self.t), step), len(self.t) - 1))
+        rest = [(1, np.zeros(JOINT_COUNT)), (2, np.zeros(JOINT_COUNT))]
+        spline = make_interp_spline(
+            self.t[knots], self.q[knots], k=5, bc_type=(rest, rest)
+        )
+        count = max(1, round(self.duration / period))
+        t = np.linspace(0.0, self.duration, count + 1)
+        error = float(np.abs(spline(self.t) - self.q).max())
+        return Trajectory(t, spline(t), spline(t, 1), spline(t, 2)), error
 
     @classmethod
     def from_validated(cls, data: Mapping[str, Any]) -> "LegacyTrajectory":

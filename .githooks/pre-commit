@@ -32,7 +32,7 @@ fi
 
 # Only the tests the staged files can affect run (.githooks/select_tests.py:
 # the import graph, plus the setup and data files tests read). Files no test
-# reads, such as motions, docs or these hooks, run none. CI runs every test on
+# reads, such as docs or these hooks, run none. CI runs every test on
 # every pull request whatever this hook skipped.
 selection="$(uv run --no-sync python .githooks/select_tests.py)" ||
     { echo "Pre-commit check failed: selecting tests" >&2; exit 1; }
