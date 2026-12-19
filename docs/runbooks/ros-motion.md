@@ -11,11 +11,28 @@ back from one to the other.
 ## What is needed
 
 - ROS 2 Jazzy, MoveIt 2, `ros2_control` and `ros2_controllers`.
-- The `frcobot_ros2` workspace with the branch `fix/servoj-rejection`. The app
-  refuses a driver without it: the older driver keeps sending setpoints after the
-  controller has rejected one, and does not notice stale feedback.
+- The `frcobot_ros2` workspace on the branch `feature/fix-incompatible`, at
+  [PR #2](https://github.com/RoboJobs/frcobot_ros2/pull/2) or later. The app refuses
+  an older driver: it keeps sending setpoints after the controller has rejected one,
+  and does not notice stale feedback.
 
-Source them in this order, then run everything from the repository's root:
+Build only the driver for this controller, in a new terminal:
+
+```bash
+source /opt/ros/jazzy/setup.bash
+source ~/ros2_control_ws/install/setup.bash
+cd ~/ros2_ws
+colcon build --symlink-install --packages-up-to fairino_hardware_v3_9_4 fairino5_v6_moveit2_config
+```
+
+**Do not run a plain `colcon build` there.** It installs every driver version, and
+each brings its own `libfairino.so.2`. The v3.9.4 driver can then load the library of
+another version: with v4.0.x it crashes at startup with `undefined symbol:
+_ZN7FRRobotC1Ev`, and with v3.9.5 to v3.9.9 nothing may warn about it. To recover,
+delete `build/`, `install/` and `log/` in `~/ros2_ws`, open a new terminal and build
+again as above.
+
+Source everything in this order, then run the commands from the repository's root:
 
 ```bash
 source /opt/ros/jazzy/setup.bash
@@ -87,11 +104,17 @@ implementing `PoseObserver`.
 
 ## Before the real robot
 
-1. **Merge the driver fix** in `frcobot_ros2` and build the workspace.
-2. **Measure the surroundings**: floor, pedestal, base plate, camera mount and
-   camera, in `sw/robot/models/studio_scene.yaml`. Then set `measured: true` there.
-   Two motions are refused today because of the placeholder mount: `br2tl_port`
-   and `updownup_br2tl_port`.
+1. **Build the driver** as described above. Its fault handling is merged and was
+   tried on the real robot (2026-12-19).
+2. **Check the surroundings** in `sw/robot/models/studio_scene.yaml`, and compare
+   them with the studio in `motionctl ros view`. Then set `measured: true` there.
+   - Camera mount and camera: still placeholders, to be measured. They are why
+     `br2tl_port` and `updownup_br2tl_port` are refused today.
+   - Plate: in the low position (the end of `up_down_port`) the upper arm should be
+     about 12 mm from its edge. Move there slowly and measure. If it is clearly less,
+     correct the model first. Brackets that stick out past the plate are not modelled.
+   - Pedestal: from the CAD file. Check the side of the control box and the height
+     of the robot's base above the floor (1.18 m with the wheels).
 3. **First motion**, slow and supervised, e-stop in hand: play a copy published at
    10 % speed with `--deployment real --confirm-real-robot`. Compare the saved
    tracking with the simulator's (38 ms delay, below 0.2 degrees without it), and set
