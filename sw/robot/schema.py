@@ -19,6 +19,8 @@ NAME_RE = re.compile(r"^[a-z0-9_]{1,19}$")
 ALLOWED_PERIODS_MS = (2, 4, 8)
 MAX_ABS_TILT_DEG = 85.0
 BACKENDS = ("lua",)  # a controller Lua program replaying joints with ServoJ
+PLAYERS = ("lua", "ros")  # how the app plays motions: RobotSettings.backend
+DEPLOYMENTS = ("sim", "rehearsal", "real")  # for backend "ros", see deployment.py
 INTERPOLATIONS = ("cartesian", "joint")
 # Constant camera roll about the optical axis per format (D11). Portrait is
 # reached with the wrist; the camera stays the same tool.
@@ -135,6 +137,7 @@ class Design:
     # follow the joint blend (check_roll still verifies the roll; useful where
     # the wrist sits at J5 = 0, where the per-sample solve breaks down).
     level_wrist: bool = True
+    framing: dict | None = None  # optional, see framing.policy_from_dict
 
     @property
     def camera_roll_deg(self) -> float:
@@ -313,6 +316,7 @@ def design_from_dict(
         "interpolation",
         "ramp_fraction",
         "level_wrist",
+        "framing",
         "sample_period_ms",
         "anchor",
         "seed_joints",
@@ -377,6 +381,9 @@ def design_from_dict(
         raise SchemaError(path, "level_wrist", "must be true or false")
     if not level_wrist and interpolation != "joint":
         raise SchemaError(path, "level_wrist", "only with interpolation: joint")
+    framing = raw.get("framing")
+    if framing is not None and not isinstance(framing, dict):
+        raise SchemaError(path, "framing", "must be a mapping")
     limits = _limits(raw.get("limits"), path)
     workspace = raw.get("workspace")
     if not isinstance(workspace, dict):
@@ -411,6 +418,7 @@ def design_from_dict(
         ramp,
         _format(raw.get("format", DEFAULT_FORMAT), path),
         level_wrist,
+        framing,
     )
 
 
@@ -647,6 +655,10 @@ def load_motion_configs(motions_dir: Path) -> dict[str, MotionConfig]:
 class RobotSettings:
     ip: str = "192.168.58.2"
     backend: str = "lua"
+    # Backend "ros" only. Its addresses are fixed per deployment; `ip` is not used.
+    deployment: str = "rehearsal"
+    pose_weights: str = ""  # file of the approved pose model; empty: no aiming
+    pose_weights_sha256: str = ""
     start_tolerance_deg: float = 0.5
     move_to_start_speed_pct: int = 25
     safe_default_speed_pct: int = 10
@@ -664,8 +676,10 @@ class RobotSettings:
                 "backend 'tpd' (MoveTPD) is no longer supported: use 'lua' "
                 "or remove the key"
             )
-        if self.backend not in BACKENDS:
-            raise ValueError(f"backend must be one of {BACKENDS}")
+        if self.backend not in PLAYERS:
+            raise ValueError(f"backend must be one of {PLAYERS}")
+        if self.deployment not in DEPLOYMENTS:
+            raise ValueError(f"deployment must be one of {DEPLOYMENTS}")
         for key in ("move_to_start_speed_pct", "safe_default_speed_pct"):
             if not 1 <= getattr(self, key) <= 100:
                 raise ValueError(f"{key} must be 1..100")

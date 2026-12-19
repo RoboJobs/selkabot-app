@@ -1,0 +1,20 @@
+# What the arm can hit, in metres. Base frame of the robot, z up.
+# NOT MEASURED: conservative placeholders from the CAD names in hw/ (8080 profile,
+# 1100 mm; 8040 profile). `measured: false` blocks the real robot until the
+# operator has measured the studio and set it to true.
+name: studio
+revision: 2026-12-19-unmeasured
+measured: false
+min_clearance: 0.02  # to floor, pedestal and other objects
+world:
+  - {id: floor, shape: box, size: [6.0, 6.0, 0.1], xyz: [0, 0, -1.15]}
+  # An 80 x 80 profile. Any plate or bracket under the base is not modelled yet.
+  - {id: pedestal, shape: box, size: [0.08, 0.08, 1.09], xyz: [0, 0, -0.555]}
+# Fixed to the flange. Already grown by tool_padding: MoveIt does not add clearance
+# between two parts of the robot, and the mount is the part that can reach the arm.
+tool_padding: 0.015
+tool:
+  # The boom from the flange to the camera, an 80 x 40 mm profile lying flat on the
+  # flange face. Where it really starts and ends has to be measured.
+  - {id: mount, shape: box, size: [0.44, 0.08, 0.04], xyz: [-0.141, -0.141, 0.02], rpy_deg: [0, 0, 45]}
+  - {id: camera_body, shape: sphere, radius: 0.07, xyz: [-0.282, -0.282, -0.04]}
