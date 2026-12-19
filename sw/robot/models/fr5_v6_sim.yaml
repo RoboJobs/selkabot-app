@@ -1,0 +1,10 @@
+# The controller simulator at 192.168.50.2: FR5-V1-002 (V6.0), software v3.9.1.
+# It differs from the V5 arm in d4 (28 mm). Fitted to 50 simulator FK replies and
+# checked on 30 others: 0.00003 mm (2026-12-19). Never use it for the real arm.
+name: fr5_v6_sim
+nominal_mm: {d1: 152.0, a2: -425.0, a3: -395.0, d4: 102.0, d5: 102.0, d6: 100.0}
+compensation_mm: {d1: 0, a2: 0, a3: 0, d4: 0, d5: 0, d6: 0}
+tools:
+  0: [0, 0, 0, 0, 0, 0]
+  1: [-282, -282, -40, 90, 0, -45]
+joint_limits_deg: [[-175, 175], [-265, 85], [-160, 160], [-265, 85], [-175, 175], [-175, 175]]

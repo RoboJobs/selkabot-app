@@ -1,0 +1,15 @@
+# The studio arm, FR5-V1-001 (V5.0), controller software v3.9.4.
+# Lengths in mm, angles in deg.
+name: fr5_v5
+# Nominal V5.0 dimensions, inferred from controller FK (not from a datasheet).
+# With the compensation below they reproduce the 14817 controller poses in
+# motions/*/validated.json to 0.001 mm (test_robot_model.py).
+nominal_mm: {d1: 152.0, a2: -425.0, a3: -395.0, d4: 130.0, d5: 102.0, d6: 100.0}
+# Reply of GetDHCompensation on this robot.
+compensation_mm: {d1: -0.298118, a2: -1.0, a3: -0.472015, d4: -0.142534, d5: -0.088656, d6: -0.445220}
+# Flange -> tool [x, y, z, rx, ry, rz], fixed-axis XYZ (GetTCPOffset). Tool 1 is
+# the camera, entered by hand from the mount geometry: not an optical calibration.
+tools:
+  0: [0, 0, 0, 0, 0, 0]
+  1: [-282, -282, -40, 90, 0, -45]
+joint_limits_deg: [[-175, 175], [-265, 85], [-160, 160], [-265, 85], [-175, 175], [-175, 175]]

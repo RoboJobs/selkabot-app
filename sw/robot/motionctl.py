@@ -36,6 +36,7 @@ SIM_IP = "192.168.50.2"
 ROBOT_IP = "192.168.58.2"
 MOTIONS_DIR = Path(__file__).resolve().parent / "motions"
 BUILD_DIR = Path(__file__).resolve().parent / "build"
+LOGS_DIR = Path(__file__).resolve().parent / "logs"
 MOVE_TO_START_SPEED_PCT = 25
 # The controller's actual speed is max x global speed (SetSpeed) x the
 # command's own speed (MoveJ vel) -- manual 1.3.9.5. We use the
@@ -1141,6 +1142,94 @@ def _add_ip(p: argparse.ArgumentParser, default: str = SIM_IP) -> None:
     p.add_argument("--ip", default=default)
 
 
+def cmd_ros(args: argparse.Namespace) -> None:
+    """Check, play or show a motion through ROS (docs/runbooks/ros-motion.md)."""
+    if args.action == "view":
+        _ros_view(args)
+        return
+    if args.name is None:
+        raise CommandError(f"ros {args.action} needs the name of a motion")
+    from sw.robot.deployment import DeploymentTarget, profile_for
+    from sw.robot.motion_service import MotionService
+    from sw.robot.target_aware import manual_snapshot
+
+    profile = profile_for(args.deployment)
+    play = args.action == "play"
+    try:
+        service = MotionService(
+            profile,
+            MOTIONS_DIR,
+            operator_confirmed=args.confirm_real_robot,
+            runs_dir=LOGS_DIR / "ros",
+        )
+    except RuntimeError as exc:
+        raise CommandError(str(exc)) from exc
+    try:
+        service.start_checks()
+        if args.face is None:
+            plan = service.plan_published(args.name)
+        else:
+            people = manual_snapshot(
+                [args.face],
+                radius=args.face_radius,
+                revision=service.camera.revision,
+                now=time.monotonic(),
+            )
+            plan = service.plan_for_people(args.name, people)
+        for check in plan.report.checks:
+            print(f"  {check.status:14} {check.name} {check.detail}")
+        print(f"{plan.plan_id}: {plan.duration:.2f} s, saved in {LOGS_DIR / 'ros'}")
+        if not play:
+            return
+        if profile.target is DeploymentTarget.REAL:
+            print("\nThe REAL robot will move. Cell clear, e-stop in hand.")
+            if input("Type YES to continue: ").strip() != "YES":
+                print("Aborted.")
+                return
+        service.connect()
+        home = service.status().joints
+        speed = args.start_ovl / 100
+        for number in range(args.repeat):
+            service.move_to_start(plan, speed_scale=speed)
+            record, outcome = service.execute(plan)
+            tracking = record.tracking()
+            print(
+                f"run {number + 1}: {outcome['outcome']} in "
+                f"{outcome['executed_duration_s']:.3f} s, "
+                f"largest error {tracking['max_error_deg']:.2f} deg, "
+                f"delay {1000 * tracking['lag_s']:.0f} ms, "
+                f"rms without it {tracking['rms_error_without_lag_deg']:.3f} deg"
+            )
+        if args.go_back:
+            service.move_home(home, plan.limits, speed)
+            print("Back where it started.")
+    except KeyboardInterrupt:
+        print("\nInterrupted: stopping.")
+        print("Standing still." if service.cancel() else "NOT KNOWN TO STAND STILL.")
+    except RuntimeError as exc:
+        raise CommandError(str(exc)) from exc
+    finally:
+        service.close()
+
+
+def _ros_view(args: argparse.Namespace) -> None:
+    """RViz with the arm, the pedestal and the motion; no robot is contacted."""
+    from sw.robot.deployment import profile_for
+    from sw.robot.legacy_trajectory import LegacyTrajectory
+    from sw.robot.robot_model import RobotModel
+    from sw.robot.robot_view import show
+
+    motion = None
+    try:
+        if args.name is not None:
+            motion = LegacyTrajectory.load_published(MOTIONS_DIR / args.name)
+        show(RobotModel.load(profile_for(args.deployment).robot_model), motion)
+    except (OSError, RuntimeError, ValueError) as exc:
+        raise CommandError(str(exc)) from exc
+    except KeyboardInterrupt:
+        pass
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="motionctl")
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -1293,6 +1382,29 @@ def build_parser() -> argparse.ArgumentParser:
         add_pace(p)
         _add_ip(p, default=ROBOT_IP)
         p.set_defaults(func=cmd_play)
+
+    p = sub.add_parser("ros", help="check, play or show a motion through ROS")
+    p.add_argument("action", choices=("check", "play", "view"))
+    p.add_argument("name", nargs="?", help="the motion; optional for view")
+    p.add_argument(
+        "--deployment",
+        choices=schema.DEPLOYMENTS,
+        default="rehearsal",
+        help="rehearsal: plans for the real arm, played on the simulator (default)",
+    )
+    p.add_argument(
+        "--face",
+        type=float,
+        nargs=3,
+        metavar=("X", "Y", "Z"),
+        help="aim at this measured point (m, robot base frame)",
+    )
+    p.add_argument("--face-radius", type=float, default=0.05, help="m, uncertainty")
+    p.add_argument("--start-ovl", type=int, default=25, choices=range(1, 101))
+    p.add_argument("--repeat", type=int, default=1, help="runs in one session")
+    p.add_argument("--go-back", action="store_true", help="return afterwards")
+    p.add_argument("--confirm-real-robot", action="store_true")
+    p.set_defaults(func=cmd_ros)
 
     return parser
 

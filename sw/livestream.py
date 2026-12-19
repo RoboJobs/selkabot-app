@@ -338,6 +338,7 @@ class PreviewReader:
     def __init__(self, port: int) -> None:
         self._url = f"udp://127.0.0.1:{port}?overrun_nonfatal=1&fifo_size=50000000"
         self._frame: Any = None
+        self.hub: Any = None  # pose_observer.FrameHub: other readers of the frames
         self._lock = threading.Lock()
         self._stop = threading.Event()
         self._thread = threading.Thread(
@@ -364,6 +365,8 @@ class PreviewReader:
                     break
                 with self._lock:
                     self._frame = frame
+                if self.hub is not None:
+                    self.hub.publish(frame)
             cap.release()
             if not self._stop.is_set():
                 logger.debug("Preview stream read failed; reopening")
@@ -398,6 +401,7 @@ class PreviewPane:
         self.label = ttk.Label(self.frame, anchor="center")
         self.label.place(x=0, y=0, relwidth=1, relheight=1)
         self.reader: PreviewReader | None = None
+        self.hub: Any = None  # passed on to every reader
         self.last_frame: Any = None
         self.paused = False
         self._photo: ImageTk.PhotoImage | None = None
@@ -412,6 +416,7 @@ class PreviewPane:
     def start(self) -> None:
         if self.reader is None:
             self.reader = PreviewReader(self.port)
+            self.reader.hub = self.hub
             self.reader.start()
 
     def stop(self) -> None:
@@ -1029,6 +1034,7 @@ class LivestreamApp:
         )
         self._video_host.grid(row=0, column=0, sticky="nsew", padx=8, pady=8)
         self.fpv_pane = PreviewPane(self._video_host, controller.port, "FPV")
+        self.fpv_pane.hub = self._aim_hub
         self.tpv_pane: PreviewPane | None = None
         self.tpv_preview_var: tk.BooleanVar | None = None
         if self.tpv is not None:
@@ -1103,6 +1109,14 @@ class LivestreamApp:
                 command=self._on_test_button,
             )
             controls_flow.add(self.test_button)
+            if self._observe is not None:
+                self.aim_button = tk.Button(
+                    controls_flow,
+                    text="Aim at people",
+                    width=14,
+                    command=self._on_aim_button,
+                )
+                controls_flow.add(self.aim_button)
         self.preroll_button: tk.Button | None = None
         if self.tpv is not None:
             self.preroll_button = tk.Button(
@@ -1631,6 +1645,7 @@ class LivestreamApp:
         self._stop_recording_requested = False
         self._record_started = time.monotonic()
         self._motion_offset_s = None
+        self._execution = None
         self._shutter_times = None
         self._edit_snapshot = self._edit_values()
         if isinstance(result, tuple) and len(result) == 2:
@@ -1667,6 +1682,7 @@ class LivestreamApp:
             current.fpv.files = [take.TakeFile(f) for f in camera_files]
             current.motion = self._motion
             current.motion_offset_s = offset
+            current.execution = self._execution
             self._takes.save()
         if not camera_files:
             if current is not None:
@@ -2289,6 +2305,16 @@ class LivestreamApp:
         self.motion_buttons: dict[str | None, tk.Button] = {}
         self.robot_button: tk.Button | None = None
         self.test_button: tk.Button | None = None
+        self.aim_button: tk.Button | None = None
+        self._observe: Any = None  # set when the backend can aim at people
+        self._aim_hub: Any = None
+        self._execution: dict[str, Any] | None = None  # of the current take
+        if settings is not None and settings.backend == "ros" and runner is not None:
+            from sw.robot.ros_motion_runner import camera_observer
+
+            found = camera_observer(runner.service, settings)
+            if found is not None:
+                self._aim_hub, self._observe = found
         self.robot_status = tk.StringVar(master=self.root)
 
     def _build_motion_row(self, parent: ttk.Frame) -> None:
@@ -2368,6 +2394,49 @@ class LivestreamApp:
         elif self._ui_state is us.UiState.IDLE and self._test_allowed():
             self._robot_event(us.Ev.TEST_PRESSED)
 
+    def _on_aim_button(self) -> None:
+        """Aim at people; while looking and planning: stop that; with an aimed
+        shot: back to the published one."""
+        runner = self.motion_runner
+        if self._ui_state is us.UiState.AIMING:
+            self._robot_event(us.Ev.STOP_PRESSED)
+        elif self._ui_state is us.UiState.IDLE and self._test_allowed():
+            if runner.aimed is not None:
+                runner.use(None)
+                self.robot_status.set(f"'{self._motion}' as published.")
+                self._update_controls()
+            else:
+                self._robot_event(us.Ev.AIM_PRESSED)
+
+    def _ask_aim(self, plan: Any) -> None:
+        """Show the predicted picture; the shot is used only if approved."""
+        window = tk.Toplevel(self.root)
+        window.title(f"Predicted picture: {plan.motion}")
+        if plan.preview is not None:
+            image = ImageTk.PhotoImage(Image.open(plan.preview).convert("RGB"))
+            label = tk.Label(window, image=image)
+            label.image = image  # Keep a reference or Tk drops the image
+            label.pack(padx=16, pady=16)
+        count = len(plan.people.people)
+        approved = messagebox.askyesno(
+            "Use this shot?",
+            f"'{plan.motion}' aimed at {count} "
+            f"{'person' if count == 1 else 'people'}. Use it for the next take?",
+            parent=window,
+        )
+        window.destroy()
+        # The dialog runs a nested event loop: things may have changed meanwhile.
+        if not (self._can_change_motion() and self._motion == plan.motion):
+            self.robot_status.set("Not used: the robot or camera got busy.")
+            return
+        self.motion_runner.use(plan if approved else None)
+        self.robot_status.set(
+            f"'{plan.motion}' is aimed at the people. Press Move to Start."
+            if approved
+            else f"'{plan.motion}' as published."
+        )
+        self._update_controls()
+
     def _test_allowed(self) -> bool:
         """Nothing else is using the camera or the take."""
         return not (self._busy or self._recording or self._preroll_running())
@@ -2418,6 +2487,15 @@ class LivestreamApp:
                 lambda _: ev(us.Ev.MOVE_DONE),
                 lambda e: ev(us.Ev.MOVE_FAILED, e),
             )
+        elif kind is us.Act.AIM:
+            self._run_robot(
+                lambda: runner.aim(arg, self._observe),
+                lambda plan: ev(us.Ev.AIMED, plan),
+                lambda e: ev(us.Ev.AIM_FAILED, e),
+            )
+        elif kind is us.Act.SHOW_AIM:
+            # After this event: the dialog runs its own event loop.
+            self._events.put(functools.partial(self._ask_aim, arg))
         elif kind is us.Act.PREPARE:
             self._run_robot(
                 lambda: runner.prepare(arg),
@@ -2430,7 +2508,7 @@ class LivestreamApp:
             self._run_robot(
                 lambda: runner.run(arg),
                 lambda timing: (self._on_motion_done(timing), ev(us.Ev.MOTION_DONE)),
-                lambda e: ev(us.Ev.MOTION_FAILED, e),
+                self._on_motion_failed,
             )
         elif kind is us.Act.TEST_RUN:
             # Like RUN, but no take: no timing prints, no clip offset.
@@ -2494,6 +2572,7 @@ class LivestreamApp:
         clip: arm first moving, minus the camera's first frame."""
         if not isinstance(timing, dict):
             return
+        self._execution = timing.get("execution")
         self._timing_at("run job started", timing.get("start"))
         self._timing_at("ProgramRun sent", timing.get("run_sent"))
         self._timing_at("ProgramRun returned", timing.get("run_returned"))
@@ -2509,6 +2588,11 @@ class LivestreamApp:
             f"(camera_start_delay_s {delay:.3f}); pre_roll_s is "
             f"{self.robot_settings.pre_roll_s:.3f}"
         )
+
+    def _on_motion_failed(self, error: Exception) -> None:
+        cause = error.__cause__ or error
+        self._execution = getattr(cause, "outcome", None)
+        self._robot_event(us.Ev.MOTION_FAILED, error)
 
     def _stop_robot(self) -> None:
         # stop() never raises but can wait ~1 s for the RPC lock; keep the UI
@@ -2570,7 +2654,8 @@ class LivestreamApp:
         )
         op = self._robot_op
         self.root.after(
-            int(ROBOT_CHECK_TIMEOUT_S * 1000), lambda: self._robot_check_timeout(op)
+            int(getattr(runner, "startup_timeout_s", ROBOT_CHECK_TIMEOUT_S) * 1000),
+            lambda: self._robot_check_timeout(op),
         )
 
     def _robot_check_timeout(self, op: int) -> None:
@@ -2631,6 +2716,27 @@ class LivestreamApp:
             state="normal" if usable else "disabled",
         )
 
+    def _update_aim_button(self) -> None:
+        if self.aim_button is None:
+            return
+        if self._ui_state is us.UiState.AIMING:
+            self.aim_button.config(
+                text="Stop aiming", bg="#c62828", fg="white", state="normal"
+            )
+            return
+        usable = (
+            self._ui_state is us.UiState.IDLE
+            and self._motion is not None
+            and self._test_allowed()
+        )
+        aimed = self.motion_runner.aimed is not None
+        self.aim_button.config(
+            text="Use published" if aimed else "Aim at people",
+            bg="#00695c" if usable else "#e0e0e0",
+            fg="white" if usable else "black",
+            state="normal" if usable else "disabled",
+        )
+
     def _update_robot_controls(self) -> None:
         if self.motion_runner is None or self._ui_state is us.UiState.CLOSED:
             return
@@ -2647,6 +2753,7 @@ class LivestreamApp:
                 state="normal" if can_change and ok else "disabled",
             )
         self._update_test_button()
+        self._update_aim_button()
         if self.robot_button is None:
             return
         if state is us.UiState.MOVING_TO_START:
@@ -2766,6 +2873,27 @@ class LivestreamApp:
         self.root.destroy()
 
 
+def _make_runner(
+    settings: RobotSettings,
+    motions: dict[str, MotionConfig],
+    args: argparse.Namespace,
+) -> MotionRunner:
+    """The runner for robot.backend. The ROS modules are only loaded when chosen."""
+    if settings.backend == "lua":
+        return MotionRunner.for_robot(settings, motions)
+    if args.robot_ip:
+        raise ValueError("--robot-ip is for backend 'lua': set robot.deployment")
+    from sw.robot.ros_motion_runner import make_runner
+
+    return make_runner(
+        settings,
+        motions,
+        MOTIONS_DIR,
+        operator_confirmed=args.confirm_real_robot,
+        runs_dir=MOTIONS_DIR.parent / "logs" / "ros",
+    )
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(
         description="Live preview and record video from a GoPro over USB."
@@ -2836,6 +2964,11 @@ def main() -> None:
         help="Fairino controller IP (overrides 'robot.ip' in the config file)",
     )
     parser.add_argument(
+        "--confirm-real-robot",
+        action="store_true",
+        help="Needed with robot.backend 'ros' and robot.deployment 'real'",
+    )
+    parser.add_argument(
         "--no-robot",
         action="store_true",
         help="Run without the robot: no motion buttons, recording only",
@@ -2885,7 +3018,10 @@ def main() -> None:
             if args.robot_ip:
                 settings = dataclasses.replace(settings, ip=args.robot_ip)
             motions, broken = load_motions(MOTIONS_DIR)
-            runner = MotionRunner.for_robot(settings, motions)
+            try:
+                runner = _make_runner(settings, motions, args)
+            except (RuntimeError, ValueError) as e:
+                logger.error("Robot disabled: %s", e)
     root = tk.Tk()
     LivestreamApp(
         root,

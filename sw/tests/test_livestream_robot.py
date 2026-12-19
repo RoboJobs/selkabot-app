@@ -769,3 +769,91 @@ def test_test_failure_with_a_fault_needs_clear_fault(make_app):
 def test_no_test_button_without_a_robot(make_app):
     ui, *_ = make_app(runner=None)
     assert ui.test_button is None
+
+
+# -- aiming at people (ROS backend) -------------------------------------------
+
+
+class AimingRunner(FakeMotionRunner):
+    """What RosMotionRunner adds for the app."""
+
+    service = None
+
+    def __init__(self, log):
+        super().__init__(log, {})
+        self.aimed = None
+
+    def aim(self, name, observe):
+        return self._job("aim", name, result=self.plan)
+
+    def use(self, plan):
+        self.log.append(("robot", "use", plan))
+        self.aimed = plan
+
+
+@pytest.fixture
+def aiming(make_app, monkeypatch):
+    from sw.robot import ros_motion_runner
+
+    monkeypatch.setattr(
+        ros_motion_runner, "camera_observer", lambda *a: ("hub", "observe")
+    )
+    runner = AimingRunner([])
+    runner.plan = SimpleNamespace(
+        motion="up_down_horizontal",
+        preview=None,
+        people=SimpleNamespace(people=("anna",)),
+    )
+    ui, controller, _, _ = make_app(
+        runner=runner, motion="up_down_horizontal", backend="ros"
+    )
+    return ui, controller, runner
+
+
+@pytest.mark.parametrize("approved", [True, False])
+def test_an_aimed_shot_is_used_only_when_approved(aiming, monkeypatch, approved):
+    ui, _, runner = aiming
+    monkeypatch.setattr(l.messagebox, "askyesno", lambda *a, **k: approved)
+    assert ui.fpv_pane.hub == "hub"
+    ui._on_aim_button()
+    pump(ui)
+    assert runner.aimed is (runner.plan if approved else None)
+    assert ui._ui_state is UiState.IDLE
+    if approved:
+        assert ui.aim_button.cget("text") == "Use published"
+        ui._on_aim_button()
+        assert runner.aimed is None
+
+
+def test_aiming_can_be_stopped_and_blocks_recording(aiming):
+    ui, controller, runner = aiming
+    runner.hold.add("aim")
+    ui._on_aim_button()
+    pump(ui)
+    assert ui._ui_state is UiState.AIMING
+    ui._on_record()
+    assert "start_recording" not in controller.pending
+    ui._on_aim_button()
+    assert ("robot", "stop") in runner.log
+    runner.resolve("aim", error=RuntimeError("planning was cancelled"))
+    pump(ui)
+    assert ui._ui_state is UiState.IDLE and "cancelled" in ui.robot_status.get()
+
+
+def test_no_aim_button_for_the_lua_backend(make_app):
+    ui, *_ = make_app()
+    assert ui.aim_button is None
+
+
+def test_what_was_played_reaches_the_take(aiming):
+    ui, _, runner = aiming
+    ui._on_motion_done({"start": 1.0, "execution": {"outcome": "completed"}})
+    assert ui._execution == {"outcome": "completed"}
+    failed = RuntimeError("aborted")
+    failed.outcome = {"outcome": "failed"}
+    ui._on_motion_failed(failed)
+    assert ui._execution == {"outcome": "failed"}
+    stopped = RuntimeError("stopped")
+    stopped.__cause__ = failed
+    ui._on_motion_failed(stopped)
+    assert ui._execution == {"outcome": "failed"}
