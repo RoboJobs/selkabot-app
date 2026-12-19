@@ -51,7 +51,7 @@ class Studio:
 def load_studio(model: RobotModel, name: str = "studio_scene") -> Studio:
     path = Path(name) if str(name).endswith(".yaml") else MODELS_DIR / f"{name}.yaml"
     raw = yaml.safe_load(path.read_text(encoding="utf-8"))
-    grow = float(raw["tool_padding"])
+    grow, general = float(raw["tool_padding"]), float(raw["min_clearance"])
     objects = [_shape(item, None, 0.0) for item in raw["world"]]
     objects += [_shape(item, FLANGE, grow) for item in raw["tool"]]
     digest = hashlib.sha256(json.dumps(raw, sort_keys=True).encode()).hexdigest()
@@ -60,10 +60,16 @@ def load_studio(model: RobotModel, name: str = "studio_scene") -> Studio:
         BASE,
         f"{raw['revision']}-{digest[:12]}",
         tuple(objects),
-        # The arm stands on the pedestal; the mount is bolted to the flange.
-        (("pedestal", BASE), ("mount", "link6"), ("mount", "camera_body")),
+        # The arm stands on the plate, and the column ends right below it. The
+        # mount is bolted to the flange.
+        (
+            ("plate", BASE),
+            ("column", BASE),
+            ("mount", "link6"),
+            ("mount", "camera_body"),
+        ),
     )
-    return Studio(scene, float(raw["min_clearance"]), bool(raw["measured"]))
+    return Studio(scene, general, bool(raw["measured"]))
 
 
 def _shape(item: dict, link: str | None, grow: float) -> CollisionObject:
@@ -77,9 +83,18 @@ def _shape(item: dict, link: str | None, grow: float) -> CollisionObject:
             "xyz", item.get("rpy_deg", [0, 0, 0]), degrees=True
         ).as_matrix()
         size = np.array(item["size"], float) + 2 * grow
+    elif item["shape"] == "convex" and link is None:
+        size = np.array(item["corners"], float)
     else:
         raise ValueError(f"{item['id']}: unsupported shape {item['shape']!r}")
-    return CollisionObject(item["id"], item["shape"], pose, np.array(size), link=link)
+    return CollisionObject(
+        item["id"],
+        item["shape"],
+        pose,
+        np.array(size),
+        link=link,
+        clearance=item.get("clearance"),
+    )
 
 
 def collision_urdf(model: RobotModel) -> str:

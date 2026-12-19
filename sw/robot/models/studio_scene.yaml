@@ -1,15 +1,56 @@
 # What the arm can hit, in metres. Base frame of the robot, z up.
-# NOT MEASURED: conservative placeholders from the CAD names in hw/ (8080 profile,
-# 1100 mm; 8040 profile). `measured: false` blocks the real robot until the
-# operator has measured the studio and set it to true.
+# Pedestal: from hw/pedestal.FCStd (column, legs, covers, control box), plus the
+# mounting plate and the wheels as told by the operator (2026-12-19). The pedestal's
+# axes are the robot's; its floor level is 1.18 m below the robot's base.
+# `motionctl ros view` shows these shapes over the CAD parts (pedestal_*.stl, in mm,
+# already in the robot's base frame).
+# NOT MEASURED YET: the camera mount below is a conservative placeholder, and the
+# floor height is approximate. `measured: false` blocks the real robot until the
+# operator has checked all of it and set it to true.
 name: studio
-revision: 2026-12-19-unmeasured
+revision: 2026-12-19-pedestal-cad
 measured: false
-min_clearance: 0.02  # to floor, pedestal and other objects
+min_clearance: 0.02  # to every object without its own `clearance`
 world:
-  - {id: floor, shape: box, size: [6.0, 6.0, 0.1], xyz: [0, 0, -1.15]}
-  # An 80 x 80 profile. Any plate or bracket under the base is not modelled yet.
-  - {id: pedestal, shape: box, size: [0.08, 0.08, 1.09], xyz: [0, 0, -0.555]}
+  # 1100 mm column + 10 mm plate + about 70 mm wheels.
+  - {id: floor, shape: box, size: [6.0, 6.0, 0.1], xyz: [0, 0, -1.23]}
+  # The upper arm passes its edge at about 12 mm in the low position of most motions.
+  # 5 mm: a motion aborts when a joint is 1.5 degrees off its path, which is 5 mm here.
+  - {id: plate, shape: box, size: [0.17, 0.17, 0.01], xyz: [0, 0, -0.005], clearance: 0.005}
+  - {id: column, shape: box, size: [0.08, 0.08, 1.1], xyz: [0, 0, -0.56]}
+  # The legs, reaching down to the floor to include the wheels.
+  - {id: leg_x, shape: box, size: [0.6, 0.08, 0.11], xyz: [0.34, 0, -1.125]}
+  - {id: leg_minus_x, shape: box, size: [0.6, 0.08, 0.11], xyz: [-0.34, 0, -1.125]}
+  - {id: leg_y, shape: box, size: [0.08, 0.6, 0.11], xyz: [0, 0.34, -1.125]}
+  - {id: leg_minus_y, shape: box, size: [0.08, 0.6, 0.11], xyz: [0, -0.34, -1.125]}
+  - {id: control_box, shape: box, size: [0.35, 0.3, 0.1], xyz: [-0.155, -0.154, -1.013], rpy_deg: [0, 0, 135]}
+  # The four covers as one solid block; the braces are inside it.
+  - id: covers
+    shape: convex
+    corners:
+      - [0.486, 0.010, -1.071]
+      - [0.486, -0.010, -1.071]
+      - [-0.486, 0.010, -1.071]
+      - [-0.486, -0.010, -1.071]
+      - [0.010, 0.486, -1.071]
+      - [-0.010, 0.486, -1.071]
+      - [0.010, -0.486, -1.071]
+      - [-0.010, -0.486, -1.071]
+      - [0.086, 0.006, -0.108]
+      - [0.086, -0.006, -0.108]
+      - [-0.086, 0.006, -0.108]
+      - [-0.086, -0.006, -0.108]
+      - [0.006, 0.086, -0.108]
+      - [-0.006, 0.086, -0.108]
+      - [0.006, -0.086, -0.108]
+      - [-0.006, -0.086, -0.108]
+      # The cover with the notch for the control box sits further out.
+      - [-0.503, 0.000, -1.071]
+      - [-0.499, 0.004, -1.071]
+      - [-0.031, -0.507, -1.071]
+      - [-0.027, -0.504, -1.071]
+      - [-0.086, -0.008, -0.112]
+      - [-0.009, -0.090, -0.112]
 # Fixed to the flange. Already grown by tool_padding: MoveIt does not add clearance
 # between two parts of the robot, and the mount is the part that can reach the arm.
 tool_padding: 0.015
