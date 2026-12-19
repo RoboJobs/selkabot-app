@@ -170,7 +170,10 @@ def _scene_check(
             f"{report.clearance} m clearance",
         )
     at = None if report.worst_index is None else float(t[report.worst_index])
-    detail = report.detail or f"{len(t)} positions, sampled"
+    detail = report.detail
+    if report.collision_free:
+        sampled = f"{len(t)} positions, sampled"
+        detail = f"{sampled}; {detail}" if detail else sampled
     status = PASS if report.collision_free else FAIL
     return EvaluationCheck(name, status, report.clearance, min_clearance, at, detail)
 

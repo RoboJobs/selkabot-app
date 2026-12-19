@@ -13,7 +13,7 @@ from sw.robot.robot_model import RobotModel
 from sw.robot.shot_request import design_limits
 from sw.robot.trajectory_evaluator import evaluate_transit
 
-pytestmark = pytest.mark.skipif(
+needs_ros = pytest.mark.skipif(
     importlib.util.find_spec("moveit_msgs") is None, reason="ROS 2 is not sourced"
 )
 MOTION = Path(schema.__file__).parent / "motions/up_down_port/design.yaml"
@@ -31,6 +31,7 @@ def server():
         yield server
 
 
+@needs_ros
 def test_whole_arm_and_tool_are_checked(server):
     folded, low = np.radians([[0, -90, 158, -90, -90, 0], [0, 84, 10, 0, 0, 0]])
     free, self_hit, world_hit = server.check(np.array([HOME, folded, low]))
@@ -39,6 +40,7 @@ def test_whole_arm_and_tool_are_checked(server):
     assert world_hit and ("pedestal" in world_hit or "floor" in world_hit)
 
 
+@needs_ros
 def test_transit_goes_around_and_passes_the_evaluator(server):
     from sw.robot.moveit import MoveItSceneChecker, TransitRequest
 
@@ -53,6 +55,7 @@ def test_transit_goes_around_and_passes_the_evaluator(server):
     assert not evaluate_transit(path, HOME, HOME, limits, **options).passed
 
 
+@needs_ros
 def test_blocked_goal_and_foreign_scene_are_refused(server):
     from sw.robot.moveit import TransitRequest
     from sw.robot.planner_contract import PlanningError
@@ -66,3 +69,14 @@ def test_blocked_goal_and_foreign_scene_are_refused(server):
     other = dataclasses.replace(STUDIO.scene, model_hash="another arm")
     with pytest.raises(PlanningError, match="another arm"):
         server.set_scene(other, 0.0)
+
+
+def test_a_convex_shape_grows_on_every_side():
+    from sw.robot.moveit import grown_hull
+
+    cube = np.array([[x, y, z] for x in (0, 1) for y in (0, 1) for z in (0, 1)], float)
+    points, triangles = grown_hull(cube, 0.1)
+    assert np.allclose(points.min(axis=0), -0.1) and np.allclose(points.max(0), 1.1)
+    a, b, c = (points[triangles[:, i]] for i in range(3))
+    volume = np.einsum("ij,ij->i", a, np.cross(b, c)).sum() / 6
+    assert volume == pytest.approx(1.2**3)  # closed, all triangles facing outward

@@ -205,7 +205,8 @@ class CollisionObject:
     """One immutable collision shape: in the base frame, or on a robot link.
 
     ``dimensions`` in metres: box (x, y, z), sphere (radius), cylinder (radius,
-    length along z), mesh (scale x, y, z)."""
+    length along z), mesh (scale x, y, z), convex (its corners, N x 3).
+    ``clearance`` replaces the general clearance for this one object."""
 
     object_id: str
     shape: str
@@ -213,14 +214,30 @@ class CollisionObject:
     dimensions: np.ndarray
     mesh_uri: str | None = None
     link: str | None = None  # attached to this robot link; pose is then in its frame
+    clearance: float | None = None
 
     def __post_init__(self) -> None:
         if not self.object_id:
             raise ValueError("collision object_id must be nonempty")
-        if self.shape not in {"box", "sphere", "cylinder", "mesh"}:
-            raise ValueError("collision shape must be box, sphere, cylinder, or mesh")
+        if self.shape not in {"box", "sphere", "cylinder", "mesh", "convex"}:
+            raise ValueError(
+                "collision shape must be box, sphere, cylinder, mesh, or convex"
+            )
+        if self.clearance is not None:
+            _nonnegative(self.clearance, "collision.clearance")
         object.__setattr__(self, "pose", _transform(self.pose, "collision.pose"))
         dimensions = np.array(self.dimensions, dtype=float, copy=True)
+        if self.shape == "convex":
+            if (
+                dimensions.ndim != 2
+                or dimensions.shape[1] != 3
+                or len(dimensions) < 4
+                or not np.isfinite(dimensions).all()
+            ):
+                raise ValueError("a convex shape needs at least four finite corners")
+            dimensions.setflags(write=False)
+            object.__setattr__(self, "dimensions", dimensions)
+            return
         if (
             dimensions.ndim != 1
             or len(dimensions) == 0

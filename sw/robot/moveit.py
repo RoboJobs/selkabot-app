@@ -22,6 +22,7 @@ from typing import Any
 
 import numpy as np
 import yaml
+from scipy.spatial import ConvexHull, HalfspaceIntersection
 from scipy.spatial.transform import Rotation
 
 from sw.robot import curve as curves
@@ -238,7 +239,9 @@ class MoveGroup:
     def set_scene(self, scene: SceneSnapshot, min_clearance: float) -> None:
         """Load the scene, with the robot's links grown by ``min_clearance``
         against the world. (Between two robot parts MoveIt checks contact only;
-        the tool's own padding covers the mount.)"""
+        the tool's own padding covers the mount.) Link padding is the same against
+        every object, so it is the smallest clearance of the scene, and the objects
+        that need more are grown by the rest."""
         if scene.model_hash != self.model.model_hash:
             raise PlanningError("the scene was made for another arm model")
         if scene.base_frame != BASE:
@@ -270,8 +273,15 @@ class MoveGroup:
         message = PlanningScene(is_diff=True)
         message.robot_state.is_diff = True
         grow = min_clearance + scene.padding
+        wanted = {
+            o.object_id: min_clearance if o.clearance is None else o.clearance
+            for o in scene.objects
+            if o.link is None
+        }
+        smallest = min(wanted.values(), default=min_clearance)
         message.link_padding = [
-            LinkPadding(link_name=link, padding=grow) for link in (BASE, *LINK_NAMES)
+            LinkPadding(link_name=link, padding=smallest + scene.padding)
+            for link in (BASE, *LINK_NAMES)
         ]
         touching: dict[str, list[str]] = {}
         for a, b in scene.allowed_collision_pairs:
@@ -279,7 +289,8 @@ class MoveGroup:
             touching.setdefault(b, []).append(a)
         for item in scene.objects:
             # Attached shapes get no link padding, so they are grown here.
-            shape = _collision_message(item, 0.0 if item.link is None else grow)
+            extra = grow if item.link else wanted[item.object_id] - smallest
+            shape = _collision_message(item, extra)
             if item.link is None:
                 message.world.collision_objects.append(shape)
             else:
@@ -424,7 +435,14 @@ class MoveItSceneChecker:
         touching = self._server.check(q)
         hits = [i for i, what in enumerate(touching) if what]
         if not hits:
-            return SceneReport(True, min_clearance, len(touching))
+            closer = [
+                f"{o.object_id} at {1000 * o.clearance:g} mm"
+                for o in self._scene.objects
+                if o.clearance is not None and o.clearance < min_clearance
+            ]
+            return SceneReport(
+                True, min_clearance, len(touching), detail=", ".join(closer)
+            )
         return SceneReport(
             False,
             min_clearance,
@@ -458,14 +476,14 @@ def _collision_message(item: Any, grow: float) -> Any:
         "sphere": SolidPrimitive.SPHERE,
         "cylinder": SolidPrimitive.CYLINDER,
     }
-    if item.shape not in kinds:
+    if item.shape not in (*kinds, "convex"):
         raise PlanningError(f"{item.object_id}: {item.shape} is not supported")
     size = item.dimensions
     if item.shape == "box":
         size = size + 2 * grow
     elif item.shape == "sphere":
         size = size + grow
-    else:  # MoveIt wants (length, radius)
+    elif item.shape == "cylinder":  # MoveIt wants (length, radius)
         size = np.array([size[1] + 2 * grow, size[0] + grow])
     pose = Pose()
     pose.position.x, pose.position.y, pose.position.z = map(float, item.pose[:3, 3])
@@ -474,8 +492,39 @@ def _collision_message(item: Any, grow: float) -> Any:
     o.x, o.y, o.z, o.w = map(float, turn)
     message = CollisionObject(id=item.object_id, operation=CollisionObject.ADD)
     message.header.frame_id = item.link or BASE
+    if item.shape == "convex":
+        message.meshes = [_hull_message(size, grow)]
+        message.mesh_poses = [pose]
+        return message
     message.primitives = [
         SolidPrimitive(type=kinds[item.shape], dimensions=[float(x) for x in size])
     ]
     message.primitive_poses = [pose]
     return message
+
+
+def grown_hull(corners: np.ndarray, grow: float) -> tuple[np.ndarray, np.ndarray]:
+    """Corners and outward triangles of the convex hull, every face moved out."""
+    faces = np.unique(np.round(ConvexHull(corners).equations, 9), axis=0)
+    faces[:, 3] -= grow
+    moved = HalfspaceIntersection(faces, corners.mean(axis=0)).intersections
+    moved = np.unique(np.round(moved, 6), axis=0)
+    hull = ConvexHull(moved)
+    triangles = hull.simplices.copy()
+    a, b, c = (moved[triangles[:, i]] for i in range(3))
+    inward = (np.cross(b - a, c - a) * hull.equations[:, :3]).sum(axis=1) < 0
+    triangles[inward] = triangles[inward][:, ::-1]
+    return moved, triangles
+
+
+def _hull_message(corners: np.ndarray, grow: float) -> Any:
+    """MoveIt checks a mesh's surface only. That is enough for the fixed objects: the
+    arm is one connected body that starts outside, so it cannot be inside unseen."""
+    from geometry_msgs.msg import Point
+    from shape_msgs.msg import Mesh, MeshTriangle
+
+    points, triangles = grown_hull(corners, grow)
+    return Mesh(
+        vertices=[Point(x=float(x), y=float(y), z=float(z)) for x, y, z in points],
+        triangles=[MeshTriangle(vertex_indices=[int(i) for i in t]) for t in triangles],
+    )
