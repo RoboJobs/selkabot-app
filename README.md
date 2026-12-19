@@ -37,8 +37,10 @@ level) while `sw/livestream.py` records. The app never creates or edits a
 trajectory: it only plays motions that were published beforehand. The full
 design is in `docs/design/feature/fairino-python-basic-control.md`.
 
-The proposed [MoveIt 2 migration and target-aware trajectory plan](docs/design/feature/moveit2-target-aware-trajectories.md)
-defines execution parity, collision validation, and per-take camera framing adaptation.
+An optional second backend plays motions through ROS 2, with collision checks, and
+can aim a motion at the people in front of it. It has only been run on the
+simulator so far: see [the runbook](docs/runbooks/ros-motion.md) and the
+[plan](docs/design/feature/moveit2-target-aware-trajectories.md).
 
 Watermarking derives slow-motion windows from the selected motion's published
 trajectory. Set `slow_motion_percent` in `sw/livestream_config.json` (for

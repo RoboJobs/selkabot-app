@@ -1,6 +1,25 @@
 # MoveIt 2 trajectory migration and target-aware camera takes
 
-Status: revised after architecture review and planner-contract addendum, 2026-12-19. Application migration has not started; an offline planner prototype and driver fixes already exist in the ROS workspace. The [proposed planner contract](camera-shot-planner-contract.md) distinguishes the requested v1 API from the smaller tested prototype. Builds on [basic control](fairino-python-basic-control.md), [portrait motions](fairino-control-2.md), [trajectory smoothing](trajectory-smoothing.md), [double-camera recording](double-camera-recording.md), and [trajectory-based editing](slowdown-based-on-trajectory.md).
+Status: revised after architecture review and planner-contract addendum, 2026-12-19. The software is implemented and was run on the simulator only, see the status below. The [proposed planner contract](camera-shot-planner-contract.md) distinguishes the requested v1 API from the smaller tested prototype. Builds on [basic control](fairino-python-basic-control.md), [portrait motions](fairino-control-2.md), [trajectory smoothing](trajectory-smoothing.md), [double-camera recording](double-camera-recording.md), and [trajectory-based editing](slowdown-based-on-trajectory.md).
+
+## Implementation status (2026-12-19)
+
+Software for all phases is in place and was run on the simulator. No phase has passed
+its physical exit criteria: nothing here has moved the real robot. The operator's
+steps are in [the runbook](../../runbooks/ros-motion.md).
+
+| Phase | Done | Still open |
+|---|---|---|
+| 0 Model and driver | V5 model within 0.0001 mm of 14,817 saved controller poses; driver stops on one rejected setpoint, stale data, a controller fault or the wrong robot | Merge the driver branch; measure the studio, the mount and the camera's position |
+| 1 Unchanged playback | All seven motions played on the simulator (two of them only with the camera mount left out of the scene) | 240 fps comparison with Lua, real tracking and stopping distance |
+| 2 Parity and integration | Service, approach and return, stop, app, take manifest, `motionctl ros` | `br2tl_port` and `updownup_br2tl_port` are refused until the mount is measured; 30-run qualification |
+| 3 Replanning | Reference and people together, jerk limits, framing check; 14 of 21 cases at three head heights planned and played | Jerk limits and allowed deviations from footage; SNOPT licence decision (IPOPT also works, slower) |
+| 4 Camera-driven preparation | Frame sharing, selection, reconstruction with uncertainty, confirmation before the take, approval in the app; tested with synthetic detections | Pose model and its licence, camera calibration, tests with real people |
+
+Differences from the plan below: tracking tolerances grow with each joint's speed,
+because the delay is constant; a stop follows the path instead of using the
+controller's own cancel, which commands a step that ServoJ rejects; `motion.json` has
+no separate ROS form, because ROS plays the same published rows.
 
 ## Objective and agreed scope
 
