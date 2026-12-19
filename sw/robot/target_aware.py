@@ -1,95 +1,50 @@
-"""Target observation and pre-take camera re-aiming primitives.
+"""From pixel landmarks of several frames to people in the robot's base frame.
 
-The module intentionally stops at metric observations and a planning request.
-It does not run a neural network or track a person during execution.  A pose
-runtime supplies pixel landmarks; this module turns those landmarks into a
-frozen base-frame snapshot using calibrated camera geometry, then prepares a
-request for the selected shot before the take.
+A pixel only gives a direction. The distance comes from an explicit assumption:
+people stand in a marked region around a vertical plane. The region's depth, the
+scatter of the detections and the movement allowed afterwards all become a radius
+around each landmark, which the framing check has to fit into the picture.
+
+Nothing here runs while the robot plays a shot: the result is frozen before.
 """
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import Any, Protocol, Sequence
+from typing import Any
 
 import numpy as np
 
-from sw.robot.planner_contract import Goal, PlanningError, PlanRequest
+from sw.robot.framing import CameraView, SubjectRegion
+from sw.robot.planner_contract import PlanningError
+
+MIN_CONFIDENCE = 0.5
+MIN_FRAMES = 4  # a landmark must be seen in this many frames
+MAX_MOVEMENT = 0.05  # of the image height: more scatter means the person moved
+OUTLIER = 3.0  # spreads from the median
+DOWN = np.array([0.0, 0.0, -1.0])
 
 
-def _readonly(value: Any, shape: tuple[int, ...], name: str) -> np.ndarray:
-    array = np.array(value, dtype=float, copy=True)
-    if array.shape != shape:
-        raise ValueError(f"{name} must have shape {shape}, got {array.shape}")
-    if not np.isfinite(array).all():
-        raise ValueError(f"{name} must contain only finite values")
-    array.setflags(write=False)
-    return array
-
-
-@dataclass(frozen=True)
-class CameraCalibration:
-    """Pinhole intrinsics and camera-to-robot-base transform."""
-
-    intrinsics: np.ndarray
-    camera_to_base: np.ndarray
-
-    def __post_init__(self) -> None:
-        object.__setattr__(
-            self, "intrinsics", _readonly(self.intrinsics, (3, 3), "intrinsics")
-        )
-        object.__setattr__(
-            self,
-            "camera_to_base",
-            _readonly(self.camera_to_base, (4, 4), "camera_to_base"),
-        )
-        if not np.isclose(self.camera_to_base[3], [0, 0, 0, 1]).all():
-            raise ValueError("camera_to_base must be a homogeneous transform")
-        if not np.isclose(
-            self.camera_to_base[:3, :3].T @ self.camera_to_base[:3, :3],
-            np.eye(3),
-            atol=1e-6,
-        ).all():
-            raise ValueError("camera_to_base rotation must be orthonormal")
-
-    def ray_in_base(self, pixel: Sequence[float]) -> tuple[np.ndarray, np.ndarray]:
-        """Return camera origin and a unit ray for an undistorted pixel."""
-
-        uv = _readonly(pixel, (2,), "pixel")
-        ray_camera = np.linalg.solve(self.intrinsics, [uv[0], uv[1], 1.0])
-        ray_camera /= np.linalg.norm(ray_camera)
-        rotation = self.camera_to_base[:3, :3]
-        ray_base = rotation @ ray_camera
-        return self.camera_to_base[:3, 3].copy(), ray_base / np.linalg.norm(ray_base)
+class ObservationError(PlanningError):
+    """The people could not be located well enough. Observe again."""
 
 
 @dataclass(frozen=True)
-class StandingPlane:
-    """Plane used by the MVP metric reconstruction workflow."""
+class FrameSnapshot:
+    """One preview frame with where and when it was taken. ``received`` is
+    time.monotonic(); the picture is at most ``latency`` seconds older."""
 
-    point: np.ndarray
-    normal: np.ndarray
+    camera_id: str
+    sequence: int
+    received: float
+    latency: float
+    mode: str
+    image: Any
 
-    def __post_init__(self) -> None:
-        object.__setattr__(self, "point", _readonly(self.point, (3,), "plane.point"))
-        normal = np.asarray(self.normal, dtype=float)
-        if normal.shape != (3,) or not np.isfinite(normal).all():
-            raise ValueError("plane.normal must have shape (3,) and be finite")
-        length = np.linalg.norm(normal)
-        if length <= 1e-9:
-            raise ValueError("plane.normal must be nonzero")
-        object.__setattr__(
-            self, "normal", _readonly(normal / length, (3,), "plane.normal")
-        )
-
-    def intersect(self, origin: np.ndarray, ray: np.ndarray) -> np.ndarray:
-        denominator = float(self.normal @ ray)
-        if abs(denominator) <= 1e-8:
-            raise ValueError("pixel ray is parallel to standing plane")
-        distance = float(self.normal @ (self.point - origin)) / denominator
-        if distance <= 0:
-            raise ValueError("standing plane is behind the camera ray")
-        return origin + distance * ray
+    @property
+    def captured_after(self) -> float:
+        return self.received - self.latency
 
 
 @dataclass(frozen=True)
@@ -99,215 +54,251 @@ class LandmarkObservation:
     confidence: float
 
     def __post_init__(self) -> None:
-        if not self.name:
-            raise ValueError("landmark name must be nonempty")
-        object.__setattr__(self, "pixel", _readonly(self.pixel, (2,), "landmark.pixel"))
-        confidence = float(self.confidence)
-        if not 0 <= confidence <= 1:
+        pixel = np.array(self.pixel, dtype=float)
+        if not self.name or pixel.shape != (2,) or not np.isfinite(pixel).all():
+            raise ValueError("a landmark needs a name and a finite pixel")
+        if not 0 <= float(self.confidence) <= 1:
             raise ValueError("landmark confidence must be in [0, 1]")
-        object.__setattr__(self, "confidence", confidence)
+        pixel.setflags(write=False)
+        object.__setattr__(self, "pixel", pixel)
 
 
 @dataclass(frozen=True)
 class PersonObservation:
+    """One person in one frame. ``person_id`` is the tracker's."""
+
     person_id: str
     landmarks: tuple[LandmarkObservation, ...]
-    timestamp: float
+    timestamp: float  # the frame's ``captured_after``
 
     def __post_init__(self) -> None:
         if not self.person_id or not self.landmarks:
             raise ValueError("person observations require an id and landmarks")
-        if any(not isinstance(item, LandmarkObservation) for item in self.landmarks):
-            raise TypeError("landmarks must contain LandmarkObservation values")
         if not np.isfinite(self.timestamp):
             raise ValueError("observation timestamp must be finite")
 
 
 @dataclass(frozen=True)
-class SubjectPoint:
-    person_id: str
-    head: np.ndarray
-    body: np.ndarray | None
-    uncertainty: float
+class StandingRegion:
+    """Where people stand: a vertical plane with a depth band, outside the reach
+    of the arm. The mark on the floor helps the geometry; it protects nobody."""
+
+    center: np.ndarray
+    normal: np.ndarray
+    half_depth: float
+    half_width: float
+    floor_z: float
+    keep_out_radius: float
+    measured: bool = False
 
     def __post_init__(self) -> None:
-        if not self.person_id:
-            raise ValueError("subject person_id must be nonempty")
-        object.__setattr__(self, "head", _readonly(self.head, (3,), "subject.head"))
-        if self.body is not None:
-            object.__setattr__(self, "body", _readonly(self.body, (3,), "subject.body"))
-        if not np.isfinite(self.uncertainty) or self.uncertainty < 0:
-            raise ValueError("subject uncertainty must be nonnegative")
+        center, normal = (np.array(v, dtype=float) for v in (self.center, self.normal))
+        for value in (center, normal):
+            if value.shape != (3,) or not np.isfinite(value).all():
+                raise ValueError("region vectors must have three finite values")
+        length = np.linalg.norm(normal)
+        if length < 1e-9 or abs(normal[2]) > 1e-9:
+            raise ValueError("the region's plane must be vertical")
+        if min(self.half_depth, self.half_width, self.keep_out_radius) <= 0:
+            raise ValueError("region sizes must be positive")
+        object.__setattr__(self, "center", center)
+        object.__setattr__(self, "normal", normal / length)
+
+    def locate(self, origin: np.ndarray, ray: np.ndarray) -> tuple[np.ndarray, float]:
+        """Where a ray meets the plane, and how far off that can be if the person
+        stands anywhere in the depth band."""
+        slope = float(self.normal @ ray)
+        if abs(slope) < 0.1 * np.linalg.norm(ray):
+            raise ObservationError("the camera looks along the standing region")
+        near, middle, far = (
+            float(self.normal @ (self.center - origin) + offset) / slope
+            for offset in (-self.half_depth, 0.0, self.half_depth)
+        )
+        if min(near, middle, far) <= 0:
+            raise ObservationError("the standing region is behind the camera")
+        radius = max(abs(near - middle), abs(far - middle)) * np.linalg.norm(ray)
+        return origin + middle * ray, float(radius)
+
+    def across(self, point: np.ndarray) -> float:
+        """Signed distance along the plane from its centre."""
+        return float(np.cross(self.normal, DOWN) @ (point - self.center))
 
 
 @dataclass(frozen=True)
 class SubjectSnapshot:
-    timestamp: float
-    subjects: tuple[SubjectPoint, ...]
+    """The people a take is made for. Never changed afterwards."""
+
+    people: tuple[SubjectRegion, ...]
+    observed_from: float  # time.monotonic() of the oldest and newest frame used
+    observed_until: float
     source: str
+    revision: str  # of the camera setup
+    movement: float = 0.05  # m that people may move; part of every radius
 
     def __post_init__(self) -> None:
-        if not self.subjects or not self.source:
-            raise ValueError("subject snapshot requires subjects and source")
-        if not np.isfinite(self.timestamp):
-            raise ValueError("snapshot timestamp must be finite")
+        if not self.people or not self.source:
+            raise ValueError("a snapshot needs people and a source")
+        ids = [person.person_id for person in self.people]
+        if len(set(ids)) != len(ids):
+            raise ValueError("person ids must be unique")
 
     @property
-    def head_points(self) -> np.ndarray:
-        points = np.array([subject.head for subject in self.subjects], dtype=float)
-        points.setflags(write=False)
-        return points
+    def ids(self) -> tuple[str, ...]:
+        return tuple(sorted(person.person_id for person in self.people))
 
-    @property
-    def centroid(self) -> np.ndarray:
-        point = np.mean(self.head_points, axis=0)
-        point.setflags(write=False)
-        return point
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "source": self.source,
+            "calibration": self.revision,
+            "people": {
+                person.person_id: {
+                    name: {"point_m": point.tolist(), "radius_m": radius}
+                    for name, (point, radius) in person.landmarks.items()
+                }
+                for person in self.people
+            },
+        }
 
 
-def aggregate_observations(
-    observations: Sequence[PersonObservation],
-) -> tuple[PersonObservation, ...]:
-    """Robustly aggregate a short inference burst by tracker/person id."""
-
-    grouped: dict[str, list[PersonObservation]] = {}
-    for observation in observations:
-        grouped.setdefault(observation.person_id, []).append(observation)
-    aggregated: list[PersonObservation] = []
-    for person_id, items in grouped.items():
-        by_name: dict[str, list[LandmarkObservation]] = {}
-        for item in items:
-            for landmark in item.landmarks:
-                by_name.setdefault(landmark.name, []).append(landmark)
-        landmarks = tuple(
-            LandmarkObservation(
-                name,
-                np.median(np.array([item.pixel for item in values]), axis=0),
-                float(np.median([item.confidence for item in values])),
-            )
-            for name, values in by_name.items()
+def manual_snapshot(
+    points: Sequence[Sequence[float]], *, radius: float, revision: str, now: float
+) -> SubjectSnapshot:
+    """Measured head positions (base frame, m) instead of a camera."""
+    people = tuple(
+        SubjectRegion(
+            f"person-{i + 1}",
+            {name: (np.array(p, float), radius) for name in ("head_top", "nose")},
         )
-        aggregated.append(
-            PersonObservation(
-                person_id, landmarks, max(item.timestamp for item in items)
-            )
-        )
-    return tuple(aggregated)
+        for i, p in enumerate(points)
+    )
+    return SubjectSnapshot(people, now, now, "manual", revision)
 
 
-def _landmark(person: PersonObservation, names: set[str]) -> LandmarkObservation | None:
-    candidates = [item for item in person.landmarks if item.name in names]
-    return max(candidates, key=lambda item: item.confidence, default=None)
+def aggregate(
+    observations: Sequence[PersonObservation], image_height: float
+) -> dict[str, dict[str, tuple[np.ndarray, float]]]:
+    """Median pixel and spread (px) of each person's landmarks over the burst.
+
+    Single wrong detections are dropped; a person who moved, or was seen too
+    rarely, is an error, not an average."""
+    tracks: dict[str, dict[str, list[np.ndarray]]] = {}
+    for person in observations:
+        track = tracks.setdefault(person.person_id, {})
+        for item in person.landmarks:
+            if item.confidence >= MIN_CONFIDENCE:
+                track.setdefault(item.name, []).append(item.pixel)
+    out: dict[str, dict[str, tuple[np.ndarray, float]]] = {}
+    for person_id, track in tracks.items():
+        for name, pixels in track.items():
+            if len(pixels) < MIN_FRAMES:
+                continue
+            points = np.array(pixels)
+            distance = np.linalg.norm(points - np.median(points, axis=0), axis=1)
+            spread = 1.4826 * float(np.median(distance))
+            kept = points[distance <= OUTLIER * max(spread, 1.0)]
+            if len(kept) < max(MIN_FRAMES, 0.7 * len(points)):
+                raise ObservationError(f"person {person_id}: {name} is inconsistent")
+            middle = np.median(kept, axis=0)
+            reach = float(np.linalg.norm(kept - middle, axis=1).max())
+            if reach > MAX_MOVEMENT * image_height:
+                raise ObservationError(f"person {person_id} moved while being observed")
+            out.setdefault(person_id, {})[name] = (middle, reach)
+    return out
 
 
 def build_snapshot(
     observations: Sequence[PersonObservation],
-    calibration: CameraCalibration,
-    plane: StandingPlane,
+    view: CameraView,
+    camera_position: np.ndarray,
+    camera_rotation: np.ndarray,
+    region: StandingRegion,
     *,
-    source: str,
-    uncertainty: float,
-    min_confidence: float = 0.5,
+    settled_at: float,
+    now: float,
+    revision: str,
+    select: Sequence[str] | None = None,
+    movement: float = 0.05,
+    max_age: float = 3.0,
+    source: str = "fpv",
 ) -> SubjectSnapshot:
-    """Project detected head/body landmarks onto the configured subject plane."""
+    """Locate the selected people, or everyone standing in the region.
 
-    if uncertainty < 0 or not np.isfinite(uncertainty):
-        raise ValueError("uncertainty must be nonnegative")
-    subjects: list[SubjectPoint] = []
-    for person in aggregate_observations(observations):
-        head = _landmark(person, {"nose", "head", "left_eye", "right_eye"})
-        if head is None or head.confidence < min_confidence:
-            continue
-        origin, ray = calibration.ray_in_base(head.pixel)
-        head_base = plane.intersect(origin, ray)
-        body = _landmark(person, {"chest", "shoulders", "hips", "body"})
-        body_base = None
-        if body is not None and body.confidence >= min_confidence:
-            origin, ray = calibration.ray_in_base(body.pixel)
-            body_base = plane.intersect(origin, ray)
-        subjects.append(
-            SubjectPoint(person.person_id, head_base, body_base, uncertainty)
-        )
-    if not subjects:
-        raise PlanningError("no confident subject head could be reconstructed")
-    timestamp = max(item.timestamp for item in observations)
-    return SubjectSnapshot(timestamp, tuple(subjects), source)
-
-
-class IKProvider(Protocol):
-    def solve(
-        self, position: np.ndarray, rotation: np.ndarray, seed: np.ndarray
-    ) -> np.ndarray: ...
-
-
-def look_at_rotation(
-    position: np.ndarray,
-    target: np.ndarray,
-    roll: float,
-    *,
-    world_up: np.ndarray = np.array([0.0, 0.0, 1.0]),
-) -> np.ndarray:
-    """Construct a camera-to-base rotation with optical z aimed at target."""
-
-    forward = np.asarray(target, dtype=float) - np.asarray(position, dtype=float)
-    forward /= np.linalg.norm(forward)
-    up = np.asarray(world_up, dtype=float)
-    right = np.cross(forward, up)
-    if np.linalg.norm(right) <= 1e-8:
-        raise PlanningError("look-at target is parallel to the horizon reference")
-    right /= np.linalg.norm(right)
-    down = np.cross(forward, right)
-    down /= np.linalg.norm(down)
-    cosine, sine = np.cos(roll), np.sin(roll)
-    rolled_right = cosine * right + sine * down
-    rolled_down = -sine * right + cosine * down
-    return np.column_stack((rolled_right, rolled_down, forward))
-
-
-def reaim_request(
-    request: PlanRequest, snapshot: SubjectSnapshot, ik: IKProvider
-) -> PlanRequest:
-    """Adapt a selected shot to the snapshot before execution.
-
-    This changes the target orientation and re-solves each keyframe only for a
-    seed/witness.  The selected planner still owns the whole-curve solution,
-    timing, limits and collision validation; no target update occurs while the
-    returned trajectory is executing.
-    """
-
-    target = snapshot.centroid
-    goals: list[Goal] = []
-    for index, goal in enumerate(request.goals):
-        rotation = look_at_rotation(goal.pos, target, request.roll)
-        try:
-            joints = ik.solve(goal.pos, rotation, goal.joints)
-        except Exception as exc:  # noqa: BLE001 - normalized at the planner boundary
-            raise PlanningError(
-                f"target adaptation IK failed at keyframe {index}"
-            ) from exc
-        goals.append(
-            Goal(
-                goal.t,
-                joints,
-                goal.pos,
-                rotation,
-                goal.stop,
-                goal.position_tolerance,
-                request.aim_tolerance,
-            )
-        )
-    return PlanRequest(
-        request.robot_urdf,
-        tuple(goals),
-        request.limits,
-        request.roll,
-        request.roll_tolerance,
-        request.sample_period,
-        reference=request.reference,
-        subjects=snapshot.head_points,
-        aim_tolerance=request.aim_tolerance,
-        max_stretch=request.max_stretch,
-        scene=request.scene,
-        min_clearance=request.min_clearance,
-        deadline=request.deadline,
+    ``settled_at``: when the camera arm had come to rest; frames that may be older
+    are refused. ``movement``: how far (m) people may move before the take."""
+    used = [item for item in observations if item.timestamp >= settled_at]
+    if not used:
+        raise ObservationError("no frame was taken after the camera had settled")
+    if now - max(item.timestamp for item in used) > max_age:
+        raise ObservationError("the observation is too old")
+    position = np.asarray(camera_position, dtype=float)
+    rotation = np.asarray(camera_rotation, dtype=float)
+    people = []
+    tracks = aggregate(used, view.height)
+    if select is not None:
+        lost = sorted(set(select) - set(tracks))
+        if lost:
+            raise ObservationError(f"selected person not seen: {', '.join(lost)}")
+        tracks = {person_id: tracks[person_id] for person_id in select}
+    for person_id, track in tracks.items():
+        if "nose" not in track and "head_top" not in track:
+            if select is None:
+                continue  # somebody turned away or half hidden is not a subject
+            raise ObservationError(f"person {person_id}: no visible head")
+        landmarks = {}
+        for name, (pixel, reach) in track.items():
+            flat = view.undistort(pixel)[0]
+            point, depth = region.locate(position, rotation @ [*flat, 1.0])
+            distance = float(np.linalg.norm(point - position))
+            noise = reach * distance / min(view.matrix[0, 0], view.matrix[1, 1])
+            landmarks[name] = (point, depth + noise + movement)
+        centre = landmarks.get("nose") or landmarks["head_top"]
+        if abs(region.across(centre[0])) > region.half_width:
+            if select is None:
+                continue
+            raise ObservationError(f"person {person_id} is outside the marked region")
+        for name, (point, radius) in landmarks.items():
+            if np.hypot(*point[:2]) - radius < region.keep_out_radius:
+                raise ObservationError(f"person {person_id} is too close to the robot")
+        people.append(SubjectRegion(person_id, landmarks))
+    if not people:
+        raise ObservationError("nobody was found in the marked region")
+    times = [item.timestamp for item in used]
+    return SubjectSnapshot(
+        tuple(people), min(times), max(times), source, revision, movement
     )
+
+
+def displacement(before: SubjectSnapshot, after: SubjectSnapshot) -> float:
+    """Largest landmark movement (m) between two snapshots of the same people.
+
+    Tracker ids can change between two observations, so people are matched by
+    where they stand; a different number of people is not the same group."""
+    if before.revision != after.revision:
+        raise ObservationError("the camera calibration changed")
+    if len(before.people) != len(after.people):
+        raise ObservationError("the group changed")
+    left, worst = list(after.people), 0.0
+    for person in before.people:
+        moves = []
+        for other in left:
+            shared = set(person.landmarks) & set(other.landmarks)
+            head = {"nose", "head_top"} & shared
+            if head:
+                moves.append(
+                    max(
+                        float(np.linalg.norm(
+                            person.landmarks[n][0] - other.landmarks[n][0]))
+                        for n in shared
+                    )
+                )  # fmt: skip
+            else:
+                moves.append(np.inf)
+        best = int(np.argmin(moves))
+        if not np.isfinite(moves[best]):
+            raise ObservationError("a person's head is no longer visible")
+        missing = set(person.landmarks) - set(left[best].landmarks)
+        if missing:
+            raise ObservationError(f"no longer visible: {', '.join(sorted(missing))}")
+        worst = max(worst, moves[best])
+        left.pop(best)
+    return worst
