@@ -1067,3 +1067,11 @@ def test_luaplay_reports_how_long_the_program_ran(
     monkeypatch.setattr("builtins.input", lambda prompt="": "YES")
     assert _run(["luaplay", "demo", "--ovl", "100"]) == 0
     assert "(program ran " in capsys.readouterr().out
+
+
+def test_ros_on_the_real_robot_is_refused_with_a_reason(capsys):
+    command = ["ros", "play", "up_down_port", "--deployment", "real"]
+    assert motionctl.main(command) == 1
+    assert "operator confirmation" in capsys.readouterr().err
+    assert motionctl.main([*command, "--confirm-real-robot"]) == 1
+    assert "measured scene" in capsys.readouterr().err
