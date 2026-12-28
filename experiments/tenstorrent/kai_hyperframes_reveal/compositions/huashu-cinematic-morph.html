@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/><meta name="viewport" content="width=1080,height=1920"/>
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
+<style>
+:root{--paper:#f5ecd9;--ink:#1e2730;--accent:#c77a4a;--blue:#688394}*{box-sizing:border-box}html,body{margin:0;width:1080px;height:1920px;overflow:hidden;background:#18232b}#root{position:relative;width:1080px;height:1920px;overflow:hidden;background:#18232b;font-family:Georgia,serif}#footage{position:absolute;inset:0;width:1080px;height:1920px;object-fit:cover}.wash{position:absolute;inset:0;background:linear-gradient(180deg,rgba(12,23,28,.74),rgba(12,23,28,.08) 29%,rgba(12,23,28,.05) 67%,rgba(12,23,28,.76));pointer-events:none}.border{position:absolute;inset:42px;border:1px solid rgba(245,236,217,.38);pointer-events:none}.eyebrow{position:absolute;left:128px;top:154px;color:var(--paper);font:700 19px/1 Arial,sans-serif;letter-spacing:.22em;opacity:0}.eyebrow b{color:var(--accent)}#opening{position:absolute;left:125px;top:204px;color:var(--paper);font:700 74px/.9 Georgia,serif;letter-spacing:-.06em;text-shadow:0 4px 25px rgba(0,0,0,.35);opacity:0}#opening small{display:block;margin-top:22px;color:#e9b28e;font:700 18px/1.2 Arial,sans-serif;letter-spacing:.18em}#process{position:absolute;left:125px;top:520px;width:830px;color:var(--paper);opacity:0}.process-label{font:700 18px/1 Arial,sans-serif;letter-spacing:.22em;color:#e9b28e}.process-title{margin-top:15px;font:700 54px/.95 Georgia,serif}.process-rule{position:relative;margin-top:25px;width:720px;height:4px;background:rgba(245,236,217,.25)}.process-rule i{position:absolute;left:0;top:0;width:0;height:4px;background:var(--accent)}.process-note{margin-top:17px;color:rgba(245,236,217,.78);font:24px/1.3 Georgia,serif}.lock{position:absolute;left:165px;top:710px;width:750px;height:750px;border:2px solid rgba(199,122,74,.8);border-radius:50%;opacity:0}.lock:before,.lock:after{content:"";position:absolute;background:var(--accent)}.lock:before{left:374px;top:-2px;width:2px;height:94px}.lock:after{left:-2px;top:374px;width:94px;height:2px}#hero{position:absolute;left:125px;bottom:350px;color:var(--paper);opacity:0}.hero-kicker{color:#e9b28e;font:700 19px/1 Arial,sans-serif;letter-spacing:.2em}.hero-title{margin-top:16px;font:700 90px/.86 Georgia,serif;letter-spacing:-.075em}.hero-copy{margin-top:20px;width:620px;color:rgba(245,236,217,.83);font:25px/1.28 Georgia,serif}#endcard{position:absolute;left:125px;right:125px;bottom:170px;color:var(--paper);opacity:0}.end-rule{width:100%;height:1px;background:rgba(245,236,217,.46);margin-bottom:23px}.end-row{display:flex;justify-content:space-between;align-items:end}.end-row strong{font:700 32px/1 Arial,sans-serif;letter-spacing:.12em}.end-row span{color:#e9b28e;font:700 20px/1 Arial,sans-serif;letter-spacing:.12em}#root:after{content:"";position:absolute;inset:27px;border:1px solid rgba(199,122,74,.25);pointer-events:none}
+</style>
+</head>
+<body>
+<div id="root" data-composition-id="huashu-morph" data-start="0" data-duration="17.536" data-fps="30" data-width="1080" data-height="1920">
+<video id="footage" class="clip" data-start="0" data-duration="17.536" data-track-index="0" src="../assets/kai-armor.mp4" playsinline preload="auto" data-has-audio="true"></video>
+<div class="wash clip" data-start="0" data-duration="17.536" data-track-index="1"></div><div class="border clip" data-start="0" data-duration="17.536" data-track-index="2"></div>
+<div class="eyebrow clip" data-start="0" data-duration="17.536" data-track-index="3">A FRAME <b>REMEMBERS</b></div>
+<div id="opening" class="clip" data-start="0" data-duration="2.8" data-track-index="4">THE FRAME<br/>REMEMBERS<small>ONE PERSON / ONE MOMENT</small></div>
+<div id="process" class="clip" data-start="2.85" data-duration="2.25" data-track-index="5"><div class="process-label">STEP 01 / IDENTITY LOCK</div><div class="process-title">Keep the person.<br/>Change the world.</div><div class="process-rule"><i></i></div><div class="process-note">A short, deliberate transformation — not a full-video filter.</div></div>
+<div class="lock clip" data-start="3.25" data-duration="2.4" data-track-index="6"></div>
+<div id="hero" class="clip" data-start="4.45" data-duration="7.1" data-track-index="7"><div class="hero-kicker">STEP 02 / CHARACTER RECAST</div><div class="hero-title">HERO<br/>MODE</div><div class="hero-copy">The captured face stays familiar while the moment gains a cinematic silhouette.</div></div>
+<div id="endcard" class="clip" data-start="14.55" data-duration="2.986" data-track-index="8"><div class="end-rule"></div><div class="end-row"><strong>RECAST, NOT REPLACED</strong><span>SELKABOT / AI EDIT</span></div></div>
+</div>
+<script>
+window.__timelines=window.__timelines||{};const tl=gsap.timeline({paused:true});
+tl.fromTo(".eyebrow",{opacity:0,x:-18},{opacity:1,x:0,duration:.55,ease:"expo.out"},.18);
+tl.fromTo("#opening",{opacity:0,y:28},{opacity:1,y:0,duration:.78,ease:"expo.out"},.38);
+tl.to("#opening",{opacity:0,y:-18,duration:.5,ease:"power2.in"},2.35);
+tl.fromTo("#process",{opacity:0,y:24},{opacity:1,y:0,duration:.65,ease:"expo.out"},2.9);
+tl.to("#process .process-rule i",{width:"100%",duration:1.05,ease:"expo.out"},3.1);
+tl.to("#process",{opacity:0,y:-15,duration:.38,ease:"power2.in"},4.36);
+tl.fromTo(".lock",{opacity:0,scale:.72,rotation:-18},{opacity:.92,scale:1,rotation:0,duration:.8,ease:"expo.out"},3.3);
+tl.to(".lock",{scale:.12,opacity:.95,x:410,y:-195,duration:.62,ease:"expo.out"},4.48);
+tl.fromTo("#hero",{opacity:0,y:24},{opacity:1,y:0,duration:.62,ease:"expo.out"},4.62);
+tl.to(".lock",{opacity:0,duration:.18,ease:"power2.in"},5.02);
+tl.to("#hero",{opacity:0,y:-12,duration:.5,ease:"power2.in"},11.05);
+tl.fromTo("#endcard",{opacity:0,y:16},{opacity:1,y:0,duration:.58,ease:"expo.out"},14.58);
+tl.to("#endcard",{opacity:1,duration:2.35,ease:"none"},15.18);
+window.__timelines["huashu-morph"]=tl;tl.seek(0);
+</script>
+</body></html>
