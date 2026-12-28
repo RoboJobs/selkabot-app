@@ -139,10 +139,12 @@ STL per link in millimetres and in the CAD's own frame, correct the boxes in
    below), and compare them with the studio in `motionctl ros view`. Then set
    `surroundings_measured: true` in `fr5_v5.yaml`.
    - Camera mount: from `hw/camera_mount_assembly.FCStd` in the photobot repository,
-     an L profile 35 x 35 x 3 mm, the flange centre 40.75 mm from its end, the lens
-     400 mm out and 40 mm below the flange face. Check the profile's length (441 mm
-     assumed: it ends at the lens) and that its upright side points away from the
-     robot. The GoPro's buckle is not modelled.
+     an L profile 35 x 35 x 3 x 494 mm, the flange centre 40.75 mm from its end, the
+     GoPro's buckle 454 mm from that end, so its lens is 429.75 mm out and 40 mm below
+     the flange face. Check that the upright side points away from the robot. The
+     buckle itself is not modelled. The camera tool (tool 1, 398.8 mm out) is still
+     the one set on the controller, 31 mm short of the lens: update it there, in
+     `fr5_v5.yaml` and in the recorded poses.
    - Plate: in the low position (the end of `up_down_port`) the upper arm should be
      about 7 mm from its edge (the check asks for 5 mm). Move there slowly and measure. If it is clearly less,
      correct the model first. Brackets that stick out past the plate are not modelled.

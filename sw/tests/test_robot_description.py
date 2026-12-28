@@ -105,7 +105,11 @@ def test_the_camera_frame_is_at_the_front_of_the_gopro():
     in_mount = (camera_at - mount_at) @ mount_turn
     ((_, size, center, _),) = _boxes(_links(MODEL.urdf)["camera_body"])
     front = center + [size[0] / 2, 0, 0]
-    assert np.abs(in_mount - front).max() < 0.002  # the lens: 400 mm out, 40 mm down
+    # Tool 1 (398.8 mm out) is the one set on the controller and used for the poses
+    # in motions/*/validated.json; the GoPro's front is at 429.75 mm. Change all of
+    # them together, then this becomes 0.
+    behind = 0.03094
+    assert np.abs(in_mount - front + [behind, 0, 0]).max() < 0.001  # 40 mm down
 
 
 def test_the_checked_boxes_are_larger_by_the_clearance():
