@@ -26,7 +26,6 @@ import numpy as np
 
 from sw.robot import curve as curves
 from sw.robot import schema
-from sw.robot.collision_model import load_studio
 from sw.robot.deployment import DeploymentProfile, DeploymentTarget, check_allowed
 from sw.robot.framing import (
     FramingPolicy,
@@ -39,7 +38,7 @@ from sw.robot.framing import (
 from sw.robot.legacy_trajectory import LegacyTrajectory
 from sw.robot.moveit import MoveGroup, MoveItSceneChecker, TransitRequest
 from sw.robot.planner_contract import Limits, Planner, PlanningError, Trajectory
-from sw.robot.robot_model import RobotModel
+from sw.robot.robot_model import CLEARANCE, RobotModel
 from sw.robot.ros2_control_executor import (
     START_TOLERANCE,
     Alarms,
@@ -165,12 +164,11 @@ class MotionService:
         self.profile = profile
         self.motions_dir = Path(motions_dir)
         self.model = RobotModel.load(profile.robot_model)
-        self.studio = load_studio(self.model)
         self.camera = load_camera_setup()
         check_allowed(
             profile,
             operator_confirmed=operator_confirmed,
-            scene_measured=self.studio.measured,
+            scene_measured=self.model.surroundings_measured,
         )
         self.runs_dir = None if runs_dir is None else Path(runs_dir)
         if planner is None:
@@ -234,14 +232,13 @@ class MotionService:
     def _checker(self) -> MoveItSceneChecker:
         if self._server is None:
             raise PlanningError("no collision server: connect first")
-        return MoveItSceneChecker(self._server, self.studio.scene)
+        return MoveItSceneChecker(self._server)
 
     def _dependencies(self, motion: str, people: bool) -> dict[str, str]:
         """Read again from disk, so that an edited file is noticed."""
         folder = self.motions_dir / motion
         out = {
             "robot_model": RobotModel.load(self.profile.robot_model).model_hash,
-            "scene": load_studio(self.model).scene.revision,
             "design_sha256": schema.sha256_file(folder / "design.yaml"),
             "motion_sha256": schema.sha256_file(folder / "motion.json"),
         }
@@ -262,7 +259,7 @@ class MotionService:
                 limits,
                 self.model,
                 scene_checker=self._checker(),
-                min_clearance=self.studio.min_clearance,
+                min_clearance=CLEARANCE,
             )
             stretch = trajectory.duration / design.keyframes[-1].t
             plan = self._accept(
@@ -319,7 +316,7 @@ class MotionService:
                 result,
                 self.model,
                 scene_checker=self._checker(),
-                min_clearance=self.studio.min_clearance,
+                min_clearance=CLEARANCE,
             )
             made = result.trajectory
             t = curves.subdivide(made.t, FRAMING_PARTS)
@@ -449,9 +446,8 @@ class MotionService:
         try:
             self._require_ready()
             start = self._session.joints()
-            scene, clearance = self.studio.scene, self.studio.min_clearance
             transit = self._server.plan_transit(
-                TransitRequest(start, goal, scene, limits, clearance, speed_scale)
+                TransitRequest(start, goal, limits, speed_scale)
             )
             report = evaluate_transit(
                 transit,
@@ -459,7 +455,7 @@ class MotionService:
                 goal,
                 limits,
                 scene_checker=self._checker(),
-                min_clearance=clearance,
+                min_clearance=CLEARANCE,
             )
             if not report.passed:
                 raise PlanRejected("the approach", report)

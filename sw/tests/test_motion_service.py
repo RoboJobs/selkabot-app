@@ -82,9 +82,6 @@ class Server:
     def __init__(self):
         self.hit = None
 
-    def set_scene(self, scene, min_clearance):
-        pass
-
     def check(self, q):
         return [self.hit] * len(q)
 
@@ -155,7 +152,7 @@ def test_published_shot_from_plan_to_manifest(service, motions):
     # The design's keyframe times at the published speed.
     assert plan.event_times[-1] == pytest.approx(plan.duration, abs=2e-3)
     saved = motions.parent / "runs" / plan.plan_id
-    assert json.loads((saved / "plan.json").read_text())["dependencies"]["scene"]
+    assert json.loads((saved / "plan.json").read_text())["dependencies"]["robot_model"]
     assert len(list(saved.glob("run-*.json"))) == 1
 
 
@@ -240,7 +237,7 @@ def test_people_must_be_confirmed_and_must_not_move(service, motions):
 
 
 def test_real_robot_is_blocked_while_nothing_is_measured(motions):
-    for confirmed, reason in ((False, "operator"), (True, "measured scene")):
+    for confirmed, reason in ((False, "operator"), (True, "measured surroundings")):
         with pytest.raises(RuntimeError, match=reason):
             make(motions, profile=REAL_PROFILE, operator_confirmed=confirmed)
 

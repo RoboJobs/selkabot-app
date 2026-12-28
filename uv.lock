@@ -1645,6 +1645,7 @@ dependencies = [
     { name = "torchvision", version = "0.26.0", source = { registry = "https://pypi.org/simple" }, marker = "platform_machine != 'x86_64' or sys_platform != 'linux'" },
     { name = "torchvision", version = "0.26.0+cu126", source = { registry = "https://download.pytorch.org/whl/cu126" }, marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
     { name = "ultralytics" },
+    { name = "xacro" },
 ]
 
 [package.dev-dependencies]
@@ -1681,6 +1682,7 @@ requires-dist = [
     { name = "torchvision", marker = "platform_machine != 'x86_64' or sys_platform != 'linux'", specifier = ">=0.15.0" },
     { name = "torchvision", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'", specifier = ">=0.15.0", index = "https://download.pytorch.org/whl/cu126" },
     { name = "ultralytics", specifier = ">=8.4.33" },
+    { name = "xacro", specifier = ">=2.2.0" },
 ]
 
 [package.metadata.requires-dev]
@@ -2657,6 +2659,18 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/28/de/49493f962bd3c586ab4b88066e967aa2e0703d6ef2c43aa28cb83bf7b507/wrapt-1.17.3-cp312-cp312-win_amd64.whl", hash = "sha256:e71d5c6ebac14875668a1e90baf2ea0ef5b7ac7918355850c0908ae82bcb297c", size = 38877, upload-time = "2025-08-12T05:53:05.436Z" },
     { url = "https://files.pythonhosted.org/packages/f1/48/0f7102fe9cb1e8a5a77f80d4f0956d62d97034bbe88d33e94699f99d181d/wrapt-1.17.3-cp312-cp312-win_arm64.whl", hash = "sha256:604d076c55e2fdd4c1c03d06dc1a31b95130010517b5019db15365ec4a405fc6", size = 36885, upload-time = "2025-08-12T05:52:54.367Z" },
     { url = "https://files.pythonhosted.org/packages/1f/f6/a933bd70f98e9cf3e08167fc5cd7aaaca49147e48411c0bd5ae701bb2194/wrapt-1.17.3-py3-none-any.whl", hash = "sha256:7171ae35d2c33d326ac19dd8facb1e82e5fd04ef8c6c0e394d7af55a55051c22", size = 23591, upload-time = "2025-08-12T05:53:20.674Z" },
+]
+
+[[package]]
+name = "xacro"
+version = "2.2.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "pyyaml" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/42/28/723321be8bcdc46b9fe84faaa7cdbe1dd3e2459d159d44448062d574124d/xacro-2.2.0.tar.gz", hash = "sha256:3a8b4e644ac945912c861f2db85c95a9bf4d00e5a4e8555f34e53388d3541a59", size = 107085, upload-time = "2026-12-09T13:32:56.256Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/0e/96/5879e839ef59e6dbab2718d3f398e3174b44df82de4f3307ec4b3a0b4281/xacro-2.2.0-py3-none-any.whl", hash = "sha256:d963f34f8c2d76d8a4799de556c57da0b14c7d04c13b73db988f6b78bd3a2758", size = 27345, upload-time = "2026-12-09T13:32:55.059Z" },
 ]
 
 [[package]]

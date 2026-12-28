@@ -11,10 +11,9 @@ import numpy as np
 import pytest
 
 from sw.robot import schema
-from sw.robot.collision_model import load_studio
 from sw.robot.drake_planner import DrakePlanner, PlanningTimeout
 from sw.robot.legacy_trajectory import LegacyTrajectory
-from sw.robot.planner_contract import PlanningError, UnsupportedRequest
+from sw.robot.planner_contract import PlanningError, SceneSnapshot, UnsupportedRequest
 from sw.robot.robot_model import RobotModel
 from sw.robot.shot_request import adapt_to_subjects, build_request
 from sw.robot.trajectory_evaluator import evaluate
@@ -78,7 +77,7 @@ def test_reference_and_people_together():
 
 def test_a_scene_is_refused_not_ignored(keyframes_only):
     request, _ = keyframes_only
-    scene = load_studio(MODEL).scene
+    scene = SceneSnapshot(MODEL.model_hash, "base_link", "1", ())
     with pytest.raises(UnsupportedRequest):
         DrakePlanner().plan(dataclasses.replace(request, scene=scene))
 

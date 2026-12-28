@@ -21,7 +21,7 @@ def test_each_target_has_its_own_robot_and_ros_domain():
 def test_real_robot_needs_the_operator_and_a_measured_scene():
     with pytest.raises(RuntimeError, match="operator"):
         check_allowed(REAL_PROFILE, operator_confirmed=False, scene_measured=True)
-    with pytest.raises(RuntimeError, match="measured scene"):
+    with pytest.raises(RuntimeError, match="measured surroundings"):
         check_allowed(REAL_PROFILE, operator_confirmed=True, scene_measured=False)
     check_allowed(REAL_PROFILE, operator_confirmed=True, scene_measured=True)
     for target in (DeploymentTarget.SIMULATOR, DeploymentTarget.REHEARSAL):

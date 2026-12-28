@@ -90,6 +90,28 @@ Ultralytics and its models are licensed under AGPL-3.0 or a paid licence. Decide
 this before the feature is used in the product. Any other detector can be used by
 implementing `PoseObserver`.
 
+## The robot description
+
+`sw/robot/models/photobot.urdf.xacro` is the one URDF that MoveIt, Drake,
+ros2_control and RViz load.
+
+| File | Holds |
+|---|---|
+| `fr5_arm.xacro`, `fr5_v5.yaml`, `fr5_v6_sim.yaml` | the arm, and the dimensions of each one |
+| `pedestal.xacro`, `pedestal_*.stl` | frame, covers, control box, plate and floor: CAD meshes to look at, boxes for collisions |
+| `camera_mount.xacro` | the mount and the camera (placeholders) |
+
+To get a plain URDF for another tool, in that folder:
+`xacro photobot.urdf.xacro meshes:=file://$PWD > photobot.urdf`.
+
+The boxes have their true size. MoveIt keeps no distance between two links of one
+robot, so the collision check loads the same file with every box enlarged by its
+clearance (`CLEARANCE`, `PLATE_CLEARANCE`, `MOUNT_CLEARANCE` in `robot_model.py`).
+
+After a change of the CAD (`hw/pedestal.FCStd` in the photobot repository), export one
+STL per link in millimetres and in the CAD's own frame, and correct the boxes in
+`pedestal.xacro`. `test_robot_description.py` fails while a mesh and its boxes differ.
+
 ## When something stops
 
 - **Stop** slows the arm to rest along its path (up to 0.4 s in the checked
@@ -106,12 +128,13 @@ implementing `PoseObserver`.
 
 1. **Build the driver** as described above. Its fault handling is merged and was
    tried on the real robot (2026-12-19).
-2. **Check the surroundings** in `sw/robot/models/studio_scene.yaml`, and compare
-   them with the studio in `motionctl ros view`. Then set `measured: true` there.
+2. **Check the surroundings** in the robot description, `sw/robot/models/` (see
+   below), and compare them with the studio in `motionctl ros view`. Then set
+   `surroundings_measured: true` in `fr5_v5.yaml`.
    - Camera mount and camera: still placeholders, to be measured. They are why
      `br2tl_port` and `updownup_br2tl_port` are refused today.
    - Plate: in the low position (the end of `up_down_port`) the upper arm should be
-     about 12 mm from its edge. Move there slowly and measure. If it is clearly less,
+     about 7 mm from its edge (the check asks for 5 mm). Move there slowly and measure. If it is clearly less,
      correct the model first. Brackets that stick out past the plate are not modelled.
    - Pedestal: from the CAD file. Check the side of the control box and the height
      of the robot's base above the floor (1.18 m with the wheels).

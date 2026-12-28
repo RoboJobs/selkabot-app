@@ -386,7 +386,7 @@ class RosControlSession:
             f'<ros2_control name="fairino" type="system"><hardware>{hardware}'
             f"</hardware>{joints}</ros2_control>"
         )
-        return self.model.urdf().replace("</robot>", control + "</robot>")
+        return self.model.urdf.replace("</robot>", control + "</robot>")
 
     def close(self) -> None:
         """Stop the arm, then end the connection. Idempotent."""

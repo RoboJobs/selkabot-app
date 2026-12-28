@@ -42,7 +42,7 @@ TEST_DATA_FILES = {
     "videos/shotcut/test-melt/shots.mlt",
 }
 TEST_DATA_DIRS = (
-    Path("sw/robot/models"),  # arm models, studio and camera
+    Path("sw/robot/models"),  # robot description and camera
     Path("sw/robot/motions"),  # the published motions are checked and planned
     Path("sw/tests/data"),
 )

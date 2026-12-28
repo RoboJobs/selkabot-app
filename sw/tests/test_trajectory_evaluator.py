@@ -69,7 +69,7 @@ def _goal(t, q, **changes):
 def _request(**changes):
     goals = tuple(_goal(t, START + s * MOVE) for t, s in ((0, 0), (1, 0.5), (2, 1)))
     values = dict(
-        robot_urdf=MODEL.urdf(),
+        robot_urdf=MODEL.urdf,
         goals=goals,
         limits=_limits(),
         roll=0.0,

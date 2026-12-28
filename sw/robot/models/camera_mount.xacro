@@ -1,0 +1,24 @@
+<?xml version="1.0"?>
+<!-- PLACEHOLDER, NOT MEASURED: the boom from the flange to the camera as an 80 x 40 mm
+     profile lying flat on the flange face, and the camera as a ball. Measure both. -->
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+  <xacro:macro name="camera_mount" params="parent grow">
+    <link name="camera_mount">
+      <visual>
+        <geometry><box size="0.44 0.08 0.04"/></geometry>
+        <material name="placeholder"><color rgba="1.0 0.55 0.1 0.6"/></material>
+      </visual>
+      <xacro:collision_box name="mount" size="0.44 0.08 0.04" xyz="0 0 0" grow="${grow}"/>
+    </link>
+    <xacro:fixed parent="${parent}" child="camera_mount" xyz="-0.141 -0.141 0.02" rpy="0 0 ${pi/4}"/>
+
+    <link name="camera_body">
+      <visual>
+        <geometry><sphere radius="0.07"/></geometry>
+        <material name="placeholder"><color rgba="1.0 0.55 0.1 0.6"/></material>
+      </visual>
+      <collision name="camera_body"><geometry><sphere radius="${0.07 + grow}"/></geometry></collision>
+    </link>
+    <xacro:fixed parent="${parent}" child="camera_body" xyz="-0.282 -0.282 -0.04"/>
+  </xacro:macro>
+</robot>

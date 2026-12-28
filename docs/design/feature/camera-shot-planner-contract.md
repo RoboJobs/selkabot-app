@@ -64,6 +64,13 @@ Each planner adapter validates supported fields before starting work. A populate
 
 ### Scene ownership and independent evaluation
 
+> **As implemented (2026-12-20):** the fixed surroundings (pedestal, floor, camera
+> mount) are links of the robot's URDF, `sw/robot/models/photobot.urdf.xacro`, not
+> scene objects. Their clearances are built into the URDF that MoveIt checks, and the
+> model hash covers both. `SceneSnapshot` stays in the contract for obstacles that are
+> not part of the robot; nothing fills it yet, and a planner must still refuse it when
+> it cannot honor it.
+
 Replace the addendum's provisional `scene: Any` with a versioned, immutable `SceneSnapshot` before adding scene-aware planners. It contains a model hash, base frame and scene revision; world collision shapes/transforms; attached camera/mount geometry or model references; allowed-collision pairs and padding. Initially support the shapes actually used in the studio; unavailable meshes or unsupported shapes are errors. MoveIt is the canonical evaluator, and any Drake translation must preserve geometry, pair exclusions and clearance semantics.
 
 Distinguish these two explicit modes:

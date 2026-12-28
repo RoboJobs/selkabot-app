@@ -1074,4 +1074,4 @@ def test_ros_on_the_real_robot_is_refused_with_a_reason(capsys):
     assert motionctl.main(command) == 1
     assert "operator confirmation" in capsys.readouterr().err
     assert motionctl.main([*command, "--confirm-real-robot"]) == 1
-    assert "measured scene" in capsys.readouterr().err
+    assert "measured surroundings" in capsys.readouterr().err

@@ -1,18 +1,21 @@
-"""The calibrated arm: one description shared by every planner and checker.
+"""The robot: one URDF shared by every planner and checker.
 
-A YAML file in ``models/`` gives the dimensions, the controller's DH
-compensation and the tool frames. From it come the numpy kinematics used by the
-evaluator and the URDF loaded by Drake and MoveIt, so they cannot drift apart.
+``models/photobot.urdf.xacro`` describes the arm, the pedestal and floor it stands
+on, and the camera mount. The arm's dimensions, the controller's DH compensation and
+the tool frames come from a YAML file per arm. Drake, MoveIt, ros2_control and RViz
+load the URDF, and the numpy kinematics of the evaluator are read from it.
 SI units; the camera frame has z = optical axis, x = image right, y = image down.
 """
 
 from __future__ import annotations
 
 import hashlib
+import xml.etree.ElementTree as ElementTree
 from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
+import xacro
 import yaml
 from scipy.optimize import least_squares
 from scipy.spatial.transform import Rotation
@@ -20,10 +23,17 @@ from scipy.spatial.transform import Rotation
 from sw.robot.planner_contract import PlanningError
 
 MODELS_DIR = Path(__file__).parent / "models"
+DESCRIPTION = MODELS_DIR / "photobot.urdf.xacro"
 JOINT_NAMES = tuple(f"j{i}" for i in range(1, 7))
 LINK_NAMES = tuple(f"link{i}" for i in range(1, 7))
 BASE, FLANGE, CAMERA = "base_link", "flange", "camera"
 CAMERA_TOOL = 1
+# What the arm has to keep away from everything it can hit, m.
+CLEARANCE = 0.02
+# The upper arm passes the plate's edge closely in the low position of most motions.
+# 5 mm: a motion aborts when a joint is 1.5 degrees off its path, which is 5 mm here.
+PLATE_CLEARANCE = 0.005
+MOUNT_CLEARANCE = CLEARANCE + 0.015  # its size is not measured yet
 _TILTS = np.pi / 2 * np.array([0, 1, 0, 0, 1, -1])  # about x, each joint frame
 _TILT_ROTATIONS = Rotation.from_euler("x", _TILTS[:, None]).as_matrix()
 
@@ -41,6 +51,10 @@ class RobotModel:
     tool_rpy: np.ndarray  # rad, fixed-axis XYZ
     lower: np.ndarray  # rad
     upper: np.ndarray  # rad
+    urdf: str  # true sizes
+    checked_urdf: str  # the collision boxes are larger by the clearances above
+    model_hash: str  # of the geometry: a plan made with another model is not valid
+    surroundings_measured: bool  # pedestal, floor and camera mount: checked on site
 
     @classmethod
     def load(cls, name: str, tool_id: int = CAMERA_TOOL) -> "RobotModel":
@@ -49,34 +63,39 @@ class RobotModel:
             Path(name) if str(name).endswith(".yaml") else MODELS_DIR / f"{name}.yaml"
         )
         raw = yaml.safe_load(path.read_text(encoding="utf-8"))
-        d = {
-            key: (value + raw["compensation_mm"][key]) / 1000
-            for key, value in raw["nominal_mm"].items()
-        }
         if tool_id not in raw["tools"]:
             raise ValueError(f"{path}: no tool {tool_id}")
-        tool = np.array(raw["tools"][tool_id], dtype=float)
-        limits = np.radians(np.array(raw["joint_limits_deg"], dtype=float))
-        origins = np.array(
-            [
-                [0, 0, 0],
-                [0, 0, d["d1"]],
-                [d["a2"], 0, 0],
-                [d["a3"], 0, 0],
-                [0, 0, d["d4"]],
-                [0, 0, d["d5"]],
-            ]
-        )
-        arrays = [origins, tool[:3] / 1000, np.radians(tool[3:])]
-        arrays += [limits[:, 0].copy(), limits[:, 1].copy()]
+        meshes = f"file://{MODELS_DIR}"
+        urdf = _render(path, tool_id, meshes, checked=False)
+        checked = _render(path, tool_id, meshes, checked=True)
+        # Without the folder, so that it is the same on every computer.
+        digest = hashlib.sha256((urdf + checked).replace(meshes, "").encode())
+        for mesh in sorted(MODELS_DIR.glob("*.stl")):
+            digest.update(mesh.read_bytes())
+
+        joints = {j.get("name"): j for j in ElementTree.fromstring(urdf).iter("joint")}
+        origin = {name: joint.find("origin").attrib for name, joint in joints.items()}
+        limits = [joints[name].find("limit") for name in JOINT_NAMES]
+        tool = origin[f"{CAMERA}_fixed"]
+        arrays = [
+            np.array([_numbers(origin[name]["xyz"]) for name in JOINT_NAMES]),
+            _numbers(tool["xyz"]),
+            _numbers(tool["rpy"]),
+            np.array([float(limit.get("lower")) for limit in limits]),
+            np.array([float(limit.get("upper")) for limit in limits]),
+        ]
         for array in arrays:
             array.setflags(write=False)
-        return cls(raw["name"], arrays[0], d["d6"], *arrays[1:])
-
-    @property
-    def model_hash(self) -> str:
-        """Identifies the geometry: a plan made with another model is not valid."""
-        return hashlib.sha256(self.urdf().encode()).hexdigest()
+        return cls(
+            raw["name"],
+            arrays[0],
+            float(_numbers(origin[f"{FLANGE}_fixed"]["xyz"])[2]),
+            *arrays[1:],
+            urdf,
+            checked,
+            digest.hexdigest(),
+            bool(raw.get("surroundings_measured", False)),
+        )
 
     def fk(self, q: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
         """Camera positions (N, 3) and rotations (N, 3, 3) for joints (N, 6)."""
@@ -126,44 +145,17 @@ class RobotModel:
             )
         return solution.x
 
-    def urdf(self) -> str:
-        """Kinematic URDF (no shapes; ``collision_model`` adds them)."""
-        return render_urdf(self, {})
+
+def _render(arm: Path, tool_id: int, meshes: str, checked: bool) -> str:
+    values = {"arm": str(arm.resolve()), "tool": str(tool_id), "meshes": meshes}
+    if checked:
+        values |= {
+            "clearance": repr(CLEARANCE),
+            "plate_clearance": repr(PLATE_CLEARANCE),
+            "mount_clearance": repr(MOUNT_CLEARANCE),
+        }
+    return xacro.process_file(str(DESCRIPTION), mappings=values).toxml()
 
 
-def render_urdf(model: RobotModel, collisions: dict[str, str], extra: str = "") -> str:
-    """URDF of the arm. ``collisions``: link name -> <collision> elements."""
-
-    def vec(values: np.ndarray) -> str:
-        return " ".join(repr(float(x)) for x in values)
-
-    def fixed(name: str, parent: str, xyz: np.ndarray, rpy: np.ndarray) -> str:
-        return (
-            f'<link name="{name}">{collisions.get(name, "")}</link>'
-            f'<joint name="{name}_fixed" type="fixed"><parent link="{parent}"/>'
-            f'<child link="{name}"/><origin xyz="{vec(xyz)}" rpy="{vec(rpy)}"/></joint>'
-        )
-
-    # Placeholder inertia: the model is used for kinematics and collisions only.
-    inertial = (
-        '<inertial><mass value="1"/><inertia ixx="0.01" iyy="0.01" izz="0.01" '
-        'ixy="0" ixz="0" iyz="0"/></inertial>'
-    )
-    out = [
-        f'<robot name="{model.name}"><link name="{BASE}">'
-        f"{collisions.get(BASE, '')}</link>"
-    ]
-    parent = BASE
-    for i, (joint, link) in enumerate(zip(JOINT_NAMES, LINK_NAMES, strict=True)):
-        out.append(
-            f'<link name="{link}">{inertial}{collisions.get(link, "")}</link>'
-            f'<joint name="{joint}" type="revolute"><parent link="{parent}"/>'
-            f'<child link="{link}"/><origin xyz="{vec(model.origins[i])}" '
-            f'rpy="{float(_TILTS[i])!r} 0 0"/><axis xyz="0 0 1"/>'
-            f'<limit lower="{float(model.lower[i])!r}" '
-            f'upper="{float(model.upper[i])!r}" effort="100" velocity="10"/></joint>'
-        )
-        parent = link
-    out.append(fixed(FLANGE, parent, np.array([0, 0, model.flange_z]), np.zeros(3)))
-    out.append(fixed(CAMERA, FLANGE, model.tool_xyz, model.tool_rpy))
-    return "".join(out) + extra + "</robot>"
+def _numbers(text: str) -> np.ndarray:
+    return np.array([float(x) for x in text.split()])

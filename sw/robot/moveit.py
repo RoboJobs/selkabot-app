@@ -16,24 +16,28 @@ import subprocess
 import tempfile
 import time
 import uuid
+import xml.etree.ElementTree as ElementTree
 from dataclasses import dataclass
+from itertools import combinations
 from pathlib import Path
 from typing import Any
 
 import numpy as np
 import yaml
-from scipy.spatial import ConvexHull, HalfspaceIntersection
-from scipy.spatial.transform import Rotation
 
 from sw.robot import curve as curves
-from sw.robot.collision_model import adjacent_pairs, collision_urdf
 from sw.robot.planner_contract import (
     Limits,
     PlanningError,
-    SceneSnapshot,
     Trajectory,
 )
-from sw.robot.robot_model import BASE, JOINT_NAMES, LINK_NAMES, RobotModel
+from sw.robot.robot_model import (
+    BASE,
+    CLEARANCE,
+    JOINT_NAMES,
+    PLATE_CLEARANCE,
+    RobotModel,
+)
 from sw.robot.trajectory_evaluator import SceneReport
 
 GROUP = "arm"
@@ -52,9 +56,7 @@ class TransitRequest:
 
     start_joints: np.ndarray
     goal_joints: np.ndarray
-    scene: SceneSnapshot
     limits: Limits
-    min_clearance: float = 0.0
     speed_scale: float = 0.25
     sample_period: float = 0.01
     deadline: float = 10.0
@@ -98,7 +100,6 @@ class MoveGroup:
         self.model = model
         self._rclpy = rclpy
         self.identity = f"{model.name}_{model.model_hash[:8]}_{uuid.uuid4().hex[:8]}"
-        self._scene_key: tuple[str, float] | None = None
         self._dir = tempfile.TemporaryDirectory(prefix="photobot_move_group_")
         params = Path(self._dir.name) / "params.yaml"
         params.write_text(
@@ -209,7 +210,7 @@ class MoveGroup:
         ompl[GROUP] = {"planner_configs": ["RRTConnect"]}
         ignored = "".join(
             f'<disable_collisions link1="{a}" link2="{b}" reason="Adjacent"/>'
-            for a, b in adjacent_pairs()
+            for a, b in same_body(self.model.checked_urdf)
         )
         limits = {
             "has_velocity_limits": True,
@@ -218,8 +219,8 @@ class MoveGroup:
             "max_acceleration": MAX_ACCELERATION,
         }
         return {
-            "robot_description": collision_urdf(self.model).replace(
-                f'<robot name="{self.model.name}">', f'<robot name="{self.identity}">'
+            "robot_description": self.model.checked_urdf.replace(
+                'name="photobot"', f'name="{self.identity}"', 1
             ),
             "robot_description_semantic": f'<robot name="{self.identity}">'
             f'<group name="{GROUP}"><chain base_link="{BASE}" tip_link="link6"/>'
@@ -234,110 +235,10 @@ class MoveGroup:
             "publish_planning_scene": False,
         }
 
-    # -- scene -----------------------------------------------------------------
-
-    def set_scene(self, scene: SceneSnapshot, min_clearance: float) -> None:
-        """Load the scene, with the robot's links grown by ``min_clearance``
-        against the world. (Between two robot parts MoveIt checks contact only;
-        the tool's own padding covers the mount.) Link padding is the same against
-        every object, so it is the smallest clearance of the scene, and the objects
-        that need more are grown by the rest."""
-        if scene.model_hash != self.model.model_hash:
-            raise PlanningError("the scene was made for another arm model")
-        if scene.base_frame != BASE:
-            raise PlanningError(f"the scene must be in {BASE}")
-        key = (scene.revision, min_clearance)
-        if key == self._scene_key:
-            return
-        from moveit_msgs.msg import (
-            AllowedCollisionEntry,
-            AttachedCollisionObject,
-            LinkPadding,
-            PlanningScene,
-            PlanningSceneComponents,
-        )
-        from moveit_msgs.srv import ApplyPlanningScene, GetPlanningScene
-
-        self._scene_key = None
-        parts = PlanningSceneComponents
-        request = GetPlanningScene.Request()
-        request.components.components = (
-            parts.ALLOWED_COLLISION_MATRIX
-            | parts.WORLD_OBJECT_NAMES
-            | parts.ROBOT_STATE_ATTACHED_OBJECTS
-        )
-        now = self._call(GetPlanningScene, request, 10).scene
-        if now.world.collision_objects or now.robot_state.attached_collision_objects:
-            raise PlanningError("a MoveGroup holds one scene: start another for this")
-
-        message = PlanningScene(is_diff=True)
-        message.robot_state.is_diff = True
-        grow = min_clearance + scene.padding
-        wanted = {
-            o.object_id: min_clearance if o.clearance is None else o.clearance
-            for o in scene.objects
-            if o.link is None
-        }
-        smallest = min(wanted.values(), default=min_clearance)
-        message.link_padding = [
-            LinkPadding(link_name=link, padding=smallest + scene.padding)
-            for link in (BASE, *LINK_NAMES)
-        ]
-        touching: dict[str, list[str]] = {}
-        for a, b in scene.allowed_collision_pairs:
-            touching.setdefault(a, []).append(b)
-            touching.setdefault(b, []).append(a)
-        for item in scene.objects:
-            # Attached shapes get no link padding, so they are grown here.
-            extra = grow if item.link else wanted[item.object_id] - smallest
-            shape = _collision_message(item, extra)
-            if item.link is None:
-                message.world.collision_objects.append(shape)
-            else:
-                message.robot_state.attached_collision_objects.append(
-                    AttachedCollisionObject(
-                        link_name=item.link,
-                        object=shape,
-                        touch_links=touching.get(item.object_id, []),
-                    )
-                )
-        # The matrix has to be sent whole: start from the server's own.
-        matrix = now.allowed_collision_matrix
-        names = list(matrix.entry_names)
-        table = {
-            (a, b): bool(matrix.entry_values[i].enabled[j])
-            for i, a in enumerate(names)
-            for j, b in enumerate(names)
-        }
-        for a, b in scene.allowed_collision_pairs:
-            table[a, b] = table[b, a] = True
-        every = sorted({name for pair in table for name in pair})
-        matrix.entry_names = every
-        matrix.entry_values = [
-            AllowedCollisionEntry(enabled=[table.get((a, b), False) for b in every])
-            for a in every
-        ]
-        message.allowed_collision_matrix = matrix
-        answer = self._call(
-            ApplyPlanningScene, ApplyPlanningScene.Request(scene=message), 20
-        )
-        if not answer.success:
-            raise PlanningError("MoveIt refused the scene")
-        loaded = self._call(GetPlanningScene, request, 10).scene
-        have = {o.id for o in loaded.world.collision_objects}
-        have |= {
-            o.object.id for o in loaded.robot_state.attached_collision_objects
-        }  # fmt: skip
-        if have != {item.object_id for item in scene.objects}:
-            raise PlanningError(f"MoveIt loaded {sorted(have)} of the scene")
-        self._scene_key = key
-
     def check(self, q: np.ndarray) -> list[str | None]:
         """None for each collision-free position, else what touches what."""
         from moveit_msgs.srv import GetStateValidity
 
-        if self._scene_key is None:
-            raise PlanningError("no scene loaded")
         client, out = self._clients[GetStateValidity], []
         q = np.atleast_2d(q)
         for start in range(0, len(q), IN_FLIGHT):
@@ -365,7 +266,6 @@ class MoveGroup:
         from moveit_msgs.msg import Constraints, JointConstraint, MoveItErrorCodes
         from moveit_msgs.srv import GetMotionPlan
 
-        self.set_scene(request.scene, request.min_clearance)
         if np.abs(request.goal_joints - request.start_joints).max() < 1e-6:
             raise PlanningError("already there: nothing to plan")
         limits, scale = request.limits, request.speed_scale
@@ -425,24 +325,21 @@ class MoveGroup:
 
 
 class MoveItSceneChecker:
-    """The evaluator's collision check, for one scene."""
+    """The evaluator's collision check. The clearance is part of the model."""
 
-    def __init__(self, server: MoveGroup, scene: SceneSnapshot) -> None:
-        self._server, self._scene = server, scene
+    def __init__(self, server: MoveGroup) -> None:
+        self._server = server
 
     def check_path(self, q: np.ndarray, min_clearance: float) -> SceneReport:
-        self._server.set_scene(self._scene, min_clearance)
+        if min_clearance > CLEARANCE:
+            raise PlanningError(f"the model is made for {1000 * CLEARANCE:g} mm")
         touching = self._server.check(q)
         hits = [i for i, what in enumerate(touching) if what]
         if not hits:
-            closer = [
-                f"{o.object_id} at {1000 * o.clearance:g} mm"
-                for o in self._scene.objects
-                if o.clearance is not None and o.clearance < min_clearance
-            ]
-            return SceneReport(
-                True, min_clearance, len(touching), detail=", ".join(closer)
-            )
+            closer = ""
+            if PLATE_CLEARANCE < min_clearance:
+                closer = f"pedestal_plate at {1000 * PLATE_CLEARANCE:g} mm"
+            return SceneReport(True, min_clearance, len(touching), detail=closer)
         return SceneReport(
             False,
             min_clearance,
@@ -466,65 +363,18 @@ def _robot_state(joints: np.ndarray) -> Any:
     return state
 
 
-def _collision_message(item: Any, grow: float) -> Any:
-    from geometry_msgs.msg import Pose
-    from moveit_msgs.msg import CollisionObject
-    from shape_msgs.msg import SolidPrimitive
-
-    kinds = {
-        "box": SolidPrimitive.BOX,
-        "sphere": SolidPrimitive.SPHERE,
-        "cylinder": SolidPrimitive.CYLINDER,
-    }
-    if item.shape not in (*kinds, "convex"):
-        raise PlanningError(f"{item.object_id}: {item.shape} is not supported")
-    size = item.dimensions
-    if item.shape == "box":
-        size = size + 2 * grow
-    elif item.shape == "sphere":
-        size = size + grow
-    elif item.shape == "cylinder":  # MoveIt wants (length, radius)
-        size = np.array([size[1] + 2 * grow, size[0] + grow])
-    pose = Pose()
-    pose.position.x, pose.position.y, pose.position.z = map(float, item.pose[:3, 3])
-    turn = Rotation.from_matrix(item.pose[:3, :3]).as_quat()
-    o = pose.orientation
-    o.x, o.y, o.z, o.w = map(float, turn)
-    message = CollisionObject(id=item.object_id, operation=CollisionObject.ADD)
-    message.header.frame_id = item.link or BASE
-    if item.shape == "convex":
-        message.meshes = [_hull_message(size, grow)]
-        message.mesh_poses = [pose]
-        return message
-    message.primitives = [
-        SolidPrimitive(type=kinds[item.shape], dimensions=[float(x) for x in size])
+def same_body(urdf: str) -> list[tuple[str, str]]:
+    """Pairs that are not checked against each other: links without a joint between
+    them, which never move relative to each other, and links joined by a joint, which
+    always touch. Every other pair is checked."""
+    joints = ElementTree.fromstring(urdf).findall("joint")
+    ends = [
+        (joint.find("parent").get("link"), joint.find("child").get("link"), joint)
+        for joint in joints
     ]
-    message.primitive_poses = [pose]
-    return message
-
-
-def grown_hull(corners: np.ndarray, grow: float) -> tuple[np.ndarray, np.ndarray]:
-    """Corners and outward triangles of the convex hull, every face moved out."""
-    faces = np.unique(np.round(ConvexHull(corners).equations, 9), axis=0)
-    faces[:, 3] -= grow
-    moved = HalfspaceIntersection(faces, corners.mean(axis=0)).intersections
-    moved = np.unique(np.round(moved, 6), axis=0)
-    hull = ConvexHull(moved)
-    triangles = hull.simplices.copy()
-    a, b, c = (moved[triangles[:, i]] for i in range(3))
-    inward = (np.cross(b - a, c - a) * hull.equations[:, :3]).sum(axis=1) < 0
-    triangles[inward] = triangles[inward][:, ::-1]
-    return moved, triangles
-
-
-def _hull_message(corners: np.ndarray, grow: float) -> Any:
-    """MoveIt checks a mesh's surface only. That is enough for the fixed objects: the
-    arm is one connected body that starts outside, so it cannot be inside unseen."""
-    from geometry_msgs.msg import Point
-    from shape_msgs.msg import Mesh, MeshTriangle
-
-    points, triangles = grown_hull(corners, grow)
-    return Mesh(
-        vertices=[Point(x=float(x), y=float(y), z=float(z)) for x, y, z in points],
-        triangles=[MeshTriangle(vertex_indices=[int(i) for i in t]) for t in triangles],
-    )
+    body: dict[str, str] = {BASE: BASE}  # link -> first link of its rigid body
+    for parent, child, joint in ends:  # xacro writes a parent before its children
+        body[child] = body[parent] if joint.get("type") == "fixed" else child
+    pairs = [(a, b) for a, b in combinations(body, 2) if body[a] == body[b]]
+    moving = [(a, b) for a, b, joint in ends if joint.get("type") != "fixed"]
+    return pairs + moving

@@ -1,14 +1,12 @@
 """Show the arm, the pedestal and a motion in RViz. Contacts no robot.
 
-The pedestal is drawn twice: the CAD parts, and the simpler shapes that the
-collision check uses, taken from the same scene file. ``view_urdf`` is an ordinary
-URDF and can be used by any other tool.
+It shows the URDF that the planners load: the CAD meshes, and over them the boxes of
+the collision check in their true size (the check adds the clearances).
 """
 
 from __future__ import annotations
 
 import os
-import struct
 import subprocess
 import tempfile
 import time
@@ -16,129 +14,15 @@ from pathlib import Path
 
 import numpy as np
 import yaml
-from scipy.spatial.transform import Rotation
 
-from sw.robot.collision_model import collision_urdf, load_studio
 from sw.robot.legacy_trajectory import LegacyTrajectory
-from sw.robot.moveit import die_with_parent, grown_hull
-from sw.robot.planner_contract import CollisionObject
-from sw.robot.robot_model import BASE, JOINT_NAMES, MODELS_DIR, RobotModel
+from sw.robot.moveit import die_with_parent
+from sw.robot.robot_model import BASE, JOINT_NAMES, RobotModel
 
 ROS_DOMAIN = 64  # its own, so that nothing listens to these joint states
-CAD_PARTS = {  # file -> colour
-    "pedestal_frame": "0.75 0.77 0.80 1",
-    "pedestal_covers": "0.95 0.95 0.95 1",
-    "pedestal_control_box": "0.25 0.27 0.30 1",
-}
-PLATE_COLOUR = "0.45 0.47 0.50 1"
-TOOL_COLOUR = "1.0 0.55 0.1 0.6"  # a placeholder until the mount is measured
-ARM_COLOUR = "0.85 0.86 0.90 1"
 
 
-def view_urdf(model: RobotModel, folder: Path) -> str:
-    """The arm with its surroundings. Meshes that have to be made go to ``folder``."""
-    objects = load_studio(model).scene.objects
-    tool: dict[str, str] = {}
-    for item in objects:
-        if item.link is not None:
-            shape = _geometry(item, folder)
-            tool[item.link] = (
-                tool.get(item.link, "")
-                + _visual(item.object_id, shape, TOOL_COLOUR)
-                + f"<collision>{shape}</collision>"
-            )
-    urdf = collision_urdf(model)
-    # The arm's own look is its collision meshes.
-    urdf = urdf.replace("</collision>", "</collision>\n")
-    lines = []
-    for line in urdf.splitlines():
-        start = line.find("<collision>")
-        if start >= 0:
-            shape = line[start + len("<collision>") : -len("</collision>")]
-            line += _visual("", shape, ARM_COLOUR)
-        lines.append(line)
-    urdf = "".join(lines)
-    for link, shapes in tool.items():
-        opening = f'<link name="{link}">'
-        if opening not in urdf:
-            raise ValueError(f"no link {link!r} for the tool")
-        urdf = urdf.replace(opening, opening + shapes)
-
-    parts = [
-        _visual(
-            name,
-            f'<geometry><mesh filename="file://{MODELS_DIR / name}.stl" '
-            'scale="0.001 0.001 0.001"/></geometry>',
-            colour,
-        )
-        for name, colour in CAD_PARTS.items()
-    ]
-    for item in objects:
-        if item.link is None and item.object_id != "floor":
-            shape = _geometry(item, folder)
-            parts.append(f'<collision name="{item.object_id}">{shape}</collision>')
-            if item.object_id == "plate":  # not in the CAD file
-                parts.append(_visual("plate", shape, PLATE_COLOUR))
-    pedestal = (
-        f'<link name="pedestal">{"".join(parts)}</link>'
-        f'<joint name="pedestal_fixed" type="fixed"><parent link="{BASE}"/>'
-        '<child link="pedestal"/></joint>'
-    )
-    return urdf.replace("</robot>", pedestal + "</robot>")
-
-
-def floor_height(model: RobotModel) -> float:
-    floor = next(o for o in load_studio(model).scene.objects if o.object_id == "floor")
-    return float(floor.pose[2, 3] + floor.dimensions[2] / 2)
-
-
-def _visual(name: str, shape: str, colour: str) -> str:
-    label = f' name="{name}"' if name else ""
-    tint = colour.replace(" ", "_").replace(".", "_")
-    return (
-        f'<visual{label}>{shape}<material name="c{tint}"><color rgba="{colour}"/>'
-        "</material></visual>"
-    )
-
-
-def _geometry(item: CollisionObject, folder: Path) -> str:
-    size = item.dimensions
-    if item.shape == "box":
-        shape = f'<box size="{" ".join(str(float(x)) for x in size)}"/>'
-    elif item.shape == "sphere":
-        shape = f'<sphere radius="{float(size[0])}"/>'
-    elif item.shape == "convex":
-        path = folder / f"{item.object_id}_checked.stl"
-        write_stl(path, *grown_hull(size, 0.0))
-        shape = f'<mesh filename="file://{path}"/>'
-    else:
-        raise ValueError(f"{item.object_id}: cannot draw a {item.shape}")
-    xyz = " ".join(str(float(x)) for x in item.pose[:3, 3])
-    turn = Rotation.from_matrix(item.pose[:3, :3]).as_euler("xyz")
-    rpy = " ".join(str(float(x)) for x in turn)
-    return f'<origin xyz="{xyz}" rpy="{rpy}"/><geometry>{shape}</geometry>'
-
-
-def write_stl(path: Path, points: np.ndarray, triangles: np.ndarray) -> None:
-    corners = points[triangles]
-    normals = np.cross(corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0])
-    normals /= np.linalg.norm(normals, axis=1, keepdims=True)
-    with path.open("wb") as file:
-        file.write(b"photobot".ljust(80) + struct.pack("<I", len(triangles)))
-        for normal, triangle in zip(normals, corners, strict=True):
-            file.write(struct.pack("<12fH", *normal, *triangle.ravel(), 0))
-
-
-def read_stl(path: Path) -> np.ndarray:
-    """Triangles (N, 3, 3) of a binary STL file."""
-    raw = path.read_bytes()
-    count = struct.unpack("<I", raw[80:84])[0]
-    kind = np.dtype([("normal", "<3f4"), ("corners", "<9f4"), ("flags", "<u2")])
-    table = np.frombuffer(raw, kind, count, 84)
-    return table["corners"].reshape(-1, 3, 3).astype(float)
-
-
-def rviz_config(floor: float) -> dict:
+def rviz_config() -> dict:
     def robot(name: str, visual: bool, alpha: float) -> dict:
         return {
             "Class": "rviz_default_plugins/RobotModel",
@@ -167,15 +51,15 @@ def rviz_config(floor: float) -> dict:
                 "Background Color": "48; 52; 60",
             },
             "Displays": [
-                robot("Robot and CAD pedestal", True, 1.0),
-                robot("Shapes used by the collision check", False, 0.35),
+                robot("Robot and pedestal (CAD)", True, 1.0),
+                robot("Collision shapes, without clearance", False, 0.35),
                 {
                     "Class": "rviz_default_plugins/Grid",
                     "Name": "Floor",
                     "Enabled": True,
                     "Cell Size": 0.25,
                     "Plane Cell Count": 12,
-                    "Offset": {"X": 0, "Y": 0, "Z": floor},
+                    "Reference Frame": "floor",
                 },
                 {
                     "Class": "rviz_default_plugins/Axes",
@@ -225,13 +109,14 @@ def show(model: RobotModel, motion: LegacyTrajectory | None) -> None:
     context = rclpy.Context()
     with tempfile.TemporaryDirectory(prefix="photobot_view_") as name:
         folder = Path(name)
-        urdf = view_urdf(model, folder)
         parameters = folder / "parameters.yaml"
         parameters.write_text(
-            yaml.safe_dump({"/**": {"ros__parameters": {"robot_description": urdf}}})
+            yaml.safe_dump(
+                {"/**": {"ros__parameters": {"robot_description": model.urdf}}}
+            )
         )
         config = folder / "view.rviz"
-        config.write_text(yaml.safe_dump(rviz_config(floor_height(model))))
+        config.write_text(yaml.safe_dump(rviz_config()))
         try:
             rclpy.init(context=context, domain_id=ROS_DOMAIN)
             node = rclpy.create_node("photobot_view", context=context)

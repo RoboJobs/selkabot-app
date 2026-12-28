@@ -137,7 +137,7 @@ def build_request(
             )
         )
     return PlanRequest(
-        model.urdf(),
+        model.urdf,
         tuple(goals),
         design_limits(design, model, joint_jerk),
         roll,

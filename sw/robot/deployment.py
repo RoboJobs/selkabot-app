@@ -63,6 +63,6 @@ def check_allowed(
         raise RuntimeError("the real robot needs explicit operator confirmation")
     if not scene_measured:
         raise RuntimeError(
-            "the real robot needs a measured scene: measure the floor, pedestal and "
-            "camera mount in models/studio_scene.yaml and set measured: true"
+            "the real robot needs measured surroundings: check the floor, pedestal and "
+            "camera mount in robot/models/ and set surroundings_measured in fr5_v5.yaml"
         )

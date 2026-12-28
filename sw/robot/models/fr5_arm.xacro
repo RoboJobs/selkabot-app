@@ -1,0 +1,60 @@
+<?xml version="1.0"?>
+<!-- The calibrated FR5. The shapes are the vendor's V6 link meshes; the link frames
+     are the same on every version. -->
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+  <xacro:macro name="arm_mesh" params="file z:=0">
+    <xacro:property name="uri" value="package://fairino_description/meshes/fairino5_v6/${file}.STL"/>
+    <visual>
+      <origin xyz="0 0 ${z}"/>
+      <geometry><mesh filename="${uri}"/></geometry>
+      <material name="arm"><color rgba="0.85 0.86 0.90 1"/></material>
+    </visual>
+    <collision>
+      <origin xyz="0 0 ${z}"/>
+      <geometry><mesh filename="${uri}"/></geometry>
+    </collision>
+  </xacro:macro>
+
+  <xacro:macro name="arm_link" params="i parent mesh xyz tilt limits **shapes">
+    <link name="link${i}">
+      <!-- Placeholder: the model is used for kinematics and collisions only. -->
+      <inertial>
+        <mass value="1"/>
+        <inertia ixx="0.01" iyy="0.01" izz="0.01" ixy="0" ixz="0" iyz="0"/>
+      </inertial>
+      <xacro:arm_mesh file="${mesh}"/>
+      <xacro:insert_block name="shapes"/>
+    </link>
+    <joint name="j${i}" type="revolute">
+      <parent link="${parent}"/>
+      <child link="link${i}"/>
+      <origin xyz="${xyz}" rpy="${tilt} 0 0"/>
+      <axis xyz="0 0 1"/>
+      <limit lower="${radians(limits[0])}" upper="${radians(limits[1])}" effort="100" velocity="10"/>
+    </joint>
+  </xacro:macro>
+
+  <xacro:macro name="fr5_arm" params="arm tool">
+    <xacro:property name="d" value="${dict([(k, (v + arm['compensation_mm'][k]) / 1000) for k, v in arm['nominal_mm'].items()])}"/>
+    <xacro:property name="lim" value="${arm['joint_limits_deg']}"/>
+    <link name="base_link"><xacro:arm_mesh file="base_link"/></link>
+    <xacro:arm_link i="1" parent="base_link" mesh="shoulder_link" xyz="0 0 0" tilt="0" limits="${lim[0]}"><shapes/></xacro:arm_link>
+    <xacro:arm_link i="2" parent="link1" mesh="upperarm_link" xyz="0 0 ${d['d1']}" tilt="${pi/2}" limits="${lim[1]}"><shapes/></xacro:arm_link>
+    <xacro:arm_link i="3" parent="link2" mesh="forearm_link" xyz="${d['a2']} 0 0" tilt="0" limits="${lim[2]}"><shapes/></xacro:arm_link>
+    <!-- The V5 wrist is longer than the mesh, which was drawn for d4 = 102 mm. A
+         second copy, moved by the difference, covers the whole longer body. -->
+    <xacro:property name="longer" value="${d['d4'] - 0.102}"/>
+    <xacro:arm_link i="4" parent="link3" mesh="wrist1_link" xyz="${d['a3']} 0 0" tilt="0" limits="${lim[3]}">
+      <shapes><xacro:if value="${longer > 0.001}"><xacro:arm_mesh file="wrist1_link" z="${longer}"/></xacro:if></shapes>
+    </xacro:arm_link>
+    <xacro:arm_link i="5" parent="link4" mesh="wrist2_link" xyz="0 0 ${d['d4']}" tilt="${pi/2}" limits="${lim[4]}"><shapes/></xacro:arm_link>
+    <xacro:arm_link i="6" parent="link5" mesh="wrist3_link" xyz="0 0 ${d['d5']}" tilt="${-pi/2}" limits="${lim[5]}"><shapes/></xacro:arm_link>
+    <link name="flange"/>
+    <xacro:fixed parent="link6" child="flange" xyz="0 0 ${d['d6']}"/>
+    <!-- z = optical axis, x = image right, y = image down. -->
+    <xacro:property name="t" value="${arm['tools'][tool]}"/>
+    <link name="camera"/>
+    <xacro:fixed parent="flange" child="camera"
+      xyz="${t[0]/1000} ${t[1]/1000} ${t[2]/1000}" rpy="${radians(t[3])} ${radians(t[4])} ${radians(t[5])}"/>
+  </xacro:macro>
+</robot>
