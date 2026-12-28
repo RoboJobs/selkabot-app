@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/><meta name="viewport" content="width=1080,height=1920"/>
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
+<style>
+:root{--cream:#fff5dd;--rose:#f6c8c1}*{box-sizing:border-box}html,body{margin:0;width:1080px;height:1920px;overflow:hidden;background:#211723}#root{position:relative;width:1080px;height:1920px;overflow:hidden;background:#211723;font-family:Georgia,serif}#footage{position:absolute;inset:0;width:1080px;height:1920px;object-fit:cover}.wash{position:absolute;inset:0;background:linear-gradient(180deg,rgba(31,17,34,.58),transparent 27%,transparent 70%,rgba(30,14,24,.7));pointer-events:none}.ribbon{position:absolute;left:125px;top:155px;color:var(--cream);font:700 21px/1 Arial,sans-serif;letter-spacing:.2em}.ribbon span{color:var(--rose)}#headline{position:absolute;left:125px;top:198px;color:var(--cream);font:700 76px/.9 Georgia,serif;letter-spacing:-.055em;text-shadow:0 4px 28px rgba(0,0,0,.3)}#headline small{display:block;margin-top:21px;color:var(--rose);font:700 19px/1.2 Arial,sans-serif;letter-spacing:.2em}#spark{position:absolute;left:70px;top:420px;width:940px;height:940px;border:1px solid rgba(246,200,193,.66);border-radius:50%;opacity:0;box-shadow:0 0 90px rgba(246,200,193,.2),inset 0 0 80px rgba(246,200,193,.1)}#spark:before,#spark:after{content:"✦";position:absolute;color:var(--rose);font:50px Georgia,serif}#spark:before{left:98px;top:160px}#spark:after{right:115px;bottom:120px;font-size:35px}#copy{position:absolute;left:125px;bottom:370px;color:var(--cream);opacity:0}.eyebrow{color:var(--rose);font:700 20px/1 Arial,sans-serif;letter-spacing:.18em}.name{margin-top:15px;font:700 88px/.88 Georgia,serif;letter-spacing:-.07em}.body{margin-top:19px;width:620px;color:rgba(255,245,221,.84);font:25px/1.25 Georgia,serif}#footer{position:absolute;left:125px;right:125px;bottom:150px;display:flex;justify-content:space-between;color:rgba(255,245,221,.75);font:700 28px/1 Arial,sans-serif;letter-spacing:.11em;opacity:0}#footer span:last-child{color:var(--rose)}#root:after{content:"";position:absolute;inset:32px;border:1px solid rgba(246,200,193,.3);pointer-events:none}
+</style>
+</head>
+<body>
+<div id="root" data-composition-id="storybook" data-start="0" data-duration="17.536" data-fps="30" data-width="1080" data-height="1920">
+<video id="footage" class="clip" data-start="0" data-duration="17.536" data-track-index="0" src="../assets/kai-storybook.mp4" playsinline preload="auto" data-has-audio="true"></video>
+<div class="wash clip" data-start="0" data-duration="17.536" data-track-index="1"></div>
+<div id="ribbon" class="ribbon clip" data-start="0" data-duration="17.536" data-track-index="2">A LITTLE <span>WONDER</span></div>
+<div id="headline" class="clip" data-start="0" data-duration="3.1" data-track-index="3">ONCE<br/>UPON A FRAME<small>LOCAL STORYBOOK TRANSFORMATION</small></div>
+<div id="spark" class="clip" data-start="3.65" data-duration="2.5" data-track-index="4"></div>
+<div id="copy" class="clip" data-start="4.5" data-duration="7.0" data-track-index="5"><div class="eyebrow">IDENTITY KEPT / WONDER ADDED</div><div class="name">STORYBOOK<br/>SOUL</div><div class="body">The same person, carried into a softer world of brave little adventures.</div></div>
+<div id="footer" class="clip" data-start="14.6" data-duration="2.936" data-track-index="6"><span>AN ORIGINAL CHARACTER MOMENT</span><span>SELKABOT / AI EDIT</span></div>
+</div>
+<script>
+window.__timelines=window.__timelines||{};const tl=gsap.timeline({paused:true});
+tl.fromTo("#ribbon",{opacity:0,y:-15},{opacity:1,y:0,duration:.42,ease:"power3.out"},.12);
+tl.fromTo("#headline",{opacity:0,y:22},{opacity:1,y:0,duration:.52,ease:"power3.out"},.28);
+tl.to("#headline",{opacity:0,y:-16,duration:.42,ease:"power2.in"},2.55);
+tl.fromTo("#spark",{opacity:0,scale:.74,rotation:-12},{opacity:.9,scale:1,rotation:0,duration:.82,ease:"back.out(1.5)"},3.82);
+tl.to("#spark",{opacity:0,scale:1.08,duration:.72,ease:"power2.in"},5.08);
+tl.fromTo("#copy",{opacity:0,y:28},{opacity:1,y:0,duration:.62,ease:"power3.out"},4.58);
+tl.to("#copy",{opacity:0,y:-14,duration:.55,ease:"power2.in"},11.05);
+tl.fromTo("#footer",{opacity:0,y:10},{opacity:1,y:0,duration:.46,ease:"power3.out"},14.62);
+tl.to("#footer",{opacity:0,duration:.45,ease:"power2.in"},17.08);
+window.__timelines["storybook"]=tl;tl.seek(0);
+</script>
+</body></html>

@@ -29,3 +29,7 @@ uv sync
 # codegraph install
 # codegraph init
 
+# Material and Content generation
+npx skills add alchaincyf/huashu-design
+npx skills add heygen-com/hyperframes
+

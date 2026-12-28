@@ -16,6 +16,15 @@ shotcut-mcp/*
 videos/*
 third_party/fairino_sdk/
 .codegraph/
+# Local HyperFrames review/render cache and source media.
+experiments/tenstorrent/kai_hyperframes_reveal/assets/
+experiments/tenstorrent/kai_hyperframes_reveal/renders/
+experiments/tenstorrent/kai_hyperframes_reveal/review-v1/
+experiments/tenstorrent/kai_hyperframes_reveal/review-v2/
+experiments/tenstorrent/kai_hyperframes_reveal/.hyperframes/
+experiments/tenstorrent/kai_hyperframes_reveal/.thumbnails/
+experiments/tenstorrent/kai_hyperframes_reveal/.transcode-cache/
+experiments/tenstorrent/kai_hyperframes_reveal/.waveform-cache/
 # Robot motions: generated or machine-local files (see docs/design/feature)
 sw/robot/build/
 sw/robot/spike/out/

@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/><meta name="viewport" content="width=1080,height=1920"/>
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
+<style>
+:root{--cyan:#78f4ff;--pink:#ff4eb8;--white:#e8fbff}*{box-sizing:border-box}html,body{margin:0;width:1080px;height:1920px;overflow:hidden;background:#050a13}#root{position:relative;width:1080px;height:1920px;overflow:hidden;background:#050a13;font-family:Arial,sans-serif}#footage{position:absolute;inset:0;width:1080px;height:1920px;object-fit:cover}.shade{position:absolute;inset:0;background:linear-gradient(180deg,rgba(3,7,18,.7),transparent 32%,transparent 70%,rgba(3,7,18,.78));pointer-events:none}.grid{position:absolute;inset:0;background-image:linear-gradient(rgba(120,244,255,.05) 1px,transparent 1px),linear-gradient(90deg,rgba(120,244,255,.05) 1px,transparent 1px);background-size:72px 72px;opacity:.4;pointer-events:none}.sig{position:absolute;left:125px;top:155px;color:var(--cyan);font:700 20px/1 Arial,sans-serif;letter-spacing:.24em}.sig b{color:var(--pink)}#headline{position:absolute;left:125px;top:198px;color:var(--white);font:800 72px/.9 Arial,sans-serif;letter-spacing:-.07em;text-shadow:0 4px 24px rgba(0,0,0,.4)}#headline small{display:block;margin-top:20px;color:var(--cyan);font:700 18px/1.2 Arial,sans-serif;letter-spacing:.22em}#bar{position:absolute;left:0;top:-8px;width:1080px;height:8px;background:linear-gradient(90deg,transparent,var(--cyan),var(--pink),transparent);box-shadow:0 0 26px var(--cyan);opacity:0}#target{position:absolute;left:70px;top:470px;width:940px;height:810px;border:2px solid rgba(120,244,255,.8);opacity:0}#target:before,#target:after{content:"";position:absolute;background:var(--pink)}#target:before{width:130px;height:2px;left:-2px;top:130px}#target:after{height:130px;width:2px;right:130px;bottom:-2px}.signal-copy{position:absolute;left:125px;bottom:370px;color:var(--white);opacity:0}.signal-copy .eyebrow{color:var(--pink);font:700 19px/1 Arial,sans-serif;letter-spacing:.2em}.signal-copy .name{margin-top:14px;font:800 82px/.88 Arial,sans-serif;letter-spacing:-.08em}.signal-copy p{margin:20px 0 0;width:630px;color:rgba(232,251,255,.82);font:24px/1.28 Arial,sans-serif}#footer{position:absolute;left:125px;right:125px;bottom:150px;display:flex;justify-content:space-between;color:rgba(232,251,255,.74);font:700 28px/1 Arial,sans-serif;letter-spacing:.11em;opacity:0}#footer span:last-child{color:var(--cyan)}#root:after{content:"";position:absolute;inset:32px;border:1px solid rgba(120,244,255,.28);pointer-events:none}
+</style>
+</head>
+<body>
+<div id="root" data-composition-id="cyberpunk" data-start="0" data-duration="17.536" data-fps="30" data-width="1080" data-height="1920">
+<video id="footage" class="clip" data-start="0" data-duration="17.536" data-track-index="0" src="../assets/kai-armor.mp4" playsinline preload="auto" data-has-audio="true"></video>
+<div class="shade clip" data-start="0" data-duration="17.536" data-track-index="1"></div><div class="grid clip" data-start="0" data-duration="17.536" data-track-index="2"></div>
+<div class="sig clip" data-start="0" data-duration="17.536" data-track-index="3">SIGNAL <b>ONLINE</b></div>
+<div id="headline" class="clip" data-start="0" data-duration="3.1" data-track-index="4">HUMAN<br/>/ UPGRADED<small>LOCAL CHARACTER SYNTHESIS</small></div>
+<div id="bar" class="clip" data-start="3.65" data-duration="1.2" data-track-index="5"></div><div id="target" class="clip" data-start="3.65" data-duration="2.5" data-track-index="6"></div>
+<div class="signal-copy clip" data-start="4.5" data-duration="7.0" data-track-index="7"><div class="eyebrow">ID LOCK / STYLE SHIFT</div><div class="name">GUARDIAN<br/>PROTOCOL</div><p>One captured moment. Rebuilt as a cinematic character.</p></div>
+<div id="footer" class="clip" data-start="14.6" data-duration="2.936" data-track-index="8"><span>GENERATED LOCALLY</span><span>SELKABOT / AI EDIT</span></div>
+</div>
+<script>
+window.__timelines=window.__timelines||{};const tl=gsap.timeline({paused:true});
+tl.fromTo(".sig",{opacity:0,x:-18},{opacity:1,x:0,duration:.42,ease:"power3.out"},.12);tl.fromTo("#headline",{opacity:0,y:22},{opacity:1,y:0,duration:.52,ease:"power3.out"},.28);tl.to("#headline",{opacity:0,y:-16,duration:.42,ease:"power2.in"},2.55);
+tl.fromTo("#bar",{opacity:0,y:0},{opacity:1,y:1040,duration:.68,ease:"power2.inOut"},3.72);tl.fromTo("#target",{opacity:0,scale:.93},{opacity:1,scale:1,duration:.65,ease:"back.out(1.4)"},3.86);tl.to("#target",{opacity:0,scale:1.04,duration:.7,ease:"power2.in"},5.08);
+tl.fromTo(".signal-copy",{opacity:0,y:28},{opacity:1,y:0,duration:.62,ease:"power3.out"},4.58);tl.to(".signal-copy",{opacity:0,y:-14,duration:.55,ease:"power2.in"},11.05);tl.fromTo("#footer",{opacity:0,y:10},{opacity:1,y:0,duration:.46,ease:"power3.out"},14.62);tl.to("#footer",{opacity:0,duration:.45,ease:"power2.in"},17.08);
+window.__timelines["cyberpunk"]=tl;tl.seek(0);
+</script>
+</body></html>

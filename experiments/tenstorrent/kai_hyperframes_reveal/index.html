@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1080, height=1920" />
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
+    <style>
+      :root { --gold: #f4c67d; --ink: #fff8eb; }
+      * { box-sizing: border-box; }
+      html, body { margin: 0; width: 1080px; height: 1920px; overflow: hidden; background: #090b0f; }
+      #root { position: relative; width: 1080px; height: 1920px; overflow: hidden; background: #090b0f; font-family: Arial, sans-serif; }
+      #footage { position: absolute; inset: 0; width: 1080px; height: 1920px; object-fit: cover; }
+      .veil { position: absolute; inset: 0; pointer-events: none; }
+      #top-vignette { background: linear-gradient(180deg, rgba(5,8,12,.72), transparent 19%, transparent 74%, rgba(5,8,12,.68)); }
+      #grain { opacity: .08; background-image: repeating-linear-gradient(0deg, rgba(255,255,255,.45) 0 1px, transparent 1px 4px); mix-blend-mode: soft-light; }
+      #brand-line { position: absolute; top: 150px; left: 125px; display: flex; align-items: center; gap: 15px; color: var(--gold); font: 700 22px/1 Arial, sans-serif; letter-spacing: .24em; }
+      #brand-line::before { content: ""; display: block; width: 54px; height: 2px; background: var(--gold); }
+      #hook { position: absolute; top: 188px; left: 125px; color: var(--ink); font-size: 62px; line-height: .93; font-weight: 800; letter-spacing: -.055em; text-shadow: 0 5px 22px rgba(0,0,0,.35); }
+      #hook small { display: block; margin-top: 22px; color: var(--gold); font-size: 20px; line-height: 1.2; font-weight: 700; letter-spacing: .2em; }
+      #scan { position: absolute; left: 0; top: -240px; width: 1080px; height: 4px; background: linear-gradient(90deg, transparent, var(--gold), transparent); box-shadow: 0 0 30px 12px rgba(244,198,125,.34); opacity: 0; }
+      #halo { position: absolute; left: 99px; top: 415px; width: 882px; height: 882px; border: 2px solid rgba(244,198,125,.82); border-radius: 50%; opacity: 0; box-shadow: inset 0 0 80px rgba(244,198,125,.08), 0 0 45px rgba(244,198,125,.18); }
+      #halo::before, #halo::after { content: ""; position: absolute; background: var(--gold); }
+      #halo::before { width: 92px; height: 2px; top: -2px; left: 396px; }
+      #halo::after { width: 2px; height: 92px; left: -2px; top: 396px; }
+      #mode { position: absolute; left: 125px; bottom: 370px; color: var(--ink); opacity: 0; }
+      #mode .kicker { color: var(--gold); font: 700 20px/1 Arial, sans-serif; letter-spacing: .23em; }
+      #mode .title { margin-top: 17px; font: 800 86px/.88 Arial, sans-serif; letter-spacing: -.07em; }
+      #mode .sub { margin-top: 20px; max-width: 610px; color: rgba(255,248,235,.82); font: 400 25px/1.25 Arial, sans-serif; }
+      #footer { position: absolute; left: 125px; right: 125px; bottom: 150px; display: flex; justify-content: space-between; color: rgba(255,248,235,.72); font: 700 28px/1 Arial, sans-serif; letter-spacing: .11em; opacity: 0; }
+      #footer span:last-child { color: var(--gold); }
+      #root::after { content: ""; position: absolute; inset: 32px; border: 1px solid rgba(244,198,125,.23); pointer-events: none; }
+    </style>
+  </head>
+  <body>
+    <div id="root" data-composition-id="main" data-start="0" data-duration="17.536" data-fps="30" data-width="1080" data-height="1920">
+      <video id="footage" class="clip" data-start="0" data-duration="17.536" data-track-index="0" src="assets/kai-armor.mp4" playsinline preload="auto" data-has-audio="true"></video>
+      <div id="top-vignette" class="veil clip" data-start="0" data-duration="17.536" data-track-index="1"></div>
+      <div id="grain" class="veil clip" data-start="0" data-duration="17.536" data-track-index="2"></div>
+      <div id="brand-line" class="clip" data-start="0" data-duration="17.536" data-track-index="3">AI CHARACTER REVEAL</div>
+      <div id="hook" class="clip" data-start="0" data-duration="3.2" data-track-index="4">MEET<br/>YOUR HERO<small>P100A / LOCAL GENERATION</small></div>
+      <div id="scan" class="clip" data-start="3.65" data-duration="1.2" data-track-index="5"></div>
+      <div id="halo" class="clip" data-start="3.65" data-duration="2.5" data-track-index="6"></div>
+      <div id="mode" class="clip" data-start="4.5" data-duration="7.0" data-track-index="7"><div class="kicker">FANTASY ARMOR / IDENTITY PRESERVED</div><div class="title">ARMOR<br/>MODE</div><div class="sub">A real face, reimagined as a cinematic guardian.</div></div>
+      <div id="footer" class="clip" data-start="14.6" data-duration="2.936" data-track-index="8"><span>CAPTURED IN MOTION</span><span>SELKABOT / AI EDIT</span></div>
+    </div>
+    <script>
+      window.__timelines = window.__timelines || {};
+      const tl = gsap.timeline({ paused: true });
+      tl.fromTo("#brand-line", { opacity: 0, x: -22 }, { opacity: 1, x: 0, duration: .42, ease: "power3.out" }, 0.12);
+      tl.fromTo("#hook", { opacity: 0, y: 20 }, { opacity: 1, y: 0, duration: .52, ease: "power3.out" }, 0.28);
+      tl.to("#hook", { opacity: 0, y: -16, duration: .42, ease: "power2.in" }, 2.55);
+      tl.fromTo("#scan", { opacity: 0, y: 0 }, { opacity: 1, y: 1040, duration: .68, ease: "power2.inOut" }, 3.72);
+      tl.fromTo("#halo", { opacity: 0, scale: .76 }, { opacity: .92, scale: 1, duration: .68, ease: "back.out(1.7)" }, 3.85);
+      tl.to("#halo", { opacity: 0, scale: 1.08, duration: .72, ease: "power2.in" }, 5.05);
+      tl.fromTo("#mode", { opacity: 0, y: 30 }, { opacity: 1, y: 0, duration: .62, ease: "power3.out" }, 4.58);
+      tl.to("#mode", { opacity: 0, y: -14, duration: .55, ease: "power2.in" }, 11.05);
+      tl.fromTo("#footer", { opacity: 0, y: 10 }, { opacity: 1, y: 0, duration: .46, ease: "power3.out" }, 14.62);
+      tl.to("#footer", { opacity: 0, duration: .45, ease: "power2.in" }, 17.08);
+      window.__timelines["main"] = tl;
+      tl.seek(0);
+    </script>
+  </body>
+</html>
