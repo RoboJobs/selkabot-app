@@ -12,7 +12,7 @@ with path.open(encoding="utf-8", newline="") as f:
 bom = {r["id"]: r for r in rows}
 assert len(rows) == len(bom), "Duplicate BOM IDs"
 
-# Use one pose. Packed repeats the physical components and omits the release pins.
+# Use one pose. The release bolts are removed for transport.
 parts = [o for group in doc.Deployed.Group for o in group.Group]
 used = set()
 
@@ -24,9 +24,19 @@ def select(*prefixes):
 
 
 def holes(items, radius):
-    return sum(1 for o in items for face in o.Shape.Faces
-               if isinstance(face.Surface, Part.Cylinder)
-               and abs(face.Surface.Radius-radius) < .001)
+    # Count each cylinder axis once per part. The supplier STEP files
+    # split factory bores into two faces, while drilled bores have one.
+    count = 0
+    for item in items:
+        axes = set()
+        for face in item.Shape.Faces:
+            c = face.Surface
+            if isinstance(c, Part.Cylinder) and abs(c.Radius-radius) < .001:
+                origin = c.Center - c.Axis*c.Center.dot(c.Axis)
+                axes.add(tuple(round(v,4) for v in origin) +
+                         tuple(round(abs(v),4) for v in c.Axis))
+        count += len(axes)
+    return count
 
 
 checked = set()
@@ -49,6 +59,7 @@ check(len(select("Brace")), "brace", "brace_strap")
 seats = [o for o in parts if o.Name.rstrip("0123456789") == "Seat"]
 used.update(o.Name for o in seats)
 check(len(seats), "seat")
+check(len(select("Backing")), "backing")
 assert int(bom["stock"]["qty"])*100 >= sum(o.Shape.BoundBox.ZLength for o in seats)
 checked.add("stock")
 
@@ -57,25 +68,33 @@ for joint in ("Root", "Toe"):
     axles = select(joint+"Bolt")
     cheeks = select(joint+"LL", joint+"LR")
     check(len(cheeks), key+"_l")
-    assert holes(cheeks, 5.05) == 2*len(axles)
+    assert holes(axles, 4) == len(axles)
+    assert holes(cheeks, 4.5) == (5 if joint=="Root" else 4)*len(cheeks)
     check(len(axles), key+"_bolt", key+"_nut", key+"_spacer")
     check(2*len(axles), key+"_washer")
-    assert len(select(joint+"Bush")) == len(axles)
+    assert holes(select(joint+"Bush"),4.1) == len(axles)
     check(len(axles), key+"_bush")
-    mounts = select("Mount145", "Mount170") if joint == "Root" else select("Mount420", "Mount445", "Mount480")
-    # The upper leg of each root L has one unused hole above the stub.
-    unused = len(cheeks) if joint == "Root" else 0
-    assert holes(cheeks, 4.5)-unused == 2*len(mounts)
+    mounts = select("Mount145", "Mount170") if joint == "Root" else select("Mount459", "Mount484")
+    # One pivot and two fixing holes per cheek. The other holes stay empty.
+    unused = (2 if joint == "Root" else 1)*len(cheeks)
+    assert holes(cheeks, 4.5)-unused == 2*(len(mounts)+len(axles))
     check(2*len(mounts), key+"_mount", key+"_mount_nut")
 
 tabs = select("SeatTL", "SeatTR")
 check(len(tabs), "seat_t")
-check(holes(tabs, 4.5), "seat_screw", "seat_nut")
+releases = select("Release")
+assert len(releases) == 4
+for part in releases:
+    # Same stack as the root and toe. Reject a lone Ø8 pin or a short screw.
+    boxes = [s.optimalBoundingBox(False) for s in part.Shape.Solids]
+    assert sorted((round(b.ZLength,3), round(b.YLength,3)) for b in boxes) == [
+        (8,120), (13,5.3), (13,8), (15,12), (16,1.6), (16,1.6)]
+assert holes(releases,4) == holes(select("Bush"),4.1) == len(releases)
+assert holes(tabs, 4.5) == 2*(len(select("Mount64"))+len(releases))
+check(2*len(select("Mount64")), "seat_screw", "seat_nut")
 check(2*len(select("Mount")), "pack")
-assert holes(tabs, 4.5) == 2*len(select("Mount60"))
-pins = len(select("Release"))
-assert holes(tabs, 5.05) == 2*pins and len(select("Bush")) == pins
-check(pins, "pin", "pin_bush", "pin_washer", "clip", "tether")
+check(len(releases), "release_bolt", "release_nut", "release_spacer", "release_bush")
+check(2*len(releases), "release_washer")
 
 # Two physical brackets per CAD angle. Each has one screw in each leg.
 root = select("RootAngle")

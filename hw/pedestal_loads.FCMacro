@@ -160,21 +160,27 @@ for mass in (1,3):
         group = [r for r in rows if r['payload_kg']==mass and r['half_window_ms']==ms]
         print(mass,max(group,key=lambda r:r["required_radius_mm"]))
 
-# Revision 6. Lengths in mm. Full resultant through each toe pin.
+# Revision 7. Lengths in mm. Full resultant through each toe pin.
 for R in (343,500):
-    L = 1000*radius-420
-    component = R*(1000*radius-205)/(420-205+80-20)
+    L = 1000*radius-424
+    component = R*(1000*radius-205)/(424-205+80-20)
     # Vertical demand on the active seat angle pair, before prying or impact.
     print("RESULT seat pair N, equal and 65% shares N",component,.5*component,.65*component)
     diagonal = component*math.sqrt(2)
     print("RESULT pad, component, brace, rail MPa",R,component,diagonal,R*L*20/198000)
     print("RESULT pin shear, ear bearing, point bending, nominal distributed bending MPa",
-          diagonal/(2*math.pi*25),diagonal/(2*10*4),
-          diagonal*85*8/(math.pi*10**3),diagonal*(2*85-80)*4/(math.pi*10**3))
+          diagonal/(2*math.pi*16),diagonal/(2*8*4),
+          diagonal*85*8/(math.pi*8**3),diagonal*(2*85-80)*4/(math.pi*8**3))
     # In-plane cantilever screen for a 35 x 4 stamped tab at a 40 arm.
     print("RESULT tab bending MPa, 50% and 65% shares",
           [k*component*40*6/(4*35**2) for k in (.5,.65)])
     for K in (.15,.20,.25):
         pre = 12/(K*.008)
         print("RESULT K, initial N, remaining friction per bolt N",K,pre,.2*.65*pre)
-    print("RESULT torque on toe mounting group at 65% diagonal share Nm",.65*component*(60+85/3)/1000)
+    # Two factory holes 25 mm apart. Pin 47.5 inboard, 60 above centroid.
+    # A compressed diagonal pushes out and down. Tension reverses both.
+    share = .65*component
+    for case,lever in (("axial brace",60-47.5),("independent components bound",60+47.5)):
+        moment = share*lever
+        peak = math.hypot(share/2, share/2 + moment/25)
+        print("RESULT toe", case, "Nm and peak N per fixing",moment/1000,peak)

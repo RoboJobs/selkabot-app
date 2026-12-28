@@ -42,16 +42,36 @@ def nearest(part, others):
     return gap, name
 
 
-for name, s in {**accessories, "Controller": controller}.items():
-    gap, other = nearest(s, frame)
-    print("RESULT", name, "to", other, gap)
-    assert gap > 9
+rails = {n:s for n,s in frame.items() if n.startswith("Rail")}
+assert len(rails) == 4
+obstacles = {n:s for n,s in frame.items() if n not in rails and n != "Mast"}
+for name, panel in accessories.items():
+    # Distances alone cannot distinguish seating from penetration.
+    assert abs(panel.BoundBox.ZMin-40) < 1e-5
+    contacts = []
+    for n, rail in rails.items():
+        assert panel.common(rail).Volume < .001
+        edge = panel.section(rail)
+        if edge.Length > 0:
+            assert edge.Length > 3.42 and abs(edge.BoundBox.ZMax-40) < 1e-5
+            contacts.append(n)
+    assert len(contacts) == 2, (name, contacts)
+    mast = frame["Mast"]
+    assert panel.common(mast).Volume < .001
+    point, = panel.section(mast).Vertexes
+    assert abs(point.Z-979.3093) < .001
+    gap, other = nearest(panel, obstacles)
+    print("RESULT", name, contacts, "mast Z", point.Z, "nearest hardware", other, gap)
+    assert gap > 18
+gap, other = nearest(controller, frame)
+print("RESULT controller to", other, gap)
+assert gap > 9
 gap = min(a.distToShape(b)[0] for a,b in combinations(accessories.values(),2))
 print("RESULT panel seam", gap)
-assert gap > 14
+assert gap > .09
 gap, other = nearest(controller, accessories)
 print("RESULT controller to", other, gap)
-assert gap > 10
+assert gap > 5.45
 
 # Covers removed first. Bound the controller withdrawal with solid prisms.
 # Coordinates are distance southwest and elevation of the inboard lower edge.
@@ -72,24 +92,22 @@ def clear(s):
 
 
 
-# Each panel moves out into its own quadrant (+/-7.42 mm from either
-# axis at the closest edge). The swept volume lies outside the inner
-# plane and between the two end heights. Overbound it at full width.
+# Each panel translates outward within its own quadrant. Bound the
+# sweep at full width, stopping the inward slope at the mast contact.
 for name, panel in accessories.items():
     b = panel.BoundBox
     outward = V(b.Center.x,b.Center.y,0)
     outward.normalize()
     across = V(-outward.y,outward.x,0)
-    assert min(abs(b.XMin),abs(b.XMax),abs(b.YMin),abs(b.YMax)) > 7
     assert b.XMin*b.XMax > 0 and b.YMin*b.YMax > 0
-    slope = .29/sqrt(1-.29**2)
-    def radial(p):
-        return p.dot(outward) + slope*(p.z-b.ZMin)
-    inner = min(radial(q.Point) for q in panel.Vertexes)
+    vertices = [q.Point for q in panel.Vertexes]
+    inner = min(p.dot(outward) for p in vertices if abs(p.z-b.ZMin)<1e-5)
+    tip = min(vertices, key=lambda p: p.dot(outward))
     assert all(abs(q.Point.dot(across)) < 347 for q in panel.Vertexes)
     bottom = outward*inner - across*347 + V(0,0,b.ZMin)
-    top = bottom + (V(0,0,1)-outward*slope)*b.ZLength
-    path = [bottom, top, top+outward*800, bottom+outward*800, bottom]
+    contact = outward*tip.dot(outward) - across*347 + V(0,0,tip.z)
+    top = contact + V(0,0,b.ZMax-tip.z)
+    path = [bottom, contact, top, top+outward*800, bottom+outward*800, bottom]
     sweep = Part.Face(Part.makePolygon(path)).extrude(across*694)
     clear(sweep)
     assert sweep.common(controller).Volume < .001

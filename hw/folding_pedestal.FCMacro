@@ -1,6 +1,6 @@
 """FreeCAD 1.0 • run with pedestal.FCStd open. Rebuilds only the generated groups."""
 import FreeCAD as App, FreeCADGui as Gui, Part
-from math import sqrt
+from math import pi, sqrt
 from pathlib import Path
 
 doc = next(d for d in App.listDocuments().values() if Path(d.FileName).name == "pedestal.FCStd")
@@ -11,7 +11,7 @@ silver, blue, dark = (0.79,0.83,0.88), (0.15,0.38,0.53), (0.17,0.21,0.26)
 gold, green = (0.97,0.55,0.12), (0.19,0.58,0.50)
 radius = 550  # wheel axis, mm
 root = V(205,0,20)
-toe = V(420,0,80)
+toe = V(424,0,80)
 wheel = Part.read(str(folder / "QM4050F.STEP"))
 wheel.rotate(V(), X, 90)
 wheel.translate(V(0,0,-81))
@@ -76,7 +76,7 @@ for i in range(4):
     shoe = turn(drill(shoe,3,(21*sqrt(2),0,-11),Z,12),Z,90)
 
 
-def tube(pt,axis,length,outer=8,inner=5.1):
+def tube(pt,axis,length,outer=8,inner=4.1):
     return Part.makeCylinder(outer,length,pt,axis).cut(Part.makeCylinder(inner,length,pt,axis))
 
 # Bracket-only seats leave both profiles free of transverse bores.
@@ -91,22 +91,50 @@ for k in range(4):
     hub = turn(hub,Z,90)
 core["Hub"] = (hub,blue)
 
-# DeviceMart DSB 105105-8 L and 75105-8 T. Ream the axle holes. Trim 8 mm off the mast-side T edges.
-# Square outline conservatively replaces corner fillets. Washer setback 0.5/side.
+# Use the supplied solids. Only the root needs a cut. Stock lies in XZ with the
+# flat back at Y=0 and the rounded perimeter on the Y=4 face.
+stock_l = Part.read(str(folder / "PBL40_3d.STEP"))
+stock_t = Part.read(str(folder / "PBT40_3d.STEP"))
+root_mounts = (145,170)
+toe_mounts = (459,484)
+
+
+def stock_holes(s):
+    # STEP may represent one bore as two half-cylinders.
+    assert len(s.Solids) == 1 and s.isValid()
+    b = s.optimalBoundingBox()
+    assert abs(b.YMin) < 1e-5 and abs(b.YMax-4) < 1e-5
+    return {(round(f.Surface.Center.x,4),round(f.Surface.Center.z,4))
+            for f in s.Faces if isinstance(f.Surface,Part.Cylinder)
+            and abs(f.Surface.Radius-4.5) < 1e-5 and abs(f.Surface.Axis.y) > .99999}
+
+
+assert stock_holes(stock_l) == {(17.5,-77.5),(17.5,-52.5),(52.5,-17.5),(77.5,-17.5)}
+assert stock_holes(stock_t) == {(-32.5,-17.5),(32.5,-17.5),(0,-57.5)}
+
+
 def cheek(kind,side):
-    y = 40.5 if side>0 else -44.5
+    y = 40.5*side
     if kind=="T":
-        s = box(50.5,y,355,27,4,90).fuse(box(77.5,y,382.5,35,4,35)).removeSplitter()
-        holes = [(60,367.5),(60,432.5),(100,400)]
+        # Use the complete STEP. A 4 mm seat backing clears adjacent corners.
+        s = turn(stock_t,Y,-90)
+        if side < 0:
+            s = turn(s,X,180)
+        s = shift(s,46.5,y,400)
+        assert abs(s.Volume-stock_t.Volume) < 1e-5
     else:
-        s = box(-17.5,y,-17.5,90,4,35).fuse(box(-17.5,y,17.5,35,4,55)).removeSplitter()
-        holes = [(0,0),(25,0),(60,0),(0,60)]
-        x0 = 420 if kind=="Toe" else 145
-        s = shift(s,x0,0,20)
-        holes = [(x+x0,z+20) for x,z in holes]
-    for x,z in holes:
-        pivot = (x,z) in [(205,20),(420,80),(100,400)]
-        s = drill(s,5.05 if pivot else 4.5,(x,-50,z),Y,100)
+        # Swap legs to keep the flat backs against the packing washers.
+        s = turn(stock_l,Y,-90) if side > 0 else turn(stock_l,X,180)
+        if kind == "Root":
+            # Point the unused wing down and put both factory holes on the stub.
+            s = shift(turn(s,Y,180),222.5,y,37.5)
+            s = drill(s,4.5,(root.x,-50,20),Y,100)
+            assert abs(stock_l.Volume-s.Volume-4*4.5**2*pi) < .01
+        else:
+            assert kind == "Toe"
+            s = shift(s,406.5,y,2.5)
+            assert abs(s.Volume-stock_l.Volume) < 1e-5
+    assert s.isValid() and len(s.Solids)==1
     return s
 
 def hardware(x,z):
@@ -116,19 +144,35 @@ def hardware(x,z):
         axis=Y*side
         parts.extend([tube(V(x,40*side,z),axis,.5,10,4.5),
                       Part.makeCylinder(4,13,V(x,31.5*side,z),axis),
-                      Part.makeCylinder(8,4.5 if x==60 else 8,V(x,44.5*side,z),axis)])
+                      Part.makeCylinder(8,4.5 if x==64 else 8,V(x,44.5*side,z),axis)])
     return Part.makeCompound(parts)
 
-seat = shift(turn(section(40,160),Z,90),60,0,320)
+seat = shift(turn(section(40,160),Z,90),64,0,320)
 
-def axle(x,z):
-    p0=V(x,-47,z)
-    return Part.makeCompound([Part.makeCylinder(5,120,p0,Y),Part.makeCylinder(9,7,p0-Y*7,Y),
-                              tube(V(x,50,z),Y,15,9,5)])
+def axle(x,z,hex_ends=False):
+    # M8x120. First 98 mm nominal smooth grip, final 22 mm thread envelope.
+    # External washers 1.6, 12 spacer, locknut 8. Allow 0.2 total end float.
+    p0 = V(x,-46.2,z)
+    # Show 13 mm flats on the removable hardware. Permanent pivots keep
+    # conservative cylindrical envelopes for wrench orientation clearance.
+    if hex_ends:
+        a = 13/sqrt(3)
+        outline = [(x+i,z+j) for i,j in ((a,0),(a/2,6.5),(-a/2,6.5),
+                                           (-a,0),(-a/2,-6.5),(a/2,-6.5))]
+        head = plate(outline,-51.5,5.3)
+        nut = drill(plate(outline,58.2,8),4,(x,58,z),Y,9)
+    else:
+        head = Part.makeCylinder(7.6,5.3,p0-Y*5.3,Y)
+        nut = tube(V(x,58.2,z),Y,8,7.6,4)
+    return Part.makeCompound([Part.makeCylinder(4,120,p0,Y),
+                              head,
+                              tube(p0,Y,1.6,8,4.2), tube(V(x,44.6,z),Y,1.6,8,4.2),
+                              tube(V(x,46.2,z),Y,12,7.5,4.2), nut])
 fixed = {"Stub":(rail(40,182),silver),"RootAngle":(angle(),blue),"Seat":(seat,blue),
+         "Backing":(box(40,-40,320,4,80,160),silver),
          "CrownAngle":(shift(turn(angle(),X,180),0,0,1140),blue),
-         "SeatUpper":(shift(angle(60),0,0,440),blue),
-         "SeatLower":(shift(turn(angle(60),X,180),0,0,360),blue),
+         "SeatUpper":(shift(angle(),0,0,440),blue),
+         "SeatLower":(shift(turn(angle(),X,180),0,0,360),blue),
          "RootBolt":(axle(205,20),gold)}
 def heel(s):
     # Remove the inner top corner for a clear 90 degree rotation.
@@ -136,26 +180,28 @@ def heel(s):
 railbody = drill(heel(rail(185,590)),8,(205,-41,20),Y,82)
 leg = {"Rail":(railbody,silver),"OuterQM":(shift(wheel,radius),dark),
        "CasterShoe":(shift(shoe,radius),blue),"RootBush":(tube(V(205,-40,20),Y,80),dark),
-       "ToeBolt":(axle(420,80),gold)}
+       "ToeBolt":(axle(424,80),gold)}
 for suffix,side in [("L",-1),("R",1)]:
     fixed["RootL"+suffix]=(cheek("Root",side),blue)
     fixed["SeatT"+suffix]=(cheek("T",side),blue)
     leg["ToeL"+suffix]=(cheek("Toe",side),blue)
 
-for x,z in [(60,367.5),(60,432.5),(145,20),(170,20),(420,20),(445,20),(480,20)]:
-    group = leg if x>400 else fixed
-    group["Mount%dZ%d"%(x,z)]=(hardware(x,z),dark)
+for x in root_mounts:
+    fixed["Mount%dZ20"%x]=(hardware(x,20),dark)
+for x in toe_mounts:
+    leg["Mount%dZ20"%x]=(hardware(x,20),dark)
+for name,z in (("Mount64Low",367.5),("Mount64High",432.5)):
+    fixed[name]=(hardware(64,z),dark)
 
 def trim(s):
     s = shift(turn(shift(s,0,0,-20),Y,-135),*toe)
-    return s.common(box(80,-41,40,390,82,490))
+    return s.common(box(84,-41,40,390,82,490))
 brace = trim(rail(-20,600))
-for i,j in [(100,400),(420,80)]:
+for i,j in [(104,400),(424,80)]:
     brace = drill(brace,8,(i,-41,j),Y,82)
-bush = tube(V(100,-40,400),Y,80)
-lower = tube(V(420,-40,80),Y,80)
-release = Part.makeCylinder(5,100,V(100,-55.5,400),Y).fuse(Part.makeCylinder(7,2.5,V(100,44.5,400),Y))
-release = drill(release,1.6,(100,-51,393),Z,14)
+bush = tube(V(104,-40,400),Y,80)
+lower = tube(V(424,-40,80),Y,80)
+release = axle(104,400,hex_ends=True)
 def guided(a):
     return 12+123*a/90
 
@@ -196,13 +242,14 @@ def test():
     clash(base,core)
     clash(other,core)
     clash(base,other)
-    gap = base["Mount60Z367"][0].distToShape(other["SeatTL"][0])[0]
-    print("RESULT corner gap", gap)
-    assert gap >= 1.49
+    gap = base["SeatTR"][0].distToShape(other["SeatTL"][0])[0]
+    head_gap = base["Mount64Low"][0].distToShape(other["SeatTL"][0])[0]
+    print("RESULT seat corner and screw head gaps", gap, head_gap)
+    assert gap >= 3.65 and head_gap >= 11.49
     block = base["Seat"][0].optimalBoundingBox()
     assert abs(block.XLength-40)<1e-4 and abs(block.YLength-80)<1e-4
     for packed in [False,True]:
-        a = moving(135,90) if packed else {**moving(0,0),"Pin":(release,gold)}
+        a = moving(135,90) if packed else {**moving(0,0),"Release":(release,gold)}
         clash(a,a,True)
         clash(a,{**core,**base})
         clash(a,{k:(turn(s,Z,90),c) for k,(s,c) in a.items()})
@@ -216,13 +263,17 @@ def test():
     travel = {"Rail":(drill(heel(box(185,-40,0,radius-145,80,40)),8,(205,-41,20),Y,82),silver),
               "QM":(Part.makeCylinder(54,71,V(radius,0,-81)),dark),
               "Shoe":(box(radius-40,-40,-10,80,80,10),blue)}
-    # Check the release stroke with each adjacent arm pose.
-    path = Part.makeCylinder(5,210,V(100,-55.5,400),Y).fuse(Part.makeCylinder(7,110,V(100,44.5,400),Y))
-    clash({"Withdrawal":(path,gold)},{**base,**other,**moving(0,0)})
-    for angle_lift in (0,90):
-        neighbor = moving(135,90) if angle_lift else {**moving(0,0),"Pin":(release,gold)}
-        clash({"Withdrawal":(path,gold)},{k:(turn(s,Z,90),c) for k,(s,c) in neighbor.items()})
-    print("RESULT nominal contact mm2",sum(f.Area for f in brace.Faces if abs(f.BoundBox.XMax-80)<.0001))
+    # With covers off, remove the nut, spacer and washer on +Y. Pull the
+    # bolt 125 mm toward -Y. Bound both socket approaches and loose hardware.
+    access = {"Shank":(Part.makeCylinder(4,245,V(104,-171.2,400),Y),gold)}
+    for side in (-1,1):
+        access[str(side)] = (Part.makeCylinder(12,140,V(104,44.5*side,400),Y*side),gold)
+    clash(access,{**base,**core,**moving(0,0)})
+    for angle in (-90,90):
+        for neighbor in (moving(135,90), {**moving(0,0),"Release":(release,gold)}):
+            clash(access,{k:(turn(s,Z,angle),c) for k,(s,c) in {**base,**neighbor}.items()})
+    print("RESULT M8 release withdrawal 125 mm and both Ø24 tool envelopes clear")
+    print("RESULT nominal contact mm2",sum(f.Area for f in brace.Faces if abs(f.BoundBox.XMax-84)<.0001))
     print("RESULT net bearing area",shift(brace,-.01).common(seat).Volume/.01)
     for a in range(136):
         clash({"Swing":(pose(blank,a,0),silver)},{**travel,**static})
@@ -249,22 +300,32 @@ def test():
     print("RESULT guided",max_radius,max_z,min_x)
     print("RESULT sweep complete")
 
+def panel_placement(source, yaw):
+    from math import acos, degrees
+    b = source.Shape.BoundBox
+    # Keep the diagonal offset of the hand-positioned AcrylicSW bottom.
+    # The inside face runs from the rail tops to the 8080 mast corner.
+    radius = 399.64
+    tilt = degrees(acos((radius - 40*sqrt(2))/b.YLength))
+    lower = V(b.Center.x, b.YMin, b.ZMin)
+    pitch = App.Rotation(X, tilt)
+    azimuth = App.Rotation(Z, yaw)
+    offset = V(0, -radius, 40) - pitch.multVec(lower)
+    return App.Placement(azimuth.multVec(offset), azimuth.multiply(pitch))
+
+
 def add_removables(parent):
     # Reuse the exact linked originals. Locate by the bottom of each source
     # shape, since neither source sketch is centred on its document origin.
-    from math import acos, degrees
     group = doc.addObject("App::Part", "Removable")
     group.Label = "Remove before folding | fit study"
     parent.addObject(group)
 
-    def attach(name, source, anchor, tilt, radius, height, yaw, color, transparency):
+    def attach(name, source, placement, color, transparency):
         link = doc.addObject("App::Link", name)
         link.LinkedObject = source.LinkedObject
         group.addObject(link)
-        rotation = App.Rotation(X, tilt)
-        azimuth = App.Rotation(Z, yaw)
-        offset = V(0,-radius,height) - rotation.multVec(anchor)
-        link.LinkPlacement = App.Placement(azimuth.multVec(offset), azimuth.multiply(rotation))
+        link.LinkPlacement = placement
         view = link.ViewObject
         material = view.ShapeMaterial
         material.DiffuseColor = color
@@ -274,15 +335,14 @@ def add_removables(parent):
         view.LineWidth = 1.0
         return link
 
-    b = doc.Body009.LinkedObject.Shape.BoundBox
-    anchor = V(b.Center.x,b.YMin,b.ZMin)
-    # Match the 290 mm half-taper over the 1000 mm panel length.
     for i, name in enumerate(("SE","NE","NW","SW")):
-        attach("Acrylic"+name, doc.Body009, anchor, degrees(acos(.290)),
-               357,110,45+90*i,(.39,.76,.87),.78)
+        placement = panel_placement(doc.Body009.LinkedObject, 45+90*i)
+        attach("Acrylic"+name, doc.Body009, placement, (.39,.76,.87), .78)
     b = doc.Body010.LinkedObject.Shape.BoundBox
-    link = attach("Controller", doc.Body010, V(b.Center.x,b.YMax,b.ZMin),
-                  30,67,150,-45,(.26,.30,.38),0.0)
+    azimuth, pitch = App.Rotation(Z,-45), App.Rotation(X,30)
+    offset = V(0,-67,150) - pitch.multVec(V(b.Center.x,b.YMax,b.ZMin))
+    placement = App.Placement(azimuth.multVec(offset), azimuth.multiply(pitch))
+    link = attach("Controller", doc.Body010, placement, (.26,.30,.38), 0.0)
     link.Label = "Controller | 30 deg trial position"
     doc.recompute()
     return group
@@ -315,6 +375,13 @@ def build():
                 for n,(s,c) in items.items():
                     o = doc.addObject("Part::Feature",n)
                     o.Shape = s
+                    if n.startswith(("RootL", "ToeL", "SeatT")):
+                        o.addProperty("App::PropertyString", "SourceSTEP", "Bracket")
+                        o.addProperty("App::PropertyString", "Machining", "Bracket")
+                        o.SourceSTEP = "PBT40_3d.STEP" if n.startswith("SeatT") else "PBL40_3d.STEP"
+                        o.Machining = "One Ø9 mm elbow hole" if n.startswith("RootL") else "None"
+                        o.setEditorMode("SourceSTEP", 1)
+                        o.setEditorMode("Machining", 1)
                     sub.addObject(o)
                     o.ViewObject.ShapeColor = c
                     o.ViewObject.LineColor = (0.15,0.19,0.23)
@@ -332,6 +399,7 @@ def build():
                 populate(sub,moving(135,90) if packed else moving(0,0))
                 if not packed:
                     populate(sub,{"Release":(release,gold)})
+                    sub.Group[-1].Label = axis + " | Release M8 x 120 + locknut"
                 sub.Placement = App.Placement(V(),App.Rotation(Z,90*i))
             if not packed:
                 add_removables(parent)

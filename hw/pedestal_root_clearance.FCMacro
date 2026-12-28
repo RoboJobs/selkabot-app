@@ -1,5 +1,6 @@
 """Read-only root hinge check. Open pedestal.FCStd in FreeCAD first."""
 import FreeCAD as App
+import Part
 from itertools import combinations, product
 from math import atan2, degrees, radians, sqrt
 from pathlib import Path
@@ -7,7 +8,7 @@ from pathlib import Path
 doc = next(d for d in App.listDocuments().values() if Path(d.FileName).name == "pedestal.FCStd")
 V = App.Vector
 Y, Z = V(0, 1, 0), V(0, 0, 1)
-root, toe = V(205, 0, 20), V(420, 0, 80)
+root, toe = V(205, 0, 20), V(424, 0, 80)
 
 
 def world(group, prefix):
@@ -32,9 +33,50 @@ def arms(pose):
     return [g for g in pose.Group if g.Name.startswith(("East", "North", "West", "South"))]
 
 
+# Finished STEP plates. Local (radial position, height, bore radius) in mm.
+patterns = {
+    "RootL": {(145,20,4.5), (170,20,4.5), (205,20,4.5),
+              (205,-15,4.5), (205,-40,4.5)},
+    "ToeL": {(459,20,4.5), (484,20,4.5),
+             (424,55,4.5), (424,80,4.5)},
+    "SeatT": {(64,367.5,4.5), (64,432.5,4.5), (104,400,4.5)},
+}
+
+
+def check_patterns(group, index, packed):
+    def deployed(name):
+        s = local(group, name, index)
+        if packed and name.startswith(("Toe", "Mount4")):
+            s.rotate(root, Y, 90)
+        return s
+
+    for prefix, expected in patterns.items():
+        for side in ("L","R"):
+            plate = deployed(prefix+side)
+            assert plate.isValid() and len(plate.Solids) == 1
+            b = plate.optimalBoundingBox()
+            assert abs(b.YLength-4) < 1e-5
+            if prefix == "RootL":
+                assert b.ZMin+81 >= 28.5-1e-6
+            if prefix == "SeatT":
+                assert abs(b.XMin-46.5) < 1e-5
+            actual = set()
+            for face in plate.Faces:
+                c = face.Surface
+                if isinstance(c, Part.Cylinder) and abs(c.Axis.y) > .99999 and c.Radius > 4:
+                    actual.add(tuple(round(v,4) for v in (c.Center.x, c.Center.z, c.Radius)))
+            assert actual == expected, (group.Name, prefix, side, actual)
+    for name, x, z in (("Mount145",145,20), ("Mount170",170,20), ("RootBolt",205,20),
+                       ("Mount459",459,20), ("Mount484",484,20),
+                       ("ToeBolt",424,80), ("Mount64Low",64,367.5), ("Mount64High",64,432.5)):
+        center = deployed(name).optimalBoundingBox().Center
+        assert abs(center.x-x) < 1e-5 and abs(center.z-z) < 1e-5, (group.Name, name)
+
+
 def check_roots(pose):
     plates = []
     for i, group in enumerate(arms(pose)):
+        check_patterns(group, i, pose == doc.Packed)
         rail = world(group, "Rail")
         for name in ("RootLL", "RootLR"):
             plate = world(group, name)
@@ -62,7 +104,7 @@ for i, deployed in enumerate(arms(doc.Deployed)):
     left = bounds(local(deployed, "RootLL", i))
     right = bounds(local(deployed, "RootLR", i))
     x0, _, y0, y1, _, z1 = bounds(rail)
-    assert min(left[0], right[0]) >= 127.5 - 1e-6
+    assert min(left[0], right[0]) >= 132.5 - 1e-6
     assert min(y0-left[3], right[2]-y1) >= .5 - 1e-6
     # Confirm all three support planes x >= 185, z <= 40, x-z >= 156.
     diagonal = rail.copy()
@@ -82,7 +124,7 @@ for i, deployed in enumerate(arms(doc.Deployed)):
 # arm timings by projecting each moving envelope onto the sector boundaries.
 def sweep():
     moving = ("Rail", "RootBush", "CasterShoe", "ToeLL", "ToeLR", "ToeBolt",
-              "Mount420", "Mount445", "Mount480", "Brace", "Bush", "ToeBush")
+              "Mount459", "Mount484", "Brace", "Bush", "ToeBush")
     limits = []
     for i, (start, end) in enumerate(zip(arms(doc.Deployed), arms(doc.Packed))):
         for name in moving + ("OuterQM",):
@@ -123,9 +165,9 @@ def sweep():
             radial = min(radial, x)
             assert x > half, (name, swing, lift, x, half)
     sideways = max(row[4] for row in limits)
-    assert sideways < 127.5
-    print("RESULT root plate to other arm lower bounds mm, adjacent", 127.5-sideways,
-          "opposite", 127.5+radial)
+    assert sideways < 132.5
+    print("RESULT root plate to other arm lower bounds mm, adjacent", 132.5-sideways,
+          "opposite", 132.5+radial)
     print("RESULT moving arms lower bounds mm, adjacent", sqrt(2)*margin, "opposite", 2*radial)
 
 

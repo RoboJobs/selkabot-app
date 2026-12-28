@@ -10,36 +10,37 @@ rail,4080 moving rail 405 mm,4,pc,0,cut from straight,Rail,Chamfer heel and bore
 brace,4080 brace 520.83 mm long point,4,pc,0,reuse,Brace,One per existing diagonal. Verify sound mitre and bores,
 stock,4080 heavy seat stock,7,100 mm,4169,list + 10%,Seat,Order one continuous 700 mm length,https://e-ajin.com/product/4080%EC%A4%91%EB%9F%89100mm/38/
 seat,4080 seat 160 mm,4,pc,0,cut from stock,Seat,Two end fixings per end,
+backing,Aluminium flat 4 x 80 x 160 mm,4,pc,3000,allowance,Backing,One behind each seat. Verify capture and lateral retention,
 hub,Hub plate 276 x 276 x 10 mm,1,pc,40000,allowance,Hub,Includes central caster adapter,
 shoe,Outer caster shoe 80 x 80 x 10 mm,4,pc,5000,allowance,CasterShoe,One per rail,
-root_l,DSB 105105-8 L root plate,8,pc,2090,list incl VAT,RootLL + RootLR,Two M8 mounts per plate plus reamed pivot,https://www.devicemart.co.kr/goods/view?no=31569
-toe_l,DSB 105105-8 L toe plate,8,pc,2090,list incl VAT,ToeLL + ToeLR,Three M8 mounts per plate plus reamed pivot,https://www.devicemart.co.kr/goods/view?no=31569
-seat_t,DSB 75105-8 T release plate,8,pc,2090,list incl VAT,SeatTL + SeatTR,Trim 8 mm on mast side and ream pin hole,https://www.devicemart.co.kr/goods/view?no=31568
+root_l,DSB 105105-8 L root plate,8,pc,2090,list incl VAT,RootLL + RootLR,PBL40_3d.STEP. Add one Ø9 elbow pivot hole. Wing down. Use both horizontal factory holes,https://www.devicemart.co.kr/goods/view?no=31569
+toe_l,DSB 105105-8 L toe plate,8,pc,2090,list incl VAT,ToeLL + ToeLR,Unmodified PBL40_3d.STEP. Use top bore as pivot. Lower upright bore unused,https://www.devicemart.co.kr/goods/view?no=31569
+seat_t,DSB 75105-8 T release plate,8,pc,2090,list incl VAT,SeatTL + SeatTR,Unmodified PBT40_3d.STEP. M8 release bolt through factory Ø9 tab hole,https://www.devicemart.co.kr/goods/view?no=31568
 root_mount,Root M8 T-bolt DBST 8 set,16,set,286,list incl VAT,Mount145 + Mount170,One T-bolt and one nut per set. Check slot and pitch,https://www.devicemart.co.kr/goods/view?no=31585
 root_mount_nut,Root M8 T-bolt nut,16,pc,0,in root_mount,Mount145 + Mount170,Included in DBST 8 set,
-toe_mount,Toe M8 T-bolt DBST 8 set,24,set,286,list incl VAT,Mount420 + Mount445 + Mount480,One T-bolt and one nut per set. Check slot and pitch,https://www.devicemart.co.kr/goods/view?no=31585
-toe_mount_nut,Toe M8 T-bolt nut,24,pc,0,in toe_mount,Mount420 + Mount445 + Mount480,Included in DBST 8 set,
-seat_screw,M8 low button head screw,16,pc,350,allowance,Mount60,Head at most 4.5 mm high and 16 mm diameter. Confirm grip,https://kr.misumi-ec.com/pdf/fa/2018/p2_225_002_p2_227_001.pdf
-seat_nut,M8 seat plate slot nut,16,pc,250,allowance,Mount60,Match 4080 slots,
-pack,Plate packing washer 9 ID x 20 OD x 0.5 mm,56,pc,100,allowance,Mount*,One under each L and T plate fixing. Check support on slot lips,
-root_bolt,RootBolt M10 x 120 partial-thread hex bolt,4,pc,2000,allowance,RootBolt,One per rail hinge. Confirm actual smooth span and head clearance,https://eshop.wuerth.de/Hexagon-bolt-with-shank-DIN-931-steel-88-plain-SCR-HEX-DIN931-88-WS17-M10X120/005110%20120.sku/en/US/EUR/
-root_nut,RootBolt M10 prevailing-torque locknut,4,pc,500,allowance,RootBolt,One per bolt. Check thread and class,
-root_washer,RootBolt M10 thrust washer,8,pc,250,allowance,RootBolt,Two outside cheeks per axle. Select thickness for end float,
-root_spacer,RootBolt M10 spacer,4,pc,1000,allowance,RootBolt,One nut-side spacer per axle. Size to measured grip and runout,
-root_bush,Root pivot sleeve 16 OD x 10.2 ID x 80 mm,4,pc,4000,allowance,RootBush,Through rail,
-toe_bolt,ToeBolt M10 x 120 partial-thread hex bolt,4,pc,2000,allowance,ToeBolt,One per brace toe. Confirm actual smooth span and head clearance,https://eshop.wuerth.de/Hexagon-bolt-with-shank-DIN-931-steel-88-plain-SCR-HEX-DIN931-88-WS17-M10X120/005110%20120.sku/en/US/EUR/
-toe_nut,ToeBolt M10 prevailing-torque locknut,4,pc,500,allowance,ToeBolt,One per bolt. Check thread and class,
-toe_washer,ToeBolt M10 thrust washer,8,pc,250,allowance,ToeBolt,Two outside cheeks per axle. Select thickness for end float,
-toe_spacer,ToeBolt M10 spacer,4,pc,1000,allowance,ToeBolt,One nut-side spacer per axle. Size to measured grip and runout,
-toe_bush,Toe pivot sleeve 16 OD x 10.2 ID x 80 mm,4,pc,4000,allowance,ToeBush,Through lower brace,
-pin,Clevis pin 10 x 100 mm,4,pc,17430,list + option,Release,3.2 mm cross hole. 6340 plus 11090,https://www.nasakorea.co.kr/goods/goods_view.php?goodsNo=4135
-pin_bush,Release sleeve 16 OD x 10.2 ID x 80 mm,4,pc,4000,allowance,Bush,Through upper brace,
-pin_washer,Release pin retaining washer,4,pc,100,allowance,Release,One under clip. Check stack,
-clip,Spring R-clip,4,pc,400,allowance,Release,Fit 10 mm pin and 3.2 mm cross hole,
-tether,Pin and clip tether with end attachments,4,set,500,allowance,Release,One assembly per release,
+toe_mount,Toe M8 T-bolt DBST 8 set,16,set,286,list incl VAT,Mount459 + Mount484,One T-bolt and one nut per set. Check slot and pitch,https://www.devicemart.co.kr/goods/view?no=31585
+toe_mount_nut,Toe M8 T-bolt nut,16,pc,0,in toe_mount,Mount459 + Mount484,Included in DBST 8 set,
+seat_screw,M8 low button head screw,16,pc,350,allowance,Mount64,Head at most 4.5 mm high and 16 mm diameter. Confirm grip,https://kr.misumi-ec.com/pdf/fa/2018/p2_225_002_p2_227_001.pdf
+seat_nut,M8 seat plate slot nut,16,pc,250,allowance,Mount64,Match 4080 slots,
+pack,Plate packing washer 9 ID x 20 OD x 0.5 mm,48,pc,100,allowance,Mount*,One under each L and T plate fixing. Check support on slot lips,
+root_bolt,RootBolt M8 x 120 partial-thread hex bolt,4,pc,2000,allowance,RootBolt,ISO 4014 class 10.9. Confirm smooth grip and runout. Price allowance,https://eshop.wurth.nl/Hexagon-bolt-with-shank-ISO-4014-steel-109-zinc-plated-blue-passivated-A2K-SCR-HEX-ISO4014-109-WS13-A2K-M8X120/010508%20120.sku/en/US/EUR/
+root_nut,RootBolt M8 prevailing-torque locknut,4,pc,500,allowance,RootBolt,Class 10 compatible. Set end float and check retention,
+root_washer,RootBolt M8 thrust washer,8,pc,250,allowance,RootBolt,Two per axle. Nominal 8.4 ID x 16 OD x 1.6,
+root_spacer,RootBolt M8 spacer,4,pc,1000,allowance,RootBolt,Nominal 12 long on nut side. Verify grip and runout,
+root_bush,Root pivot sleeve 16 OD x 8.2 ID x 80 mm,4,pc,4000,allowance,RootBush,Through rail,
+toe_bolt,ToeBolt M8 x 120 partial-thread hex bolt,4,pc,2000,allowance,ToeBolt,ISO 4014 class 10.9. Confirm smooth grip and runout. Price allowance,https://eshop.wurth.nl/Hexagon-bolt-with-shank-ISO-4014-steel-109-zinc-plated-blue-passivated-A2K-SCR-HEX-ISO4014-109-WS13-A2K-M8X120/010508%20120.sku/en/US/EUR/
+toe_nut,ToeBolt M8 prevailing-torque locknut,4,pc,500,allowance,ToeBolt,Class 10 compatible. Set end float and check retention,
+toe_washer,ToeBolt M8 thrust washer,8,pc,250,allowance,ToeBolt,Two per axle. Nominal 8.4 ID x 16 OD x 1.6,
+toe_spacer,ToeBolt M8 spacer,4,pc,1000,allowance,ToeBolt,Nominal 12 long on nut side. Verify grip and runout,
+toe_bush,Toe pivot sleeve 16 OD x 8.2 ID x 80 mm,4,pc,4000,allowance,ToeBush,Through lower brace,
+release_bolt,Release M8 x 120 partial-thread hex bolt,4,pc,2000,allowance,Release,ISO 4014 class 10.9. Confirm smooth grip and runout. Price allowance,https://eshop.wurth.nl/Hexagon-bolt-with-shank-ISO-4014-steel-109-zinc-plated-blue-passivated-A2K-SCR-HEX-ISO4014-109-WS13-A2K-M8X120/010508%20120.sku/en/US/EUR/
+release_nut,Release M8 prevailing-torque locknut,4,pc,500,allowance,Release,Class 10 compatible. Check retention after each refit and replace per supplier instructions,
+release_washer,Release M8 thrust washer,8,pc,250,allowance,Release,Two per axle. Nominal 8.4 ID x 16 OD x 1.6,
+release_spacer,Release M8 spacer,4,pc,1000,allowance,Release,Nominal 12 long on nut side. Verify grip and runout,
+release_bush,Release sleeve 16 OD x 8.2 ID x 80 mm,4,pc,4000,allowance,Bush,Through upper brace,
 brace_strap,Brace-to-rail strap with buckle,4,pc,2000,allowance,Brace + Rail,One per arm for transport,
 rail_strap,Upper rail restraint strap with buckle,4,pc,2000,allowance,Rail + Mast,One per arm for transport,
-angle,DC40 angle kit with fixing hardware,32,set,1210,list + 10%,RootAngle + CrownAngle + SeatUpper + SeatLower,8 stub + 8 crown + 16 seat. Check kit contents before ordering,https://e-ajin.com/product/detail.html?cate_no=36&display_group=1&product_no=405
+angle,DC40 angle kit with fixing hardware,32,set,1210,list + 10%,RootAngle + SeatLower + SeatUpper + CrownAngle,Each wide CAD angle represents two DC40s. Four arms x four positions x two kits. See pedestal-dc40.png. Verify kit contents,https://e-ajin.com/product/detail.html?cate_no=36&display_group=1&product_no=405
 angle_screw,M8 angle fixing screw,64,pc,0,in angle,All DC40,Two per bracket. Check supplied type and lengths at all interfaces,
 angle_nut,M8 angle slot nut,40,pc,0,in angle,All DC40,32 to mast sides and 8 to stub tops. Other 24 screws use inserts or taps,
 angle_washer,M8 angle washer,64,pc,50,allowance,All DC40,Allow one per fixing subject to kit and clearance,
@@ -55,6 +56,6 @@ caster_washer,M6 caster washer,20,pc,50,allowance,CenterQM + OuterQM,One per scr
 robot_screw,FR5 base M8 bolt class 8.8 minimum,4,pc,500,allowance,RobotPlate,Assumes tapped base plate. Confirm engagement and FR5 variant,https://fairino-doc-en.readthedocs.io/3.9.9/CobotsManual/installation.html
 robot_pin,FR5 locating dowel 8 mm,2,pc,1000,allowance,RobotPlate,Included for precision location. Verify hardware and fit,https://fairino-doc-en.readthedocs.io/3.9.9/CobotsManual/installation.html
 shipping,Local shipping,1,lot,40000,service,,Combined orders,
-machining,Cut drill deburr ream and tap,1,lot,180000,service,,Batch machining including plate work. Confirm scope,
+machining,Cut drill deburr and tap,1,lot,180000,service,,Includes eight Ø9 root elbow holes. Leave all factory bracket bores intact,
 assembly,Assembly labor,5,hour,40000,service,,Excludes qualification,
 reserve,Contingency,1,lot,100000,reserve,,Unallocated,
