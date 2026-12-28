@@ -9,10 +9,9 @@ V = App.Vector
 X, Y, Z = V(1,0,0), V(0,1,0), V(0,0,1)
 silver, blue, dark = (0.79,0.83,0.88), (0.15,0.38,0.53), (0.17,0.21,0.26)
 gold, green = (0.97,0.55,0.12), (0.19,0.58,0.50)
-radius = 900  # wheel axis, mm
-root = V(170,0,20)
+radius = 550  # wheel axis, mm
+root = V(185,0,20)
 toe = V(510,0,70)
-span = 400*sqrt(2)
 wheel = Part.read(str(folder / "QM4050F.STEP"))
 wheel.rotate(V(), X, 90)
 wheel.translate(V(0,0,-81))
@@ -91,48 +90,64 @@ def pair(group,label,pt,a,b):
     for y,suffix in [(-20,"L"),(20,"R")]:
         group[label+suffix] = (pivot(pt+V(0,y,0),a,b),blue)
 
-def pin(z):
-    s = Part.makeCylinder(5,168,V(-84,0,z),X)
-    return s.fuse(Part.makeCylinder(8,6,V(84,0,z),X))
+
+# Identical fixed receivers. Two pairs of structural tubes bridge opposing seats.
+def sleeve(pt,axis,length,outer,inner):
+    return Part.makeCylinder(outer,length,pt,axis).cut(Part.makeCylinder(inner,length,pt,axis))
 
 mast = section(80,1100)
-# Offset cross-pin heights prevent the two axes intersecting.
-for z in (515,535):
-    mast = drill(mast,5.1,(-41,0,z),X,82)
-    mast = turn(mast,Z,90)
-
-core = {"Mast":(mast,silver),"CenterQM":(wheel,dark),"CenterShoe":(shoe,blue)}
-fixed = {"Stub":(rail(40,140),silver),"RootAngle":(angle(),blue),
+core = {"CenterQM":(wheel,dark)}
+for k,axis in enumerate((X,Y)):
+    for j,z in enumerate((440+20*k,580+20*k)):
+        for t in (-20,20):
+            p0 = (X if k else Y)*t+Z*z-axis*46
+            mast = mast.cut(Part.makeCylinder(8,92,p0,axis))
+            label = "Tie%d%d%s"%(k,j,"A" if t<0 else "B")
+            core[label+"Tube"] = (sleeve(p0,axis,92,8,4.5),dark)
+            core[label+"Bolt"] = (Part.makeCylinder(4,120,p0-axis*14,axis),gold)
+core["Mast"] = (mast,silver)
+hub = shoe.fuse(box(-138,-138,-10,276,276,10).cut(box(-40,-40,-10,80,80,10))).removeSplitter()
+for k in range(4):
+    for r in (65,117):
+        for t in (-20,20):
+            hub = drill(hub,4.5,(r,t,-11),Z,12)
+            hub = hub.cut(Part.makeCone(8.5,4.5,4,V(r,t,-10)))
+    hub = turn(hub,Z,90)
+core["Hub"] = (hub,blue)
+fixed = {"Stub":(rail(40,155),silver),"RootAngle":(angle(),blue),
          "CrownAngle":(shift(turn(angle(),X,180),0,0,1140),blue)}
-leg = {"Rail":(rail(200,radius+40),silver),"OuterQM":(shift(wheel,radius),dark),
-       "CasterShoe":(shift(shoe,radius),blue)}
-diagonal = rail(30,span-30)
-from math import degrees, atan2
-def triangle(lift):
-    rotation = App.Rotation(Y,-lift)
-    foot = root + rotation.multVec(toe-root)
-    dx = foot.x-110
-    head = V(110,0,foot.z+sqrt(span**2-dx**2))
-    beta = degrees(atan2(head.z-foot.z,dx))
-    assert max(lift,beta,abs(90-lift-beta))<=96
-    return foot,head,beta
+def seat(k):
+    s = box(40,-40,425,12,80,190)
+    for z in (440+20*k,580+20*k):
+        for t in (-20,20):
+            s = drill(s,8,(39,t,z),X,7)
+            s = drill(s,4.5,(45,t,z),X,8)
+    for y in (-46.5,40.5):
+        s = s.fuse(box(52,y,470,55,6,56))
+        s = s.fuse(box(48,y if y<0 else 33.5,470,4,13,56))
+    return drill(s,6.1,(82,-50,498),Y,100)
+leg = {"Rail":(rail(215,radius+40),silver),"OuterQM":(shift(wheel,radius),dark),
+       "CasterShoe":(shift(shoe,radius),blue),
+       "TravelPad":(box(550,-35,40,40,70,10),green)}
+# Vertical mitre against receiver. Bore captures the diagonal in double shear.
+def trim(s):
+    s = shift(turn(shift(s,0,0,-20),Y,-135),*toe)
+    return s.common(box(52,-41,40,460,82,570))
+brace = trim(rail(30,700))
+brace = drill(brace,10,(82,-41,498),Y,82)
+bush = sleeve(V(82,-40,498),Y,80,10,6.1)
+release = Part.makeCylinder(6,103,V(82,-52,498),Y).fuse(Part.makeCylinder(12,9,V(82,51,498),Y))
+def pose(s,swing,lift):
+    return turn(turn(s,Y,swing,toe),Y,-lift,root)
 
-def moving(lift,index):
-    foot,head,beta = triangle(lift)
+def moving(swing,lift):
     out = {name:(turn(s,Y,-lift,root),c) for name,(s,c) in leg.items()}
-    slide = shift(turn(section(40,200),Z,90),60,0,head.z-100)
-    slide = drill(slide,5.1,(39,0,head.z+45+20*(index%2)),X,42)
-    for y in (-20,20):
-        for dz in (-80,80):
-            slide = drill(slide,4.5,(39,y,head.z+dz),X,42)
-            slide = drill(slide,8,(49,y,head.z+dz),X,32)
-    out["Slider"] = (slide,green)
-    out["Brace"] = (shift(turn(shift(diagonal,0,0,-20),Y,beta),*head),silver)
+    out["Brace"] = (pose(brace,swing,lift),silver)
+    out["Bush"] = (pose(bush,swing,lift),dark)
     pair(out,"Root",root,180,lift)
-    pair(out,"Head",head,180,-beta)
-    pair(out,"Toe",foot,lift-90,180-beta)
+    foot = root+App.Rotation(Y,-lift).multVec(toe-root)
+    pair(out,"Toe",foot,lift-90,lift+135-swing)
     return out
-
 def clash(a,b,same=False):
     hits = []
     bounds = {m:t.BoundBox for m,(t,_) in b.items()}
@@ -149,37 +164,66 @@ def clash(a,b,same=False):
                 hits.append((n,m,round(vol,3)))
     if hits:
         raise ValueError(f'Interference in mm³ {hits}')
-    if hits:
-        raise ValueError(f"Interference in mm³ {hits}")
     return hits
 
 
+
 def test():
-    # Rigid-member clearance with filled profile envelopes and full swivel clearance.
+    # Check one quadrant and the adjacent quadrant. Filled stock envelopes in transit.
+    base = {**fixed,"Seat":(seat(0),blue)}
+    other = {k:(turn(s,Z,90),c) for k,(s,c) in {**fixed,"Seat":(seat(1),blue)}.items()}
+    clash(core,core,True)
+    clash(base,core)
+    clash(base,other)
+    for packed in [False,True]:
+        a = moving(135,90) if packed else {**moving(0,0),"Pin":(release,gold)}
+        clash(a,a,True)
+        clash(a,{**core,**base})
+        clash(a,{k:(turn(s,Z,90),c) for k,(s,c) in a.items()})
+        print("RESULT",packed,a["Brace"][0].optimalBoundingBox())
+    blank = trim(box(30,-40,0,670,80,40))
     static = {"Mast":(box(-40,-40,0,80,80,1100),silver),"Plate":(doc.MountingPlate.Shape,silver),
-              "Stub":(box(40,-40,0,100,80,40),silver),"Angles":(angle(),blue),
-              "Crown":fixed["CrownAngle"],"Center":(Part.makeCylinder(54,71,V(0,0,-81)),dark)}
-    pins = {"PinX":(pin(515),gold),"PinY":(turn(pin(535),Z,90),gold)}
-    clash(pins,core)
-    min_gap = 1e6
+              "Stub":(box(40,-40,0,115,80,40),silver),"Angles":(angle(),blue),
+              "Crown":fixed["CrownAngle"],"Center":(Part.makeCylinder(54,71,V(0,0,-81)),dark),
+              "Seat":(seat(0),blue),"Hub":(box(-138,-138,-10,276,276,10),blue)}
+    travel = {"Rail":(box(215,-40,0,radius-175,80,40),silver),
+              "QM":(Part.makeCylinder(54,71,V(radius,0,-81)),dark),
+              "Shoe":(box(radius-40,-40,-10,80,80,10),blue),"Pad":leg["TravelPad"]}
+    # The pin passes above the other lugs and laterally clear of the adjacent arm.
+    path = Part.makeCylinder(6,205,V(82,-52,498),Y).fuse(Part.makeCylinder(12,110,V(82,51,498),Y))
+    clash({"Withdrawal":(path,gold)},{**base,**other,**moving(0,0)})
+    for angle_lift in (0,90):
+        neighbor = moving(135,90) if angle_lift else {**moving(0,0),"Pin":(release,gold)}
+        clash({"Withdrawal":(path,gold)},{k:(turn(s,Z,90),c) for k,(s,c) in neighbor.items()})
+    print("RESULT nominal contact mm2",sum(f.Area for f in brace.Faces if abs(f.BoundBox.XMax-52)<.0001))
+    for a in range(136):
+        clash({"Swing":(pose(blank,a,0),silver)},{**travel,**static})
     for a in range(91):
-        foot,head,beta = triangle(a)
-        arm = {"Rail":(turn(box(200,-40,0,radius-160,80,40),Y,-a,root),silver),
-               "QM":(turn(Part.makeCylinder(54,71,V(radius,0,-81)),Y,-a,root),dark),
-               "Shoe":(turn(box(radius-40,-40,-10,80,80,10),Y,-a,root),blue),
-               "Slider":(box(40,-40,head.z-100,40,80,200),green),
-               "Brace":(shift(turn(box(30,-40,-20,span-60,80,40),Y,beta),*head),silver)}
-        assert not clash(arm,arm,True) and not clash(arm,static)
-        min_gap = min(min_gap,arm["Brace"][0].distToShape(arm["Rail"][0])[0])
-    for a in (0,90):
-        group = {**fixed,**moving(a,0)}
-        if not a:
-            clash(pins,group)
-            clash(pins,{k:(turn(s,Z,90),c) for k,(s,c) in moving(0,1).items()})
-        assert not clash(group,group,True) and not clash(group,core)
-        assert not clash(group,{k:(turn(s,Z,90),c) for k,(s,c) in group.items()})
-        print("RESULT",a,triangle(a),len(group))
-    print("RESULT minimum brace-rail gap",min_gap)
+        arm = {n:(turn(s,Y,-a,root),c) for n,(s,c) in travel.items()}
+        arm["Brace"] = (pose(blank,135,a),silver)
+        clash(arm,static)
+        # Outside the central hub, moving arms stay in separate radial sectors.
+        for name,(s,_) in arm.items():
+            assert s.BoundBox.XMin>60, (name,a,s.BoundBox)
+    # 90 degree joint bend leaves 2 mm between opposing 8 mm back plates.
+    for a in range(91):
+        plate_a = box(-30,-20,-20,8,40,40)
+        plate_b = turn(box(22,-20,-20,8,40,40),Y,-a)
+        assert plate_a.distToShape(plate_b)[0]>1.99
+    # Coordinated path for compact handling. The brace tip is hand-guided.
+    for ratio in (1.5,):
+        max_radius = 0
+        max_z = 0
+        min_x = 1e9
+        for a in range(91):
+            s = pose(blank,a*ratio,a)
+            clash({"Guided":(s,silver)},static)
+            clash({"Relative":(pose(blank,a*ratio,0),silver)},travel)
+            max_radius = max(max_radius,s.BoundBox.XMax)
+            max_z = max(max_z,s.BoundBox.ZMax)
+            min_x = min(min_x,s.BoundBox.XMin)
+        print("RESULT guided",max_radius,max_z,min_x)
+    print("RESULT sweep complete")
 
 def build():
     doc.openTransaction("Update folding pedestal")
@@ -199,7 +243,7 @@ def build():
                 ref.Visibility = False
         for packed in (False,True):
             parent = doc.addObject("App::Part","Packed" if packed else "Deployed")
-            parent.Label = "02   Transport | support externally" if packed else "01   Wide stance | unqualified prototype"
+            parent.Label = "02   Transport | support externally" if packed else "01   550 mm radius | unqualified prototype"
             def makegroup(name):
                 sub = doc.addObject("App::Part",name)
                 parent.addObject(sub)
@@ -215,8 +259,6 @@ def build():
                     o.ViewObject.DisplayMode = "Shaded" if "QM" in n else "Flat Lines"
             center = makegroup("Spine")
             populate(center,core)
-            if not packed:
-                populate(center,{"PinX":(pin(515),gold),"PinY":(turn(pin(535),Z,90),gold)})
             top = doc.addObject("App::Link","RobotPlate")
             top.LinkedObject = doc.MountingPlate.LinkedObject
             top.LinkPlacement = doc.MountingPlate.Placement
@@ -224,7 +266,10 @@ def build():
             for i,axis in enumerate(("East","North","West","South")):
                 sub = makegroup(axis)
                 populate(sub,fixed)
-                populate(sub,moving(90 if packed else 0,i))
+                populate(sub,{"Seat":(seat(i%2),blue)})
+                populate(sub,moving(135,90) if packed else moving(0,0))
+                if not packed:
+                    populate(sub,{"Release":(release,gold)})
                 sub.Placement = App.Placement(V(),App.Rotation(Z,90*i))
             doc.recompute()
             print(parent.Name,parent.Shape.BoundBox,len(parent.Shape.Solids))

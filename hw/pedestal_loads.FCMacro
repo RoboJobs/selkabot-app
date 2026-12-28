@@ -20,12 +20,8 @@ links = [
 ]
 tcp = V(-282,-282,-40)
 height = 1.191
-radius = 0.900
-# 2 kg budget for plate, crown angles and screws. No controller or covers.
-base = (1.1*4.57 + 4*(radius-.16+.10+.20+.400*math.sqrt(2)-.06)*3.0
-        + 24*.15 + 5*.4 + 5*.08*.08*.01*2700 + 2)
-# The compact shelf candidate, for an identical motion comparison.
-compact = 20.691
+radius = 0.550
+base = 34.0  # rounded budget, replace with measured stand kg (no robot)
 def positions(q):
     frame = App.Placement()
     out = []
@@ -76,6 +72,7 @@ def analyze(path):
         for ms in (0,20,40):
             n = round(ms/(dt*1000))
             worst = {}
+            exceed = run = longest = 0
             corners = [[],[],[],[]]
             def peak(key,x):
                 if key not in worst or x>worst[key]:
@@ -100,8 +97,33 @@ def analyze(path):
                 assert n2>0
                 peak("twice_dynamic_mm",1000*(abs(twice.x)+abs(twice.y))/n2)
                 peak('required_radius_mm',demand*1000)
-                peak('shelf_radius_mm',1000*demand*normal/(normal+(compact-base)*g))
-                peak('no_hardware_mm',1000*demand*normal/(normal-5.6*g))
+                peak('bare28_mm',1000*demand*normal/(normal+(28-base)*g))
+                peak('extra5_mm',1000*demand*normal/(normal+5*g))
+                peak('mass_needed_kg',base+(demand/radius-1)*normal/g)
+                if n:
+                    peak('tcp_m_s',(p[i+n][-1]-p[i-n][-1]).Length/(2*n*dt))
+                    peak('tcp_m_s2',acc.Length)
+                    peak('joint_deg_s',max(abs(a-b) for a,b in zip(samples['joints'][i+n],samples['joints'][i-n]))/(2*n*dt))
+                else:
+                    peak('tcp_m_s',0)
+                    peak('tcp_m_s2',0)
+                    peak('joint_deg_s',0)
+                if demand > radius:
+                    exceed += 1
+                    run += 1
+                    longest = max(longest,run)
+                else:
+                    run = 0
+                if worst['critical_s']==i*dt:
+                    worst['at_peak_N']=normal
+                    worst['at_peak_gravity_Nm']=abs(gravity.x)+abs(gravity.y)
+                    worst['at_peak_inertia_Nm']=abs(floor.x-gravity.x)+abs(floor.y-gravity.y)
+                for pct in (50,75,90):
+                    f2 = (pct/100)**2
+                    scaled = gravity+(floor-gravity)*f2
+                    den = normal*f2+(1-f2)*(base+sum(masses))*g
+                    peak('radius_%d_mm'%pct,1000*(abs(scaled.x)+abs(scaled.y))/den)
+                    peak('pad_lower_%d_N'%pct,max(abs(scaled.x),abs(scaled.y))/radius)
                 for stress,x,y in zip(corners,(-1,-1,1,1),(-1,1,-1,1)):
                     stress.append((x*b.x+y*b.y)*.04/1.291e-6/1e6)
                 peak('combined_mu_index', (math.hypot(force.x,force.y)+abs(moment.z)/radius)/normal)
@@ -120,6 +142,8 @@ def analyze(path):
                 peak('linear_high_N',normal/4+delta)
                 peak('negative_low_N',delta-normal/4)
                 peak('mast_deflection_mm',1000*(math.hypot(force.x,force.y)*1.1**3/3+math.hypot(moment.x,moment.y)*1.1**2/2)/(69e9*1.291e-6))
+            worst['outside_s'] = dt*exceed
+            worst['longest_s'] = dt*longest
             worst['mast_range_MPa']=max(max(s)-min(s) for s in corners)
             worst['equiv_10MPa_m3']=max(map(fatigue,corners))
             yield dict(motion=path.parent.name,samples=len(p),payload_kg=payload,half_window_ms=ms,
@@ -132,19 +156,20 @@ with (repo/'docs/design/feature/pedestal-loads.csv').open('w',newline='') as f:
     writer.writerows(rows)
 print("Base mass",base)
 for mass in (1,3):
-    for ms in (0,20,40):
+    for ms in (20,):
         group = [r for r in rows if r['payload_kg']==mass and r['half_window_ms']==ms]
-        print(mass,ms,[max(r[k] for r in group) for k in rows[0] if k not in ('motion','samples','payload_kg','half_window_ms')])
+        print(mass,max(group,key=lambda r:r["required_radius_mm"]))
 
 # Quasi-static local screens at a single assumed pad load, in N and mm.
-for R in (300,410):
+for R in (343,500):
     L = 1000*radius-510
-    shear = R*(1000*radius-170)/390
+    shear = R*(1000*radius-185)/375
     brace = shear*math.sqrt(2)
     print("Pad N, brace N, along-slot N, rail MPa, cantilever flex relative to tangent mm",
           R,brace,shear,R*L*20/198000,R*L**3/(3*69000*198000))
-    print("Pin MPa single shear, local bearing for assumed 3 mm wall",
-          shear/(math.pi*25),shear/(10*3))
+    print("Upper pin double shear MPa, bearing per 6 mm ear MPa, full diagonal force",
+          brace/(2*math.pi*36),brace/(2*12*6))
+    print("Pin bending MPa, 87 mm span, center point load sensitivity",brace*87*8/(math.pi*12**3))
     for K in (.15,.20,.25):
         f = 12/(K*.008)
         print("K, initial preload, stress, slip ratio after losses, 65/35 loaded side ratio",
