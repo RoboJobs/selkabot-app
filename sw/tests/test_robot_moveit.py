@@ -37,6 +37,14 @@ def test_whole_arm_and_tool_are_checked(server):
 
 
 @needs_ros
+def test_the_covers_mesh_is_loaded(server):
+    # A mesh MoveIt cannot read would be left out without an error.
+    into_covers = np.radians([[-5.1, 42.4, 138.9, -138.3, 25.8, -64.1]])
+    (hit,) = server.check(into_covers)
+    assert hit and "camera_body and pedestal_covers" in hit
+
+
+@needs_ros
 def test_the_plate_has_its_own_clearance(server, monkeypatch):
     from sw.robot.moveit import MoveGroup, MoveItSceneChecker
 

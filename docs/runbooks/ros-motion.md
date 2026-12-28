@@ -99,18 +99,24 @@ ros2_control and RViz load.
 |---|---|
 | `fr5_arm.xacro`, `fr5_v5.yaml`, `fr5_v6_sim.yaml` | the arm, and the dimensions of each one |
 | `pedestal.xacro`, `pedestal_*.stl` | frame, covers, control box, plate and floor: CAD meshes to look at, boxes for collisions |
+| `pedestal_covers_hull*.obj` | the covers for collisions: the convex hull of their CAD mesh, and the same larger by `CLEARANCE` |
 | `camera_mount.xacro` | the mount and the camera (placeholders) |
 
 To get a plain URDF for another tool, in that folder:
 `xacro photobot.urdf.xacro meshes:=file://$PWD > photobot.urdf`.
 
-The boxes have their true size. MoveIt keeps no distance between two links of one
-robot, so the collision check loads the same file with every box enlarged by its
-clearance (`CLEARANCE`, `PLATE_CLEARANCE`, `MOUNT_CLEARANCE` in `robot_model.py`).
+The collision shapes have their true size. MoveIt keeps no distance between two links
+of one robot, so the collision check loads the same file with every shape enlarged by
+its clearance (`CLEARANCE`, `PLATE_CLEARANCE`, `MOUNT_CLEARANCE` in `robot_model.py`).
+The covers' hull is enlarged by moving each face out, which adds up to about 8 mm more
+along its corners. Both MoveIt and Drake read the `.obj` hulls; Drake reads no STL as
+a convex shape.
 
 After a change of the CAD (`hw/pedestal.FCStd` in the photobot repository), export one
-STL per link in millimetres and in the CAD's own frame, and correct the boxes in
-`pedestal.xacro`. `test_robot_description.py` fails while a mesh and its boxes differ.
+STL per link in millimetres and in the CAD's own frame, correct the boxes in
+`pedestal.xacro` and write the hulls again: `.venv/bin/python -m sw.robot.convex_hull`.
+`test_robot_description.py` fails while a mesh and its collision shapes differ. A new
+`CLEARANCE` needs its own hull file: run that command again.
 
 ## When something stops
 

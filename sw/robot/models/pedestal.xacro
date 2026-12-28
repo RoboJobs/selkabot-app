@@ -1,8 +1,9 @@
 <?xml version="1.0"?>
 <!-- The pedestal and the floor. Source: hw/pedestal.FCStd in the photobot repository.
      Each link has one mesh exported from it (pedestal_*.stl: mm, the CAD's own frame)
-     and boxes around everything in that mesh. Change the CAD: export the meshes again
-     and correct the boxes; test_robot_description.py compares them. -->
+     and boxes around everything in that mesh; the covers have a convex mesh instead.
+     Change the CAD: export the meshes again, correct the boxes and run
+     sw/robot/convex_hull.py; test_robot_description.py compares them. -->
 <robot xmlns:xacro="http://www.ros.org/wiki/xacro">
   <xacro:macro name="cad_visual" params="part rgba">
     <visual>
@@ -16,17 +17,6 @@
   <xacro:macro name="brace" params="name x y z yaw grow">
     <xacro:collision_box name="${name}" size="0.55 0.08 0.04" grow="${grow}"
       xyz="${x - 0.02*sqrt(0.5)*cos(yaw)} ${y - 0.02*sqrt(0.5)*sin(yaw)} ${z - 0.02*sqrt(0.5)}" rpy="0 ${pi/4} ${yaw}"/>
-  </xacro:macro>
-
-  <!-- The covers form a pyramid without its tip: ``left`` square boxes, each as wide
-       as the pyramid is at the bottom of that box. Solid, so the inside is blocked. -->
-  <xacro:macro name="cover_steps" params="left z step half slope grow">
-    <xacro:if value="${left > 0}">
-      <xacro:collision_box name="covers_${left}" size="${2*half} ${2*half} ${step}" grow="${grow}"
-        xyz="0 0 ${z + step/2}" rpy="0 0 ${pi/4}"/>
-      <xacro:cover_steps left="${left - 1}" z="${z + step}" step="${step}"
-        half="${half - slope*step}" slope="${slope}" grow="${grow}"/>
-    </xacro:if>
   </xacro:macro>
 
   <xacro:macro name="pedestal" params="parent grow plate_grow">
@@ -49,7 +39,12 @@
 
     <link name="pedestal_covers">
       <xacro:cad_visual part="covers" rgba="0.95 0.95 0.95 1"/>
-      <xacro:cover_steps left="20" z="0.039" step="${0.963/20}" half="0.3488" slope="${0.2850/0.9613}" grow="${grow}"/>
+      <!-- One convex mesh: the hull of the CAD mesh, solid, so the inside is blocked.
+           Larger by ``grow``: a file of its own, written by sw/robot/convex_hull.py. -->
+      <collision name="covers">
+        <origin xyz="0 0 0" rpy="0 0 0"/>
+        <geometry><mesh filename="$(arg meshes)/pedestal_covers_hull${'' if grow == 0 else '_%dmm' % (grow * 1000 + 0.5)}.obj"/></geometry>
+      </collision>
     </link>
     <xacro:fixed parent="pedestal_frame" child="pedestal_covers"/>
 

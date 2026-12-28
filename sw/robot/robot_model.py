@@ -10,6 +10,7 @@ SI units; the camera frame has z = optical axis, x = image right, y = image down
 from __future__ import annotations
 
 import hashlib
+import re
 import xml.etree.ElementTree as ElementTree
 from dataclasses import dataclass
 from pathlib import Path
@@ -70,7 +71,7 @@ class RobotModel:
         checked = _render(path, tool_id, meshes, checked=True)
         # Without the folder, so that it is the same on every computer.
         digest = hashlib.sha256((urdf + checked).replace(meshes, "").encode())
-        for mesh in sorted(MODELS_DIR.glob("*.stl")):
+        for mesh in sorted([*MODELS_DIR.glob("*.stl"), *MODELS_DIR.glob("*.obj")]):
             digest.update(mesh.read_bytes())
 
         joints = {j.get("name"): j for j in ElementTree.fromstring(urdf).iter("joint")}
@@ -154,7 +155,14 @@ def _render(arm: Path, tool_id: int, meshes: str, checked: bool) -> str:
             "plate_clearance": repr(PLATE_CLEARANCE),
             "mount_clearance": repr(MOUNT_CLEARANCE),
         }
-    return xacro.process_file(str(DESCRIPTION), mappings=values).toxml()
+    urdf = xacro.process_file(str(DESCRIPTION), mappings=values).toxml()
+    for name in re.findall(r'filename="file://([^"]+)"', urdf):
+        if not Path(name).is_file():
+            # A clearance with no hull written for it, or a mesh not exported.
+            raise FileNotFoundError(
+                f"{DESCRIPTION.name} needs {name}: see convex_hull.py"
+            )
+    return urdf
 
 
 def _numbers(text: str) -> np.ndarray:
