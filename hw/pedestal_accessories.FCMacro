@@ -1,0 +1,107 @@
+"""Read-only FreeCAD fit check for the removable components, dimensions in mm."""
+import FreeCAD as App
+import Part
+from pathlib import Path
+from itertools import combinations
+from math import sqrt, radians, hypot
+
+doc = next(d for d in App.listDocuments().values() if Path(d.FileName).name == "pedestal.FCStd")
+V = App.Vector
+frame = {}
+accessories = {}
+for group in doc.Deployed.Group:
+    dest = accessories if group == doc.Removable else frame
+    for item in group.Group:
+        s = item.Shape.copy()
+        if "QM" in item.Name:
+            # Existing 54 mm swivel envelope, local to the arm.
+            x = 0 if item.Name=="CenterQM" else 550
+            s = Part.makeCylinder(54,71,V(x,0,-81))
+        s.Placement = group.getGlobalPlacement().multiply(s.Placement)
+        dest[item.Name] = s
+
+controller = accessories.pop("Controller")
+assert len(accessories) == 4
+assert all(abs(s.Volume-doc.Body009.Shape.Volume)<.01 for s in accessories.values())
+assert abs(controller.Volume-doc.Body010.Shape.Volume)<.01
+assert doc.Removable not in doc.Packed.Group
+
+
+def nearest(part, others):
+    gap, name = float("inf"), None
+    a = part.BoundBox
+    for n, s in others.items():
+        b = s.BoundBox
+        if max(b.XMin-a.XMax, a.XMin-b.XMax, b.YMin-a.YMax,
+               a.YMin-b.YMax, b.ZMin-a.ZMax, a.ZMin-b.ZMax) >= gap:
+            continue
+        d = part.distToShape(s)[0]
+        if d < gap:
+            gap, name = d, n
+    assert name is not None
+    return gap, name
+
+
+for name, s in {**accessories, "Controller": controller}.items():
+    gap, other = nearest(s, frame)
+    print("RESULT", name, "to", other, gap)
+    assert gap > 9
+gap = min(a.distToShape(b)[0] for a,b in combinations(accessories.values(),2))
+print("RESULT panel seam", gap)
+assert gap > 14
+gap, other = nearest(controller, accessories)
+print("RESULT controller to", other, gap)
+assert gap > 10
+
+# Covers removed first. Bound the controller withdrawal with solid prisms.
+# Coordinates are distance southwest and elevation of the inboard lower edge.
+
+def envelope(r, z, tilt, depth, extra=0):
+    s = Part.makeBox(350, depth+2*extra, 100+2*extra, V(-175,-depth-extra,-extra))
+    s.rotate(V(),V(1,0,0),tilt)
+    s.translate(V(0,-r,z))
+    s.rotate(V(),V(0,0,1),-45)
+    return s
+
+
+def clear(s):
+    assert s.BoundBox.ZMin > -81
+    for name, obstacle in frame.items():
+        if s.BoundBox.intersect(obstacle.BoundBox):
+            assert s.common(obstacle).Volume < .001, name
+
+
+
+# Each panel moves out into its own quadrant (+/-7.42 mm from either
+# axis at the closest edge). The swept volume lies outside the inner
+# plane and between the two end heights. Overbound it at full width.
+for name, panel in accessories.items():
+    b = panel.BoundBox
+    outward = V(b.Center.x,b.Center.y,0)
+    outward.normalize()
+    across = V(-outward.y,outward.x,0)
+    assert min(abs(b.XMin),abs(b.XMax),abs(b.YMin),abs(b.YMax)) > 7
+    assert b.XMin*b.XMax > 0 and b.YMin*b.YMax > 0
+    slope = .29/sqrt(1-.29**2)
+    def radial(p):
+        return p.dot(outward) + slope*(p.z-b.ZMin)
+    inner = min(radial(q.Point) for q in panel.Vertexes)
+    assert all(abs(q.Point.dot(across)) < 347 for q in panel.Vertexes)
+    bottom = outward*inner - across*347 + V(0,0,b.ZMin)
+    top = bottom + (V(0,0,1)-outward*slope)*b.ZLength
+    path = [bottom, top, top+outward*800, bottom+outward*800, bottom]
+    sweep = Part.Face(Part.makePolygon(path)).extrude(across*694)
+    clear(sweep)
+    assert sweep.common(controller).Volume < .001
+print("RESULT panel removal clear")
+
+assert abs(envelope(67,150,30,300).common(controller).Volume-controller.Volume)<.01
+# Slide 103 mm horizontally down the 30 degree slope, then level and slide out.
+clear(envelope(67,150,30,300+206/sqrt(3)))
+height = 150-103/sqrt(3)
+for i in range(15):
+    # Add the maximum corner arc and translation over +/-1 degree.
+    padding = hypot(300,100)*radians(1)+(height-67)/30
+    clear(envelope(170,height-(height-67)*(i+.5)/15,29-2*i,300,padding))
+clear(envelope(170,67,0,300+500))
+print("RESULT controller removal clear")

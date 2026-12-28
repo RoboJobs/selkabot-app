@@ -79,15 +79,8 @@ for i in range(4):
 def tube(pt,axis,length,outer=8,inner=5.1):
     return Part.makeCylinder(outer,length,pt,axis).cut(Part.makeCylinder(inner,length,pt,axis))
 
-# Two perpendicular, staggered through-ties. The user-supplied mast stays 1100 long.
-mast = section(80,1100)
-core = {"CenterQM":(wheel,dark)}
-for k,axis in enumerate((X,Y)):
-    pt = Z*(465-130*k)-axis*80
-    mast = mast.cut(Part.makeCylinder(8.05,160,pt,axis))
-    core["TieTube"+str(k)] = (tube(pt,axis,160,8,5.5),dark)
-    core["TieRod"+str(k)] = (Part.makeCylinder(5,190,pt-axis*15,axis),gold)
-core["Mast"] = (mast,silver)
+# Bracket-only seats leave both profiles free of transverse bores.
+core = {"CenterQM":(wheel,dark),"Mast":(section(80,1100),silver)}
 
 hub = shoe.fuse(box(-138,-138,-10,276,276,10).cut(box(-40,-40,-10,80,80,10))).removeSplitter()
 for k in range(4):
@@ -126,15 +119,13 @@ def hardware(x,z):
                       Part.makeCylinder(8,4.5 if x==60 else 8,V(x,44.5*side,z),axis)])
     return Part.makeCompound(parts)
 
-def seat(k):
-    a = shift(turn(section(40,160),Z,90),60,0,320)
-    return drill(a,8.05,(39,0,465-130*k),X,42)
+seat = shift(turn(section(40,160),Z,90),60,0,320)
 
 def axle(x,z):
     p0=V(x,-47,z)
     return Part.makeCompound([Part.makeCylinder(5,120,p0,Y),Part.makeCylinder(9,7,p0-Y*7,Y),
                               tube(V(x,50,z),Y,15,9,5)])
-fixed = {"Stub":(rail(40,182),silver),"RootAngle":(angle(),blue),
+fixed = {"Stub":(rail(40,182),silver),"RootAngle":(angle(),blue),"Seat":(seat,blue),
          "CrownAngle":(shift(turn(angle(),X,180),0,0,1140),blue),
          "SeatUpper":(shift(angle(60),0,0,440),blue),
          "SeatLower":(shift(turn(angle(60),X,180),0,0,360),blue),
@@ -198,8 +189,8 @@ def clash(a,b,same=False):
 
 def test():
     # Check one quadrant and the adjacent quadrant. Filled stock envelopes in transit.
-    base = {**fixed,"Seat":(seat(0),blue)}
-    other = {k:(turn(s,Z,90),c) for k,(s,c) in {**fixed,"Seat":(seat(1),blue)}.items()}
+    base = fixed
+    other = {k:(turn(s,Z,90),c) for k,(s,c) in fixed.items()}
     clash(core,core,True)
     clash(base,base,True)
     clash(base,core)
@@ -219,9 +210,8 @@ def test():
     blank = trim(box(-20,-40,0,620,80,40))
     static = {"Mast":(box(-40,-40,0,80,80,1100),silver),"Plate":(doc.MountingPlate.Shape,silver),
               "Center":(Part.makeCylinder(54,71,V(0,0,-81)),dark),
-              "Seat":(seat(0),blue),"Hub":(box(-138,-138,-10,276,276,10),blue)}
+              "Hub":(box(-138,-138,-10,276,276,10),blue)}
     static.update(base)
-    static.update({k:v for k,v in core.items() if k.startswith("Tie")})
 
     travel = {"Rail":(drill(heel(box(185,-40,0,radius-145,80,40)),8,(205,-41,20),Y,82),silver),
               "QM":(Part.makeCylinder(54,71,V(radius,0,-81)),dark),
@@ -233,7 +223,7 @@ def test():
         neighbor = moving(135,90) if angle_lift else {**moving(0,0),"Pin":(release,gold)}
         clash({"Withdrawal":(path,gold)},{k:(turn(s,Z,90),c) for k,(s,c) in neighbor.items()})
     print("RESULT nominal contact mm2",sum(f.Area for f in brace.Faces if abs(f.BoundBox.XMax-80)<.0001))
-    print("RESULT net bearing area",shift(brace,-.01).common(seat(0)).Volume/.01)
+    print("RESULT net bearing area",shift(brace,-.01).common(seat).Volume/.01)
     for a in range(136):
         clash({"Swing":(pose(blank,a,0),silver)},{**travel,**static})
     for a in range(91):
@@ -258,6 +248,45 @@ def test():
         min_x = min(min_x,s.BoundBox.XMin)
     print("RESULT guided",max_radius,max_z,min_x)
     print("RESULT sweep complete")
+
+def add_removables(parent):
+    # Reuse the exact linked originals. Locate by the bottom of each source
+    # shape, since neither source sketch is centred on its document origin.
+    from math import acos, degrees
+    group = doc.addObject("App::Part", "Removable")
+    group.Label = "Remove before folding | fit study"
+    parent.addObject(group)
+
+    def attach(name, source, anchor, tilt, radius, height, yaw, color, transparency):
+        link = doc.addObject("App::Link", name)
+        link.LinkedObject = source.LinkedObject
+        group.addObject(link)
+        rotation = App.Rotation(X, tilt)
+        azimuth = App.Rotation(Z, yaw)
+        offset = V(0,-radius,height) - rotation.multVec(anchor)
+        link.LinkPlacement = App.Placement(azimuth.multVec(offset), azimuth.multiply(rotation))
+        view = link.ViewObject
+        material = view.ShapeMaterial
+        material.DiffuseColor = color
+        material.Transparency = transparency
+        view.ShapeMaterial = material
+        view.OverrideMaterial = True
+        view.LineWidth = 1.0
+        return link
+
+    b = doc.Body009.LinkedObject.Shape.BoundBox
+    anchor = V(b.Center.x,b.YMin,b.ZMin)
+    # Match the 290 mm half-taper over the 1000 mm panel length.
+    for i, name in enumerate(("SE","NE","NW","SW")):
+        attach("Acrylic"+name, doc.Body009, anchor, degrees(acos(.290)),
+               357,110,45+90*i,(.39,.76,.87),.78)
+    b = doc.Body010.LinkedObject.Shape.BoundBox
+    link = attach("Controller", doc.Body010, V(b.Center.x,b.YMax,b.ZMin),
+                  30,67,150,-45,(.26,.30,.38),0.0)
+    link.Label = "Controller | 30 deg trial position"
+    doc.recompute()
+    return group
+
 
 def build():
     doc.openTransaction("Update folding pedestal")
@@ -300,11 +329,12 @@ def build():
             for i,axis in enumerate(("East","North","West","South")):
                 sub = makegroup(axis)
                 populate(sub,fixed)
-                populate(sub,{"Seat":(seat(i%2),blue)})
                 populate(sub,moving(135,90) if packed else moving(0,0))
                 if not packed:
                     populate(sub,{"Release":(release,gold)})
                 sub.Placement = App.Placement(V(),App.Rotation(Z,90*i))
+            if not packed:
+                add_removables(parent)
             doc.recompute()
             print(parent.Name,parent.Shape.BoundBox,len(parent.Shape.Solids))
             parent.Visibility = not packed

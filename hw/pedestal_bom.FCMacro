@@ -1,0 +1,114 @@
+"""Read-only audit of the purchasing worksheet against one deployed pedestal."""
+import csv
+from collections import Counter
+from pathlib import Path
+import FreeCAD as App
+import Part
+
+doc = next(d for d in App.listDocuments().values() if Path(d.FileName).name == "pedestal.FCStd")
+path = Path(doc.FileName).parents[1] / "docs/design/feature/pedestal-bom.csv"
+with path.open(encoding="utf-8", newline="") as f:
+    rows = list(csv.DictReader(f))
+bom = {r["id"]: r for r in rows}
+assert len(rows) == len(bom), "Duplicate BOM IDs"
+
+# Use one pose. Packed repeats the physical components and omits the release pins.
+parts = [o for group in doc.Deployed.Group for o in group.Group]
+used = set()
+
+
+def select(*prefixes):
+    items = [o for o in parts if o.Name.startswith(prefixes)]
+    used.update(o.Name for o in items)
+    return items
+
+
+def holes(items, radius):
+    return sum(1 for o in items for face in o.Shape.Faces
+               if isinstance(face.Surface, Part.Cylinder)
+               and abs(face.Surface.Radius-radius) < .001)
+
+
+checked = set()
+
+
+def check(qty, *keys):
+    for key in keys:
+        actual = int(bom[key]["qty"])
+        assert actual == qty, f"{key}: worksheet {actual}, expected {qty}"
+        checked.add(key)
+
+
+check(len(select("Mast")), "mast")
+check(len(select("RobotPlate")), "plate")
+check(len(select("Acrylic")), "covers")
+check(len(select("Controller")), "controller")
+check(len(select("Stub")), "stub", "straight")
+check(len(select("Rail")), "rail", "rail_strap")
+check(len(select("Brace")), "brace", "brace_strap")
+seats = [o for o in parts if o.Name.rstrip("0123456789") == "Seat"]
+used.update(o.Name for o in seats)
+check(len(seats), "seat")
+assert int(bom["stock"]["qty"])*100 >= sum(o.Shape.BoundBox.ZLength for o in seats)
+checked.add("stock")
+
+for joint in ("Root", "Toe"):
+    key = joint.lower()
+    axles = select(joint+"Bolt")
+    cheeks = select(joint+"LL", joint+"LR")
+    check(len(cheeks), key+"_l")
+    assert holes(cheeks, 5.05) == 2*len(axles)
+    check(len(axles), key+"_bolt", key+"_nut", key+"_spacer")
+    check(2*len(axles), key+"_washer")
+    assert len(select(joint+"Bush")) == len(axles)
+    check(len(axles), key+"_bush")
+    mounts = select("Mount145", "Mount170") if joint == "Root" else select("Mount420", "Mount445", "Mount480")
+    # The upper leg of each root L has one unused hole above the stub.
+    unused = len(cheeks) if joint == "Root" else 0
+    assert holes(cheeks, 4.5)-unused == 2*len(mounts)
+    check(2*len(mounts), key+"_mount", key+"_mount_nut")
+
+tabs = select("SeatTL", "SeatTR")
+check(len(tabs), "seat_t")
+check(holes(tabs, 4.5), "seat_screw", "seat_nut")
+check(2*len(select("Mount")), "pack")
+assert holes(tabs, 4.5) == 2*len(select("Mount60"))
+pins = len(select("Release"))
+assert holes(tabs, 5.05) == 2*pins and len(select("Bush")) == pins
+check(pins, "pin", "pin_bush", "pin_washer", "clip", "tether")
+
+# Two physical brackets per CAD angle. Each has one screw in each leg.
+root = select("RootAngle")
+crown = select("CrownAngle")
+seat_angles = select("SeatUpper", "SeatLower")
+fixings = holes(root+crown+seat_angles, 4.5)
+assert fixings == 4*len(root+crown+seat_angles)
+check(fixings//2, "angle")
+check(fixings, "angle_screw", "angle_washer")
+check(fixings//2 + 2*len(root), "angle_nut")
+check(2*len(seat_angles), "seat_insert")
+
+hub, shoes = select("Hub"), select("CasterShoe")
+wheels = select("CenterQM", "OuterQM")
+check(len(hub), "hub")
+check(len(shoes), "shoe")
+check(len(wheels), "caster")
+check(4*len(hub), "hub_mast_screw", "mast_insert")
+check(holes(hub, 4.5)-4*len(hub), "hub_stub_screw", "hub_stub_nut")
+check(holes(shoes, 4.5), "shoe_screw", "shoe_nut")
+assert holes(hub+shoes, 3) == 4*len(wheels)
+check(4*len(wheels), "caster_screw", "caster_washer")
+# FR5 manual section 3.4.1.2. The linked blank contains no hole pattern.
+check(4, "robot_screw")
+check(2, "robot_pin")
+assert used == {o.Name for o in parts}, {o.Name for o in parts}-used
+assert set(bom)-checked == {"shipping", "machining", "assembly", "reserve"}, set(bom)-checked
+cost = Counter()
+for r in rows:
+    assert None not in r and None not in r.values(), r
+    amount = int(r["qty"])*int(r["unit_krw"])
+    if r["basis"].startswith(("in ", "cut from ")):
+        assert r["basis"].split()[-1] in bom and amount == 0, r
+    cost[r["basis"]] += amount
+print("RESULT deployed objects, checked BOM lines", len(used), len(checked))
+print("RESULT KRW", dict(cost), "total", sum(cost.values()))

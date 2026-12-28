@@ -1,20 +1,60 @@
-item,qty,unit_krw,basis,source
-Existing mast plate and casters,1,0,reuse,existing 8080 1100 and 180x170x10 and 5 QM4050F
-Existing 4080 rails and braces,8,0,reuse,require usable 550 straight and 521 long point per arm
-4080 seat blanks per 100 mm,7,4169,list plus 10pct allowance,https://e-ajin.com/product/4080%EC%A4%91%EB%9F%89100mm/38/
-DSB 105105-8 L,16,2090,listed incl VAT,https://www.devicemart.co.kr/goods/view?no=31569
-DSB 75105-8 T,8,2090,listed incl VAT,https://www.devicemart.co.kr/goods/view?no=31568
-M8 button screw and slot nut for seat,16,600,allowance,head max 4.5 high x 16 diameter
-DBST 8 mounting sets,40,286,listed incl VAT,https://www.devicemart.co.kr/goods/view?no=31585
-Clevis pin 10x100,4,17430,list 6340 plus 11090,https://www.nasakorea.co.kr/goods/goods_view.php?goodsNo=4135
-DC40 with hardware,32,1210,list plus 10pct allowance,https://e-ajin.com/front/php/category.php?cate_no=36
-M10 partial thread axles with spacers and locknuts,8,4000,allowance,verify 94 mm minimum smooth length
-Sleeves cut from 16 OD tube,12,4000,allowance,verify fit and wear
-M10 rods and crush tubes,2,12000,allowance,190 mm cut rod and 160 mm tube
-Retention and straps,4,5000,allowance,R clip plus tether and strap
-10 mm stock sheet blanks,1,60000,allowance,276 square and four 80 squares
-Miscellaneous hardware,1,35000,allowance,shims and hub screws and washers
-Local shipping,1,40000,allowance,combined orders
-Cut drill deburr ream and tap,1,180000,allowance,batch labor and setup
-Assembly hours,5,40000,allowance,exclude qualification
-Contingency,1,100000,reserve,unallocated
+id,item,qty,unit,unit_krw,basis,cad_ref,notes,source
+mast,8080 mast 1100 mm,1,pc,0,reuse,Mast,Check slots and bottom end bores,
+covers,Original acrylic cover 693 to 113 x 1000 x 5 mm,4,pc,0,reuse,Acrylic*,Remove before folding. Retention hardware pending fit trial,hw/acrylic_cover.FCStd
+controller,Original controller 350 x 300 x 100 mm,1,pc,0,reuse,Controller,Trial position only. Supports and cable routing unresolved,hw/ControlBOx.FCStd
+plate,Robot mounting plate 180 x 170 x 10 mm,1,pc,0,reuse,RobotPlate,Blank in CAD. Verify both bolt patterns on hardware,
+caster,QM40(50) F levelling caster,5,pc,0,reuse,CenterQM + OuterQM,One central and four outboard including integral foot,hw/QM4050F.STEP
+straight,4080 straight stock 600 mm,4,pc,0,reuse,Stub + Rail,Each supplies one stub and one rail with allowance for kerf,
+stub,4080 fixed stub 142 mm,4,pc,0,cut from straight,Stub,No additional stock,
+rail,4080 moving rail 405 mm,4,pc,0,cut from straight,Rail,Chamfer heel and bore for RootBush,
+brace,4080 brace 520.83 mm long point,4,pc,0,reuse,Brace,One per existing diagonal. Verify sound mitre and bores,
+stock,4080 heavy seat stock,7,100 mm,4169,list + 10%,Seat,Order one continuous 700 mm length,https://e-ajin.com/product/4080%EC%A4%91%EB%9F%89100mm/38/
+seat,4080 seat 160 mm,4,pc,0,cut from stock,Seat,Two end fixings per end,
+hub,Hub plate 276 x 276 x 10 mm,1,pc,40000,allowance,Hub,Includes central caster adapter,
+shoe,Outer caster shoe 80 x 80 x 10 mm,4,pc,5000,allowance,CasterShoe,One per rail,
+root_l,DSB 105105-8 L root plate,8,pc,2090,list incl VAT,RootLL + RootLR,Two M8 mounts per plate plus reamed pivot,https://www.devicemart.co.kr/goods/view?no=31569
+toe_l,DSB 105105-8 L toe plate,8,pc,2090,list incl VAT,ToeLL + ToeLR,Three M8 mounts per plate plus reamed pivot,https://www.devicemart.co.kr/goods/view?no=31569
+seat_t,DSB 75105-8 T release plate,8,pc,2090,list incl VAT,SeatTL + SeatTR,Trim 8 mm on mast side and ream pin hole,https://www.devicemart.co.kr/goods/view?no=31568
+root_mount,Root M8 T-bolt DBST 8 set,16,set,286,list incl VAT,Mount145 + Mount170,One T-bolt and one nut per set. Check slot and pitch,https://www.devicemart.co.kr/goods/view?no=31585
+root_mount_nut,Root M8 T-bolt nut,16,pc,0,in root_mount,Mount145 + Mount170,Included in DBST 8 set,
+toe_mount,Toe M8 T-bolt DBST 8 set,24,set,286,list incl VAT,Mount420 + Mount445 + Mount480,One T-bolt and one nut per set. Check slot and pitch,https://www.devicemart.co.kr/goods/view?no=31585
+toe_mount_nut,Toe M8 T-bolt nut,24,pc,0,in toe_mount,Mount420 + Mount445 + Mount480,Included in DBST 8 set,
+seat_screw,M8 low button head screw,16,pc,350,allowance,Mount60,Head at most 4.5 mm high and 16 mm diameter. Confirm grip,https://kr.misumi-ec.com/pdf/fa/2018/p2_225_002_p2_227_001.pdf
+seat_nut,M8 seat plate slot nut,16,pc,250,allowance,Mount60,Match 4080 slots,
+pack,Plate packing washer 9 ID x 20 OD x 0.5 mm,56,pc,100,allowance,Mount*,One under each L and T plate fixing. Check support on slot lips,
+root_bolt,RootBolt M10 x 120 partial-thread hex bolt,4,pc,2000,allowance,RootBolt,One per rail hinge. Confirm actual smooth span and head clearance,https://eshop.wuerth.de/Hexagon-bolt-with-shank-DIN-931-steel-88-plain-SCR-HEX-DIN931-88-WS17-M10X120/005110%20120.sku/en/US/EUR/
+root_nut,RootBolt M10 prevailing-torque locknut,4,pc,500,allowance,RootBolt,One per bolt. Check thread and class,
+root_washer,RootBolt M10 thrust washer,8,pc,250,allowance,RootBolt,Two outside cheeks per axle. Select thickness for end float,
+root_spacer,RootBolt M10 spacer,4,pc,1000,allowance,RootBolt,One nut-side spacer per axle. Size to measured grip and runout,
+root_bush,Root pivot sleeve 16 OD x 10.2 ID x 80 mm,4,pc,4000,allowance,RootBush,Through rail,
+toe_bolt,ToeBolt M10 x 120 partial-thread hex bolt,4,pc,2000,allowance,ToeBolt,One per brace toe. Confirm actual smooth span and head clearance,https://eshop.wuerth.de/Hexagon-bolt-with-shank-DIN-931-steel-88-plain-SCR-HEX-DIN931-88-WS17-M10X120/005110%20120.sku/en/US/EUR/
+toe_nut,ToeBolt M10 prevailing-torque locknut,4,pc,500,allowance,ToeBolt,One per bolt. Check thread and class,
+toe_washer,ToeBolt M10 thrust washer,8,pc,250,allowance,ToeBolt,Two outside cheeks per axle. Select thickness for end float,
+toe_spacer,ToeBolt M10 spacer,4,pc,1000,allowance,ToeBolt,One nut-side spacer per axle. Size to measured grip and runout,
+toe_bush,Toe pivot sleeve 16 OD x 10.2 ID x 80 mm,4,pc,4000,allowance,ToeBush,Through lower brace,
+pin,Clevis pin 10 x 100 mm,4,pc,17430,list + option,Release,3.2 mm cross hole. 6340 plus 11090,https://www.nasakorea.co.kr/goods/goods_view.php?goodsNo=4135
+pin_bush,Release sleeve 16 OD x 10.2 ID x 80 mm,4,pc,4000,allowance,Bush,Through upper brace,
+pin_washer,Release pin retaining washer,4,pc,100,allowance,Release,One under clip. Check stack,
+clip,Spring R-clip,4,pc,400,allowance,Release,Fit 10 mm pin and 3.2 mm cross hole,
+tether,Pin and clip tether with end attachments,4,set,500,allowance,Release,One assembly per release,
+brace_strap,Brace-to-rail strap with buckle,4,pc,2000,allowance,Brace + Rail,One per arm for transport,
+rail_strap,Upper rail restraint strap with buckle,4,pc,2000,allowance,Rail + Mast,One per arm for transport,
+angle,DC40 angle kit with fixing hardware,32,set,1210,list + 10%,RootAngle + CrownAngle + SeatUpper + SeatLower,8 stub + 8 crown + 16 seat. Check kit contents before ordering,https://e-ajin.com/product/detail.html?cate_no=36&display_group=1&product_no=405
+angle_screw,M8 angle fixing screw,64,pc,0,in angle,All DC40,Two per bracket. Check supplied type and lengths at all interfaces,
+angle_nut,M8 angle slot nut,40,pc,0,in angle,All DC40,32 to mast sides and 8 to stub tops. Other 24 screws use inserts or taps,
+angle_washer,M8 angle washer,64,pc,50,allowance,All DC40,Allow one per fixing subject to kit and clearance,
+seat_insert,M8 threaded end insert for seat,16,pc,1000,allowance,SeatUpper + SeatLower,Two per seat end. Confirm insert against extrusion bore,
+hub_mast_screw,M8 countersunk hub-to-mast screw,4,pc,300,allowance,Hub + Mast,Central 40 mm square. Match countersink and insert,
+mast_insert,M8 threaded end insert for mast,4,pc,1000,allowance,Mast,For mast bottom bores. Confirm insert fit,
+hub_stub_screw,M8 countersunk hub-to-stub screw,16,pc,300,allowance,Hub + Stub,Four per stub,
+hub_stub_nut,M8 hub-to-stub slot nut,16,pc,250,allowance,Hub + Stub,One per hub-to-stub screw,
+shoe_screw,M8 countersunk shoe-to-rail screw,16,pc,300,allowance,CasterShoe + Rail,Four per shoe,
+shoe_nut,M8 shoe-to-rail slot nut,16,pc,250,allowance,CasterShoe + Rail,One per shoe screw,
+caster_screw,M6 caster mounting screw,20,pc,200,allowance,Hub + CasterShoe,Four per caster into tapped plates. Check swivel and thread depth,
+caster_washer,M6 caster washer,20,pc,50,allowance,CenterQM + OuterQM,One per screw subject to head clearance,
+robot_screw,FR5 base M8 bolt class 8.8 minimum,4,pc,500,allowance,RobotPlate,Assumes tapped base plate. Confirm engagement and FR5 variant,https://fairino-doc-en.readthedocs.io/3.9.9/CobotsManual/installation.html
+robot_pin,FR5 locating dowel 8 mm,2,pc,1000,allowance,RobotPlate,Included for precision location. Verify hardware and fit,https://fairino-doc-en.readthedocs.io/3.9.9/CobotsManual/installation.html
+shipping,Local shipping,1,lot,40000,service,,Combined orders,
+machining,Cut drill deburr ream and tap,1,lot,180000,service,,Batch machining including plate work. Confirm scope,
+assembly,Assembly labor,5,hour,40000,service,,Excludes qualification,
+reserve,Contingency,1,lot,100000,reserve,,Unallocated,
