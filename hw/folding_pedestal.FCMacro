@@ -9,8 +9,10 @@ V = App.Vector
 X, Y, Z = V(1,0,0), V(0,1,0), V(0,0,1)
 silver, blue, dark = (0.79,0.83,0.88), (0.15,0.38,0.53), (0.17,0.21,0.26)
 gold, green = (0.97,0.55,0.12), (0.19,0.58,0.50)
-root, toe = V(160,0,50), V(432,0,50)
-radius = 400
+radius = 900  # wheel axis, mm
+root = V(170,0,20)
+toe = V(510,0,70)
+span = 400*sqrt(2)
 wheel = Part.read(str(folder / "QM4050F.STEP"))
 wheel.rotate(V(), X, 90)
 wheel.translate(V(0,0,-81))
@@ -41,11 +43,14 @@ def section(depth,length):
     b = box(-40,-depth/2,0,80,depth,length)
     for x in (-20,20):
         for y in range(20-depth//2,depth//2,40):
-            b = b.cut(box(x-9,y-9,-1,18,18,length+2))
+            b = b.cut(Part.makeCylinder(5.25,length+2,V(x,y,-1)))
+            for i in (-1,1):
+                for j in (-1,1):
+                    b = b.cut(box(x+i*12-5,y+j*12-5,-1,10,10,length+2))
     for angle in (0,90,180,270):
         h,w = (depth,80) if angle%180==0 else (80,depth)
         for x in range(20-w//2,w//2,40):
-            for width,offset,height in [(10,4,5),(17,9,5)]:
+            for width,offset,height in [(10,4,5),(16,9,5)]:
                 b = b.cut(turn(box(x-width/2,h/2-offset,-1,width,height,length+2),Z,angle))
     return b
 
@@ -60,84 +65,72 @@ def angle():
         a = drill(a,4.5,(64,y,39),Z,9)
     return a
 
-def adapter(s,x,rows):
-    for y in (-21,21):
-        for dx in (-21,21):
-            s = drill(s,3,(x+dx,y,-11),Z,12)
-    for r in rows:
-        for y in (-20,20):
-            s = drill(s,4.5,(r,y,-11),Z,12)
-            s = s.cut(Part.makeCone(8.5,4.5,4,V(r,y,-10)))
-    return s
 
-fixed,leg,strut,lock,core = {},{},{},{},{}
-def add(group,name,s,color=blue):
-    assert s.isValid() and s.Volume>0, name
-    group[name] = (s,color)
-
-add(core,"Mast",section(80,1100),silver)
-hub = box(-190,-40,-10,380,80,10).fuse(box(-40,-190,-10,80,380,10)).removeSplitter()
+# One common caster interface. Rotate the 42 square 45 degrees to clear the 40 square.
+wheel = turn(wheel,Z,45)
+shoe = box(-40,-40,-10,80,80,10)
+for i in (-20,20):
+    for j in (-20,20):
+        shoe = drill(shoe,4.5,(i,j,-11),Z,12)
+        shoe = shoe.cut(Part.makeCone(8.5,4.5,4,V(i,j,-10)))
 for i in range(4):
-    for x in (90,135):
-        for y in (-20,20):
-            hub = drill(hub,4.5,(x,y,-11),Z,12)
-            hub = hub.cut(Part.makeCone(8.5,4.5,4,V(x,y,-10)))
-    hub = turn(hub,Z,90)
-add(core,"CrossSole",adapter(hub,0,[]))
-add(core,"CenterQM",wheel,dark)
-add(fixed,"Stub",rail(40,160),silver)
-add(fixed,"RootAngle",angle())
-add(fixed,"CrownAngle",shift(turn(angle(),X,180),0,0,1140))
-seat = box(40,-40,320,20,80,126)
-for y in (-20,20):
-    for z in (335,430):
-        seat = drill(seat,4.5,(39,y,z),X,22)
-add(fixed,"Seat",seat)
-add(leg,"Rail",rail(160,444),silver)
-add(leg,"CasterShoe",adapter(box(344,-40,-10,100,80,10),radius,[357,434]))
-add(leg,"OuterQM",shift(wheel,radius),dark)
+    shoe = turn(drill(shoe,3,(21*sqrt(2),0,-11),Z,12),Z,90)
 
-# Outer diagonal plane x+z=470. Cut both mitres after orienting the stock.
-diag = shift(turn(rail(0,600),Y,45),0,0,470-40*sqrt(2))
-diag = diag.common(box(60,-41,40,400,82,410))
-add(strut,"Brace",drill(diag,9,(80,-41,362),Y,82),silver)
-add(strut,"Bush",drill(Part.makeCylinder(9,80,V(80,-40,362),Y),5.1,(80,-41,362),Y,82),dark)
-add(lock,"Release",Part.makeCylinder(5,100,V(80,-50,362),Y).fuse(Part.makeCylinder(10,8,V(80,50,362),Y)),gold)
-for side in (-1,1):
-    suffix = "A" if side<0 else "B"
-    def edge(a,b):
-        return a if side==1 else -b
-    def ear(group,name,poly,a,b,pivot,holes=()):
-        s = plate(poly,edge(a,b),b-a)
-        s = drill(s,5.1,(pivot.x,-60,pivot.z),Y,120)
-        for x,z in holes:
-            s = drill(s,4.5,(x,-60,z),Y,120)
-        add(group,name+suffix,s)
-    ear(fixed,"Fork",[(48,342),(96,342),(96,382),(48,382)],40,46,V(80,0,362))
-    for group,name,pivot,start,end,holes in [
-        (fixed,"Root",root,84,178,[96,124]),
-        (leg,"Toe",toe,340,448,[355,398])]:
-        ear(group,name+"Outer",[(start,5),(end,5),(end,64),(pivot.x-14,64),(start,34)],
-            47,53,pivot,[(x,20) for x in holes])
-        pad = box(start,edge(40,47),5,holes[-1]+12-start,7,29)
-        for x in holes:
-            pad = drill(pad,4.5,(x,-60,20),Y,120)
-        add(group,name+"Shim"+suffix,pad,dark)
-        add(group,name+"Axle"+suffix,Part.makeCylinder(5,15,V(pivot.x,edge(40,55),pivot.z),Y),gold)
-    ear(leg,"Heel",[(144,36),(183,5),(234,5),(234,35),(175,64),(144,64)],
-        40,46,root,[(192,20),(220,20)])
-    ear(strut,"Knee",[(322,102),(377,47),(446,36),(446,64),(402,68),(344,126)],
-        40,46,toe,[(345,97),(372,70)])
-print("Stock",diag.optimalBoundingBox(), "wheel",wheel.optimalBoundingBox())
+def pivot(pt,first,second):
+    # FATH 093G40AN simplified external geometry, independent cheeks, joint axis Y.
+    items = [Part.makeCylinder(17,40,pt-Y*20,Y)]
+    for a in (first,second):
+        flange = drill(box(22,-20,-20,8,40,40),4.25,(21,0,0),X,10)
+        items.append(shift(turn(flange,Y,-a),*pt))
+        for y in ((-19,13) if a==first else (-11,5)):
+            web = box(0,y,-15,22,6,30).cut(Part.makeCylinder(17,42,V(0,-21,0),Y))
+            items.append(shift(turn(web,Y,-a),*pt))
+    return Part.makeCompound(items)
 
-def pose(group,opening,lift):
-    out = {}
-    for key,(s,c) in group.items():
-        if group is strut and opening:
-            s = turn(s,Y,opening,toe)
-        if lift:
-            s = turn(s,Y,-lift,root)
-        out[key] = (s,c)
+def pair(group,label,pt,a,b):
+    for y,suffix in [(-20,"L"),(20,"R")]:
+        group[label+suffix] = (pivot(pt+V(0,y,0),a,b),blue)
+
+def pin(z):
+    s = Part.makeCylinder(5,168,V(-84,0,z),X)
+    return s.fuse(Part.makeCylinder(8,6,V(84,0,z),X))
+
+mast = section(80,1100)
+# Offset cross-pin heights prevent the two axes intersecting.
+for z in (515,535):
+    mast = drill(mast,5.1,(-41,0,z),X,82)
+    mast = turn(mast,Z,90)
+
+core = {"Mast":(mast,silver),"CenterQM":(wheel,dark),"CenterShoe":(shoe,blue)}
+fixed = {"Stub":(rail(40,140),silver),"RootAngle":(angle(),blue),
+         "CrownAngle":(shift(turn(angle(),X,180),0,0,1140),blue)}
+leg = {"Rail":(rail(200,radius+40),silver),"OuterQM":(shift(wheel,radius),dark),
+       "CasterShoe":(shift(shoe,radius),blue)}
+diagonal = rail(30,span-30)
+from math import degrees, atan2
+def triangle(lift):
+    rotation = App.Rotation(Y,-lift)
+    foot = root + rotation.multVec(toe-root)
+    dx = foot.x-110
+    head = V(110,0,foot.z+sqrt(span**2-dx**2))
+    beta = degrees(atan2(head.z-foot.z,dx))
+    assert max(lift,beta,abs(90-lift-beta))<=96
+    return foot,head,beta
+
+def moving(lift,index):
+    foot,head,beta = triangle(lift)
+    out = {name:(turn(s,Y,-lift,root),c) for name,(s,c) in leg.items()}
+    slide = shift(turn(section(40,200),Z,90),60,0,head.z-100)
+    slide = drill(slide,5.1,(39,0,head.z+45+20*(index%2)),X,42)
+    for y in (-20,20):
+        for dz in (-80,80):
+            slide = drill(slide,4.5,(39,y,head.z+dz),X,42)
+            slide = drill(slide,8,(49,y,head.z+dz),X,32)
+    out["Slider"] = (slide,green)
+    out["Brace"] = (shift(turn(shift(diagonal,0,0,-20),Y,beta),*head),silver)
+    pair(out,"Root",root,180,lift)
+    pair(out,"Head",head,180,-beta)
+    pair(out,"Toe",foot,lift-90,180-beta)
     return out
 
 def clash(a,b,same=False):
@@ -156,40 +149,37 @@ def clash(a,b,same=False):
                 hits.append((n,m,round(vol,3)))
     if hits:
         raise ValueError(f'Interference in mm³ {hits}')
+    if hits:
+        raise ValueError(f"Interference in mm³ {hits}")
     return hits
 
-def test(step=3):
-    assert 135 % step == 0 and 90 % step == 0
-    # Substitute filled section envelopes during the motion test.
-    saved = [g.copy() for g in (fixed,leg,strut,core)]
-    try:
-        fixed["Stub"] = (box(40,-40,0,120,80,40),silver)
-        leg["Rail"] = (box(160,-40,0,284,80,40),silver)
-        core["Mast"] = (box(-40,-40,0,80,80,1100),silver)
-        for g,key,x in [(core,"CenterQM",0),(leg,"OuterQM",radius)]:
-            g[key] = (Part.makeCylinder(54,71,V(x,0,-81)),dark)
-        m = 470-40*sqrt(2)
-        strut["Brace"] = (plate([(60,m-60),(m-40,40),(430,40),(60,410)],-40,80),silver)
-        del strut["Bush"]
-        sweep(step)
-    finally:
-        for g,old in zip((fixed,leg,strut,core),saved):
-            g.update(old)
 
-def sweep(step):
-    static = {**fixed,**core,"Plate":(doc.MountingPlate.Shape,silver)}
-    arm = {**fixed,**leg,**strut}
-    print("deployed",clash(arm,arm,True),clash(arm,core),clash(core,core,True))
-    print("adjacent",clash(arm,{n:(turn(s,Z,90),c) for n,(s,c) in arm.items()}))
-    for a in range(step,136,step):
-        clash(pose(strut,a,0),{**leg,**static})
-
-    for a in range(step,91,step):
-        moving = {**pose(leg,0,a),**pose(strut,135,a)}
-        clash(moving,static)
-
-    print("folded",clash(moving,moving,True),clash(moving,{n:(turn(s,Z,90),c) for n,(s,c) in moving.items()}))
-    print("limits",Part.makeCompound([s for s,c in moving.values()]).optimalBoundingBox())
+def test():
+    # Rigid-member clearance with filled profile envelopes and full swivel clearance.
+    static = {"Mast":(box(-40,-40,0,80,80,1100),silver),"Plate":(doc.MountingPlate.Shape,silver),
+              "Stub":(box(40,-40,0,100,80,40),silver),"Angles":(angle(),blue),
+              "Crown":fixed["CrownAngle"],"Center":(Part.makeCylinder(54,71,V(0,0,-81)),dark)}
+    pins = {"PinX":(pin(515),gold),"PinY":(turn(pin(535),Z,90),gold)}
+    clash(pins,core)
+    min_gap = 1e6
+    for a in range(91):
+        foot,head,beta = triangle(a)
+        arm = {"Rail":(turn(box(200,-40,0,radius-160,80,40),Y,-a,root),silver),
+               "QM":(turn(Part.makeCylinder(54,71,V(radius,0,-81)),Y,-a,root),dark),
+               "Shoe":(turn(box(radius-40,-40,-10,80,80,10),Y,-a,root),blue),
+               "Slider":(box(40,-40,head.z-100,40,80,200),green),
+               "Brace":(shift(turn(box(30,-40,-20,span-60,80,40),Y,beta),*head),silver)}
+        assert not clash(arm,arm,True) and not clash(arm,static)
+        min_gap = min(min_gap,arm["Brace"][0].distToShape(arm["Rail"][0])[0])
+    for a in (0,90):
+        group = {**fixed,**moving(a,0)}
+        if not a:
+            clash(pins,group)
+            clash(pins,{k:(turn(s,Z,90),c) for k,(s,c) in moving(0,1).items()})
+        assert not clash(group,group,True) and not clash(group,core)
+        assert not clash(group,{k:(turn(s,Z,90),c) for k,(s,c) in group.items()})
+        print("RESULT",a,triangle(a),len(group))
+    print("RESULT minimum brace-rail gap",min_gap)
 
 def build():
     doc.openTransaction("Update folding pedestal")
@@ -209,7 +199,7 @@ def build():
                 ref.Visibility = False
         for packed in (False,True):
             parent = doc.addObject("App::Part","Packed" if packed else "Deployed")
-            parent.Label = "02   Transport | support externally" if packed else "01   Operating geometry | prototype"
+            parent.Label = "02   Transport | support externally" if packed else "01   Wide stance | unqualified prototype"
             def makegroup(name):
                 sub = doc.addObject("App::Part",name)
                 parent.addObject(sub)
@@ -225,6 +215,8 @@ def build():
                     o.ViewObject.DisplayMode = "Shaded" if "QM" in n else "Flat Lines"
             center = makegroup("Spine")
             populate(center,core)
+            if not packed:
+                populate(center,{"PinX":(pin(515),gold),"PinY":(turn(pin(535),Z,90),gold)})
             top = doc.addObject("App::Link","RobotPlate")
             top.LinkedObject = doc.MountingPlate.LinkedObject
             top.LinkPlacement = doc.MountingPlate.Placement
@@ -232,10 +224,7 @@ def build():
             for i,axis in enumerate(("East","North","West","South")):
                 sub = makegroup(axis)
                 populate(sub,fixed)
-                populate(sub,pose(leg,0,90) if packed else leg)
-                populate(sub,pose(strut,135,90) if packed else strut)
-                if not packed:
-                    populate(sub,lock)
+                populate(sub,moving(90 if packed else 0,i))
                 sub.Placement = App.Placement(V(),App.Rotation(Z,90*i))
             doc.recompute()
             print(parent.Name,parent.Shape.BoundBox,len(parent.Shape.Solids))
