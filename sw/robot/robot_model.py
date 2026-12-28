@@ -34,7 +34,7 @@ CLEARANCE = 0.02
 # The upper arm passes the plate's edge closely in the low position of most motions.
 # 5 mm: a motion aborts when a joint is 1.5 degrees off its path, which is 5 mm here.
 PLATE_CLEARANCE = 0.005
-MOUNT_CLEARANCE = CLEARANCE + 0.015  # its size is not measured yet
+MOUNT_CLEARANCE = CLEARANCE  # from hw/camera_mount_assembly.FCStd (photobot repository)
 _TILTS = np.pi / 2 * np.array([0, 1, 0, 0, 1, -1])  # about x, each joint frame
 _TILT_ROTATIONS = Rotation.from_euler("x", _TILTS[:, None]).as_matrix()
 

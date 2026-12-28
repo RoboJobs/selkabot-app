@@ -14,6 +14,6 @@ tools:
   1: [-282, -282, -40, 90, 0, -45]
 joint_limits_deg: [[-175, 175], [-265, 85], [-160, 160], [-265, 85], [-175, 175], [-175, 175]]
 # The pedestal, the floor and the camera mount in the robot description (pedestal.xacro,
-# camera_mount.xacro). false blocks the real robot: the camera mount is a placeholder
-# and the floor height is approximate. Set it to true after checking all of it.
+# camera_mount.xacro). false blocks the real robot: the floor height is approximate and
+# the mount's length is assumed. Set it to true after checking all of it.
 surroundings_measured: false

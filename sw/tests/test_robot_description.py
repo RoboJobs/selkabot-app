@@ -17,7 +17,8 @@ from sw.robot.robot_model import (
 )
 
 MODEL = RobotModel.load("fr5_v5")
-CAD_LINKS = [f"pedestal_{part}" for part in ("frame", "covers", "control_box", "plate")]
+PEDESTAL = [f"pedestal_{part}" for part in ("frame", "covers", "control_box", "plate")]
+CAD_LINKS = [*PEDESTAL, "camera_mount", "camera_body"]
 BOX_LINKS = [name for name in CAD_LINKS if name != "pedestal_covers"]
 
 
@@ -89,22 +90,35 @@ def test_the_robot_stands_on_the_plate():
     assert frame + joints["floor_fixed"][2] == pytest.approx(-1.18)
 
 
+def test_the_camera_frame_is_at_the_front_of_the_gopro():
+    joints = {
+        j.get("name"): j for j in ElementTree.fromstring(MODEL.urdf).findall("joint")
+    }
+
+    def pose(name):
+        origin = joints[name].find("origin")
+        turn = Rotation.from_euler("xyz", _vector(origin.get("rpy"))).as_matrix()
+        return turn, _vector(origin.get("xyz"))
+
+    mount_turn, mount_at = pose("camera_mount_fixed")  # both from the flange
+    _, camera_at = pose("camera_fixed")
+    in_mount = (camera_at - mount_at) @ mount_turn
+    ((_, size, center, _),) = _boxes(_links(MODEL.urdf)["camera_body"])
+    front = center + [size[0] / 2, 0, 0]
+    assert np.abs(in_mount - front).max() < 0.002  # the lens: 400 mm out, 40 mm down
+
+
 def test_the_checked_boxes_are_larger_by_the_clearance():
     true, checked = _links(MODEL.urdf), _links(MODEL.checked_urdf)
     assert list(true) == list(checked)
-    wanted = {"camera_mount": MOUNT_CLEARANCE}
-    for name in ("pedestal_frame", "pedestal_control_box", "floor", "camera_mount"):
+    wanted = {"camera_mount": MOUNT_CLEARANCE, "camera_body": MOUNT_CLEARANCE}
+    for name in ("pedestal_frame", "pedestal_control_box", "floor", *CAD_LINKS[-2:]):
         grow = 2 * wanted.get(name, CLEARANCE)
         pairs = list(zip(_boxes(true[name]), _boxes(checked[name]), strict=True))
         assert pairs
         for (_, size, position, _), (_, larger, same, _) in pairs:
             assert larger == pytest.approx(size + grow)
             assert same == pytest.approx(position)
-    radius = [
-        float(u["camera_body"].find("collision/geometry/sphere").get("radius"))
-        for u in (true, checked)
-    ]
-    assert radius[1] - radius[0] == pytest.approx(MOUNT_CLEARANCE)
 
 
 def test_the_checked_plate_is_everything_within_its_clearance():
@@ -208,7 +222,8 @@ def test_every_moving_part_is_checked_against_the_pedestal():
     assert frozenset(("base_link", "pedestal_plate")) in skipped
     assert frozenset(("link6", "camera_mount")) in skipped
     moving = [f"link{i}" for i in range(1, 7)] + ["camera_mount", "camera_body"]
-    for part in (*CAD_LINKS, "floor"):
+    for part in (*PEDESTAL, "floor"):
         assert not [m for m in moving if frozenset((m, part)) in skipped]
     for i in range(1, 6):
         assert frozenset((f"link{i}", "camera_mount")) not in skipped
+        assert frozenset((f"link{i}", "camera_body")) not in skipped

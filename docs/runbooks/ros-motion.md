@@ -100,7 +100,7 @@ ros2_control and RViz load.
 | `fr5_arm.xacro`, `fr5_v5.yaml`, `fr5_v6_sim.yaml` | the arm, and the dimensions of each one |
 | `pedestal.xacro`, `pedestal_*.stl` | frame, covers, control box, plate and floor: CAD meshes to look at, boxes for collisions |
 | `pedestal_covers_hull*.obj` | the covers for collisions: the convex hull of their CAD mesh, and the same larger by `CLEARANCE` |
-| `camera_mount.xacro` | the mount and the camera (placeholders) |
+| `camera_mount.xacro`, `camera_mount.stl`, `camera_gopro.stl` | the L profile and the GoPro: CAD meshes to look at, boxes for collisions |
 
 To get a plain URDF for another tool, in that folder:
 `xacro photobot.urdf.xacro meshes:=file://$PWD > photobot.urdf`.
@@ -127,8 +127,9 @@ STL per link in millimetres and in the CAD's own frame, correct the boxes in
   repeats a motion by itself.
 - `ServoMoveStart failed: 14` at startup means that the controller still holds an
   earlier fault.
-- "link3 and mount" in a refusal means that the arm comes too close to the modelled
-  camera mount. The mount's size is a placeholder: measure it, do not shrink it.
+- "camera_mount and link3" in a refusal means that the arm comes within 20 mm of the
+  camera mount. At its closest, in `br2tl_port`, the mount passes link3 at 20 to 23 mm.
+  Do not shrink the clearance to make a motion pass.
 
 ## Before the real robot
 
@@ -137,8 +138,11 @@ STL per link in millimetres and in the CAD's own frame, correct the boxes in
 2. **Check the surroundings** in the robot description, `sw/robot/models/` (see
    below), and compare them with the studio in `motionctl ros view`. Then set
    `surroundings_measured: true` in `fr5_v5.yaml`.
-   - Camera mount and camera: still placeholders, to be measured. They are why
-     `br2tl_port` and `updownup_br2tl_port` are refused today.
+   - Camera mount: from `hw/camera_mount_assembly.FCStd` in the photobot repository,
+     an L profile 35 x 35 x 3 mm, the flange centre 40.75 mm from its end, the lens
+     400 mm out and 40 mm below the flange face. Check the profile's length (441 mm
+     assumed: it ends at the lens) and that its upright side points away from the
+     robot. The GoPro's buckle is not modelled.
    - Plate: in the low position (the end of `up_down_port`) the upper arm should be
      about 7 mm from its edge (the check asks for 5 mm). Move there slowly and measure. If it is clearly less,
      correct the model first. Brackets that stick out past the plate are not modelled.
