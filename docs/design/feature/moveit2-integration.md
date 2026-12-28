@@ -1,4 +1,4 @@
-# FR5 folding pedestal, revision 4
+# FR5 folding pedestal, revision 5
 
 Branch `feature/moveit2-integration` · 28 December 2026 · geometry prototype
 
@@ -10,12 +10,22 @@ The first concept is preserved in `a157f67`.
 | Operating pose | Transport pose |
 | --- | --- |
 | ![Four radial arms, fixed upper sockets](pedestal-deployed.png) | ![Arms folded against the mast](pedestal-packed.png) |
-| 1,100 mm wheel pitch, 1,180 mm rail span | 692 mm across, 1,191 mm high including wheels |
+| 1,100 mm wheel pitch, 1,180 mm rail span | 612 mm across, 1,191 mm high including wheels |
 
 ## Retrofit decision
 
-Revision 3 is on the remote at `0ecea53`. This revision removes its 16
-FATH joints and four welded sockets. Build from Korean stock extrusions,
+Revision 5 replaces the 80 × 80 seats in `26d5533` with 40 × 80 stock.
+Each block projects 40 from the mast and keeps an 80-wide brace face.
+Both pivot axes move inward by 40. The root is at (205, 20), the toe
+at (420, 80) and the release at (100, 400) in radial and Z coordinates.
+The diagonal translates without recutting. Folded width drops from
+692 to 612. The deployed wheel centers stay at radius 550.
+
+This is a revision to the **pre-cut** plan. A rail already cut to 365
+in revision 4 is too short. Four replacement lengths of 405 plus
+kerf could consume the remaining budget. Confirm available stock first.
+
+The design retains the commercial parts approach. Build from Korean stock extrusions,
 angle and flat brackets, partial-thread bolts, tubes and removable
 clevis pins. This is a **cut-and-drill retrofit**. The plates need
 reaming and the stock needs machining. No cast-to-order or welded parts.
@@ -25,31 +35,32 @@ No supplier has rated this assembly for robot service.
 
 | Cost for one conversion | KRW |
 | --- | ---: |
-| Priced parts including profile stock and tax allowance | 214,656 |
-| Other stock, hardware and retention allowances | 219,000 |
+| Priced parts including profile stock and tax allowance | 199,223 |
+| Other stock, hardware and retention allowances | 228,600 |
 | Shipping allowance | 40,000 |
 | Batch machining allowance | 180,000 |
 | Assembly at 5 hours × ₩40,000 | 200,000 |
 | Reserve | 100,000 |
-| **Total** | **953,656** |
+| **Total** | **947,823** |
 
-This leaves **₩46,344** below ₩1M after reserve. Keep the reserve and
-require machining plus assembly below ₩426,344 if the other lines hold.
-Tax-inclusive listings are used where available. Confirm tax, freight,
+This leaves **₩52,177** below ₩1M after reserve. Keep the reserve and
+require machining plus assembly below ₩432,177 if the other lines hold.
+Seat stock saves ₩10,857 before allowing an extra ₩5,024 for hardware.
+The batch price must cover the eight edge trims. Tax-inclusive listings are used where available. Confirm tax, freight,
 minimum cuts and stock at checkout. Excludes robot, controller, cradle,
 test equipment and qualification. No purchase orders or firm shop quotes.
 
 Reuse the existing 1100 mast, robot plate, five QM4050F and the eight
 4080 members. Before ordering, verify the old bore locations, slot
 pitch, remaining sound length and alignment. Each straight 600 must
-yield 182 + 365 plus kerf. Each diagonal needs a sound 520.83 long
+yield 142 + 405 plus kerf. Each diagonal needs a sound 520.83 long
 point, including its end allowance. Keep at least one good 45° mitre.
 If a blank fails inspection, [Ajin 4080](https://e-ajin.com/product/4080%EC%A4%91%EB%9F%89100mm/38/)
 at ₩3,790 per 100 mm adds about ₩25,014 per 600 including a 10%
-allowance. Two replacements already consume the headroom. Buying
+allowance. Three replacements consume the headroom. Buying
 all stock new adds about ₩200,112 for eight 600 blanks, ₩62,920 for
 the mast and ₩64,350 for [five casters](https://www.imarket.co.kr/mobile/p/1038597715)
-before a new plate. A new build would exceed ₩1.28M on this basis.
+before a new plate. A new build would exceed ₩1.27M on this basis.
 
 ## Why a short radius can work
 
@@ -74,39 +85,39 @@ It does not establish shot playback speed. No changes to execution or ROS.
 
 | Motion | Peak TCP m/s | Fastest joint °/s | Required R, 1 kg | Required R, 3 kg |
 | --- | ---: | ---: | ---: | ---: |
-| br2tl_land | 2.14 | 155 | 368 | 448 |
-| br2tl_port | 2.05 | 170 | 403 | 485 |
-| up_down_land | 1.68 | 155 | 259 | 309 |
-| up_down_port | 1.83 | 120 | 333 | 382 |
-| updownup_br2tl_port | 2.23 | 224 | 488 | 571 |
-| updownup_land | 1.68 | 155 | 259 | 309 |
-| updownup_port | 1.83 | 120 | 333 | 382 |
+| br2tl_land | 2.14 | 155 | 378 | 459 |
+| br2tl_port | 2.05 | 170 | 413 | 497 |
+| up_down_land | 1.68 | 155 | 266 | 316 |
+| up_down_port | 1.83 | 120 | 342 | 392 |
+| updownup_br2tl_port | 2.23 | 224 | 501 | 585 |
+| updownup_land | 1.68 | 155 | 266 | 316 |
+| updownup_port | 1.83 | 120 | 342 | 392 |
 
-Radii are mm with a 34 kg stand and 20 ms derivative half-window.
+Radii are mm with a 32.6 kg stand and 20 ms derivative half-window.
 Column maxima can occur at different times. Across all seven motions,
 the effect of stretching the entire time history uniformly is as follows.
 
 | Fraction of file speed | Worst R, 1 / 3 kg | Minimum required capacity of most loaded pad, 1 / 3 kg |
 | --- | ---: | ---: |
-| Static gravity only | 210 / 258 mm | 153 / 201 N |
-| 50% | 255 / 311 mm | 184 / 238 N |
-| 75% | 316 / 383 mm | 223 / 285 N |
-| 90% | 395 / 460 mm | 285 / 339 N |
-| 100% | 488 / 571 mm | 357 / 427 N |
+| Static gravity only | 215 / 265 mm | 153 / 201 N |
+| 50% | 261 / 319 mm | 184 / 238 N |
+| 75% | 324 / 393 mm | 223 / 285 N |
+| 90% | 406 / 472 mm | 285 / 339 N |
+| 100% | 501 / 585 mm | 357 / 427 N |
 
-At 3.164 s in the combined portrait shot the 3 kg model needs 571 mm
-for equilibrium. It exceeds 550 for 50 ms. The peak support demand
-corresponds to about 319 N·m summed absolute floor moment at 558 N.
+At 3.164 s in the combined portrait shot the 3 kg model needs 585 mm
+for equilibrium. It exceeds 550 for 64 ms. The peak support demand
+corresponds to about 319 N·m summed absolute floor moment at 544 N.
 The gravity contribution alone is 45 N·m at that instant. Signed vector
 addition matters. Acceleration of the links high above the floor drives
 the excursion. A short loss of contact does not predict a visible overturn.
 Rocking, joint settling or a loose foot could all make noise. None can
 be identified from the sound alone.
 
-A 40 ms derivative half-window gives 483 / 564 mm and 42 ms outside
+A 40 ms derivative half-window gives 496 / 578 mm and 60 ms outside
 at 3 kg. A 28 kg stand gives 549 / 638 mm. Adding 5 kg centered low
-to the nominal stand gives 447 / 525 mm but increases vertical loads.
-A doubled-inertia sensitivity case gives 998 / 1170 mm. It does not
+to the nominal stand gives 458 / 537 mm but increases vertical loads.
+A doubled-inertia sensitivity case gives 1025 / 1201 mm. It does not
 simulate a real stop. No row constitutes a safe speed setting.
 
 **Pad load can govern before tipping.** Opposing reactions must differ
@@ -121,11 +132,13 @@ Loading the center more can unload a perimeter foot.
 
 ## Commercial parts and load transfer
 
-1. **Fixed seat.** Buy 700 mm of [Ajin heavy 8080](https://e-ajin.com/front/php/category.php?cate_no=24&sort_method=4)
+1. **Fixed seat.** Buy 700 mm of [Ajin heavy 4080](https://e-ajin.com/product/4080%EC%A4%91%EB%9F%89100mm/38/)
    and cut four 160 blocks. Attach each between two pairs of
    [DC40 angles](https://e-ajin.com/front/php/category.php?cate_no=36)
    and bridge opposing blocks through the mast with sleeved rods at
-   Z465 and Z335. The mast and seats take bearing through Ø16 tubes.
+   Z465 and Z335. Cut the tubes to 160 and tie rods to 190.
+   Align angle fixings with the end bores at radius 60 and verify
+   insert fit and thread engagement. The mast and seats take bearing through Ø16 tubes.
    Verify fit, seat width, remaining webs and face contact. The tube
    ends must not hold faces apart. The top angle pair also bears
    against upward movement. The CAD shows each angle pair as one
@@ -134,7 +147,14 @@ Loading the center more can unload a perimeter foot.
 2. **Release.** Two [DSB 75105-8 T plates](https://www.devicemart.co.kr/goods/view?no=31568)
    on each seat flank the mitred brace. [Drawing](https://www.devicemart.co.kr/data/editor/goods/1/2011/10/31568_15794786290133.png)
    shows 4 thick, 35 wide, 90 × 70, 65 between mounts and 40 to
-   the tab hole. Open just the tab bore to suit the measured Ø10 pin.
+   the tab hole. Open the tab bore to suit the measured Ø10 pin.
+   **Trim 8 mm along the mast-side edge of each T plate** to clear
+   the adjoining face. The original strip would intersect its neighbor.
+   The remaining edge distance to the hole center is 9.5 mm, leaving
+   only 5 mm of ligament. Check tear-out and deburr the cut edge.
+   Replace the 16 seat T-bolts with [M8 button screws](https://kr.misumi-ec.com/pdf/fa/2018/p2_225_002_p2_227_001.pdf)
+   and matching slot nuts. Allow at most 4.5 mm head projection and
+   Ø16 diameter. Check access, reduced head capacity and slot fit.
    [Nasa Korea 4135](https://www.nasakorea.co.kr/goods/goods_view.php?goodsNo=4135)
    lists SUS304 10×100 for ₩6,340 + ₩11,090. Its
    [drawing](https://cdn-saas-web-116-52.cdn-nhncommerce.com/nasakotr1901_godomall_com/data/editor/goods/1dd7b97773e9b145.jpg)
@@ -147,7 +167,7 @@ Loading the center more can unload a perimeter foot.
    assumes 90 × 90 × 4 and 25 + 35 hole spacing. Use two mounts per
    root cheek, three per toe. Set their 0.5 setback with packing.
    [DBST 8](https://www.devicemart.co.kr/goods/view?no=31585) is
-   a price reference for 56 mounting sets. Verify 25 spacing accepts
+   a price reference for 40 mounting sets. Verify 25 spacing accepts
    adjacent T-heads and the actual slot. Do not substitute incompatible
    slot nuts. Use [partial-thread M10 bolts](https://sunjinbolt.com/product/%EA%B3%A0%EC%9E%A5%EB%A0%A5cr%EC%9C%A1%EA%B0%81%EB%B3%BC%ED%8A%B8-m10/45/)
    with verified smooth shank spanning both cheeks, thrust washers,
@@ -162,10 +182,10 @@ Loading the center more can unload a perimeter foot.
    from 10 plate. Use 40 square flush M8 and 42 square tapped M6 rotated
    45° for the caster. Reuse original adapters only if fully compatible.
 
-The vertical mitre bears directly on the 8080 block. FreeCAD measured
+The vertical mitre bears directly on the 4080 block. FreeCAD measured
 2,216 mm² of brace end material and about 1,835 mm² overlapping the
 slotted seat in a 0.01 mm virtual indentation. At 500 N wheel load the
-nominal horizontal contact pressure is 0.30 MPa if uniformly seated.
+nominal horizontal contact pressure is 0.34 MPa if uniformly seated.
 Use marking blue and permanent shims to verify real contact. The
 vertical component and reversal still load the pin, plates, fasteners
 and slot lips. Clearance permits some yaw play. This is **not** a
@@ -192,18 +212,18 @@ mitre and hinges. Secure the brace to the rail and strap the rail upright
 before releasing another arm. Reverse to deploy, seat each face and check
 positive pin retention. Check all feet before removing the support.
 
-Start the brace swing **12° before raising the rail**. The previous
-simultaneous motion interfered with a tie rod in the new layout. For
+Start the brace swing **12° before raising the rail**. This keeps the
+brace clear of the tie rod. For
 each degree of rail lift add 123/90° of relative brace swing, ending at
 135°. This describes a possible path, not a synchronizing mechanism.
-The wheel envelope temporarily reaches 619 mm radius. The most elevated
+The wheel envelope temporarily reaches 617 mm radius. The most elevated
 brace corner reaches Z744. Two people should trial this in a fixture.
 Allow hand space, restrict access and prevent the rail falling.
 
 ![Separate swing and lift](pedestal-fold.png)
 
 For separate movements swing the brace out to horizontal and support
-it while raising the rail. It reaches about 961 mm radius before lifting.
+it while raising the rail. It reaches about 921 mm radius before lifting.
 Use a restraint between brace and rail. There is no built-in latch.
 Both sequences require a stable cradle, never the center caster alone.
 
@@ -241,8 +261,9 @@ assembly retained. Export only Deployed if updating ROS separately.
   link masses totaling 20.91 kg and local centers. Repository V5 nominal
   d4 is 130 vs manual 102 mm. Maximum recorded TCP position difference
   was 2.096 mm. Use payload at TCP, symmetric base and centered wheel
-  pads. Stand budget about 8 kg 8080, 12.5 kg 4080, 2 kg wheels
-  and 11.5 kg plates, ties and hardware. Weigh it.
+  pads. The 32.6 kg stand estimate starts at 34 kg and
+  subtracts about 1 kg of extrusion (0.64 m × 1.57 kg/m), 0.23 kg
+  of steel tie hardware and 0.18 kg of T-plate edges. Weigh it.
 - Combine each link's gravity and central-difference acceleration into
   forces and moments about the plate and floor. Uniform speed changes
   multiply inertial terms by speed fraction squared. Zero window denotes
@@ -257,13 +278,13 @@ assembly retained. Export only Deployed if updating ROS separately.
   ranges to equivalent 10 MPa cycles using assumed slope 3. No fatigue
   life without actual detail curves, duty cycles and local strain data.
 - For 500 N vertical wheel reaction the ideal 45° brace components are
-  500 × 305/275 = 555 N each. Resultant 784 N gives 5 MPa nominal
-  double shear on a solid Ø10 pin, and 9.8 MPa bearing on two 4 mm
-  cheeks. A central point load over 85 mm gives **170 MPa bending**
-  vs 90 MPa if spread over 80 mm. The pin's actual yield, notch,
+  500 × 345/275 = 627 N each. Resultant 887 N gives 5.65 MPa nominal
+  double shear on a solid Ø10 pin, and 11.1 MPa bearing on two 4 mm
+  cheeks. A central point load over 85 mm gives **192 MPa bending**
+  vs 102 MPa if spread over 80 mm. The pin's actual yield, notch,
   wear, clearance and cycle ratings matter more than simple shear.
-  The 90 mm overhang gives 4.55 MPa nominal rail bending. A gross
-  35 × 4 tab taking 65% of the horizontal component gives 17.7 MPa
+  The 130 mm overhang gives 6.57 MPa nominal rail bending. A gross
+  35 × 4 tab taking 65% of the horizontal component gives 20 MPa
   in-plane bending at a 40 mm lever. Check local holes, fillets,
   out-of-plane loading, prying, bearing and slot tear-out separately.
 - [Preload sensitivity](https://standards.nasa.gov/system/files/tmp/2025%20-01-05%20NASA-STD-5020B%20Final%20-Revalidated.pdf)
@@ -271,7 +292,7 @@ assembly retained. Export only Deployed if updating ROS separately.
   6–10 kN per screw. With 65% retained, μ = 0.2 and 65/35 toe sharing,
   friction at minimum assumed preload is 780 N per fixing. The
   absolute sum of moment contributions about a toe cheek's three
-  mounting screws is bounded by 31.85 N·m at 500 N. Unequal sharing
+  mounting screws is bounded by 36.02 N·m at 500 N. Unequal sharing
   and slip under yaw still need fixture measurements. This is not a
   tightening recommendation. The DSB plates are commercial static
   connectors repurposed as cheeks, without verified dynamic ratings.

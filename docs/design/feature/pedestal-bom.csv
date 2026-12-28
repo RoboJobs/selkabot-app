@@ -1,15 +1,16 @@
 item,qty,unit_krw,basis,source
 Existing mast plate and casters,1,0,reuse,existing 8080 1100 and 180x170x10 and 5 QM4050F
 Existing 4080 rails and braces,8,0,reuse,require usable 550 straight and 521 long point per arm
-8080 seat blanks per 100 mm,7,5720,list plus 10pct allowance,https://e-ajin.com/front/php/category.php?cate_no=24&sort_method=4
+4080 seat blanks per 100 mm,7,4169,list plus 10pct allowance,https://e-ajin.com/product/4080%EC%A4%91%EB%9F%89100mm/38/
 DSB 105105-8 L,16,2090,listed incl VAT,https://www.devicemart.co.kr/goods/view?no=31569
 DSB 75105-8 T,8,2090,listed incl VAT,https://www.devicemart.co.kr/goods/view?no=31568
-DBST 8 mounting sets,56,286,listed incl VAT,https://www.devicemart.co.kr/goods/view?no=31585
+M8 button screw and slot nut for seat,16,600,allowance,head max 4.5 high x 16 diameter
+DBST 8 mounting sets,40,286,listed incl VAT,https://www.devicemart.co.kr/goods/view?no=31585
 Clevis pin 10x100,4,17430,list 6340 plus 11090,https://www.nasakorea.co.kr/goods/goods_view.php?goodsNo=4135
 DC40 with hardware,32,1210,list plus 10pct allowance,https://e-ajin.com/front/php/category.php?cate_no=36
 M10 partial thread axles with spacers and locknuts,8,4000,allowance,verify 94 mm minimum smooth length
 Sleeves cut from 16 OD tube,12,4000,allowance,verify fit and wear
-M10 rods and crush tubes,2,12000,allowance,270 mm cut rod and 240 mm tube
+M10 rods and crush tubes,2,12000,allowance,190 mm cut rod and 160 mm tube
 Retention and straps,4,5000,allowance,R clip plus tether and strap
 10 mm stock sheet blanks,1,60000,allowance,276 square and four 80 squares
 Miscellaneous hardware,1,35000,allowance,shims and hub screws and washers

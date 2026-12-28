@@ -21,7 +21,7 @@ links = [
 tcp = V(-282,-282,-40)
 height = 1.191
 radius = 0.550
-base = 34.0  # rounded budget, replace with measured stand kg (no robot)
+base = 32.6  # rounded budget, replace with measured stand kg (no robot)
 def positions(q):
     frame = App.Placement()
     out = []
@@ -160,10 +160,10 @@ for mass in (1,3):
         group = [r for r in rows if r['payload_kg']==mass and r['half_window_ms']==ms]
         print(mass,max(group,key=lambda r:r["required_radius_mm"]))
 
-# Revision 4. Lengths in mm. Full resultant through each toe pin.
+# Revision 5. Lengths in mm. Full resultant through each toe pin.
 for R in (343,500):
-    L = 1000*radius-460
-    component = R*(1000*radius-245)/(460-245+80-20)
+    L = 1000*radius-420
+    component = R*(1000*radius-205)/(420-205+80-20)
     diagonal = component*math.sqrt(2)
     print("RESULT pad, component, brace, rail MPa",R,component,diagonal,R*L*20/198000)
     print("RESULT pin shear, ear bearing, point bending, nominal distributed bending MPa",
