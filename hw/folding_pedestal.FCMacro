@@ -10,8 +10,8 @@ X, Y, Z = V(1,0,0), V(0,1,0), V(0,0,1)
 silver, blue, dark = (0.79,0.83,0.88), (0.15,0.38,0.53), (0.17,0.21,0.26)
 gold, green = (0.97,0.55,0.12), (0.19,0.58,0.50)
 radius = 550  # wheel axis, mm
-root = V(185,0,20)
-toe = V(510,0,70)
+root = V(245,0,20)
+toe = V(460,0,80)
 wheel = Part.read(str(folder / "QM4050F.STEP"))
 wheel.rotate(V(), X, 90)
 wheel.translate(V(0,0,-81))
@@ -75,37 +75,20 @@ for i in (-20,20):
 for i in range(4):
     shoe = turn(drill(shoe,3,(21*sqrt(2),0,-11),Z,12),Z,90)
 
-def pivot(pt,first,second):
-    # FATH 093G40AN simplified external geometry, independent cheeks, joint axis Y.
-    items = [Part.makeCylinder(17,40,pt-Y*20,Y)]
-    for a in (first,second):
-        flange = drill(box(22,-20,-20,8,40,40),4.25,(21,0,0),X,10)
-        items.append(shift(turn(flange,Y,-a),*pt))
-        for y in ((-19,13) if a==first else (-11,5)):
-            web = box(0,y,-15,22,6,30).cut(Part.makeCylinder(17,42,V(0,-21,0),Y))
-            items.append(shift(turn(web,Y,-a),*pt))
-    return Part.makeCompound(items)
 
-def pair(group,label,pt,a,b):
-    for y,suffix in [(-20,"L"),(20,"R")]:
-        group[label+suffix] = (pivot(pt+V(0,y,0),a,b),blue)
-
-
-# Identical fixed receivers. Two pairs of structural tubes bridge opposing seats.
-def sleeve(pt,axis,length,outer,inner):
+def tube(pt,axis,length,outer=8,inner=5.1):
     return Part.makeCylinder(outer,length,pt,axis).cut(Part.makeCylinder(inner,length,pt,axis))
 
+# Two perpendicular, staggered through-ties. The user-supplied mast stays 1100 long.
 mast = section(80,1100)
 core = {"CenterQM":(wheel,dark)}
 for k,axis in enumerate((X,Y)):
-    for j,z in enumerate((440+20*k,580+20*k)):
-        for t in (-20,20):
-            p0 = (X if k else Y)*t+Z*z-axis*46
-            mast = mast.cut(Part.makeCylinder(8,92,p0,axis))
-            label = "Tie%d%d%s"%(k,j,"A" if t<0 else "B")
-            core[label+"Tube"] = (sleeve(p0,axis,92,8,4.5),dark)
-            core[label+"Bolt"] = (Part.makeCylinder(4,120,p0-axis*14,axis),gold)
+    pt = Z*(465-130*k)-axis*120
+    mast = mast.cut(Part.makeCylinder(8.05,240,pt,axis))
+    core["TieTube"+str(k)] = (tube(pt,axis,240,8,5.5),dark)
+    core["TieRod"+str(k)] = (Part.makeCylinder(5,270,pt-axis*15,axis),gold)
 core["Mast"] = (mast,silver)
+
 hub = shoe.fuse(box(-138,-138,-10,276,276,10).cut(box(-40,-40,-10,80,80,10))).removeSplitter()
 for k in range(4):
     for r in (65,117):
@@ -114,39 +97,84 @@ for k in range(4):
             hub = hub.cut(Part.makeCone(8.5,4.5,4,V(r,t,-10)))
     hub = turn(hub,Z,90)
 core["Hub"] = (hub,blue)
-fixed = {"Stub":(rail(40,155),silver),"RootAngle":(angle(),blue),
-         "CrownAngle":(shift(turn(angle(),X,180),0,0,1140),blue)}
+
+# DeviceMart DSB 105105-8 L and 75105-8 T. Drill/ream just the axle hole.
+# Square outline conservatively replaces corner fillets. Washer setback 0.5/side.
+def cheek(kind,side):
+    y = 40.5 if side>0 else -44.5
+    if kind=="T":
+        s = box(82.5,y,355,35,4,90).fuse(box(117.5,y,382.5,35,4,35)).removeSplitter()
+        holes = [(100,367.5),(100,432.5),(140,400)]
+    else:
+        s = box(-17.5,y,-17.5,90,4,35).fuse(box(-17.5,y,17.5,35,4,55)).removeSplitter()
+        holes = [(0,0),(25,0),(60,0),(0,60)]
+        x0 = 460 if kind=="Toe" else 185
+        s = shift(s,x0,0,20)
+        holes = [(x+x0,z+20) for x,z in holes]
+    for x,z in holes:
+        pivot = (x,z) in [(245,20),(460,80),(140,400)]
+        s = drill(s,5.05 if pivot else 4.5,(x,-50,z),Y,100)
+    return s
+
+def hardware(x,z):
+    # Paired M8 mount envelopes with 0.5 mm packing under both side plates.
+    parts=[]
+    for side in (-1,1):
+        axis=Y*side
+        parts.extend([tube(V(x,40*side,z),axis,.5,10,4.5),
+                      Part.makeCylinder(4,13,V(x,31.5*side,z),axis),
+                      Part.makeCylinder(8,8,V(x,44.5*side,z),axis)])
+    return Part.makeCompound(parts)
+
 def seat(k):
-    s = box(40,-40,425,12,80,190)
-    for z in (440+20*k,580+20*k):
-        for t in (-20,20):
-            s = drill(s,8,(39,t,z),X,7)
-            s = drill(s,4.5,(45,t,z),X,8)
-    for y in (-46.5,40.5):
-        s = s.fuse(box(52,y,470,55,6,56))
-        s = s.fuse(box(48,y if y<0 else 33.5,470,4,13,56))
-    return drill(s,6.1,(82,-50,498),Y,100)
-leg = {"Rail":(rail(215,radius+40),silver),"OuterQM":(shift(wheel,radius),dark),
-       "CasterShoe":(shift(shoe,radius),blue),
-       "TravelPad":(box(550,-35,40,40,70,10),green)}
-# Vertical mitre against receiver. Bore captures the diagonal in double shear.
+    a = shift(section(80,160),80,0,320)
+    return drill(a,8.05,(39,0,465-130*k),X,82)
+
+def axle(x,z):
+    p0=V(x,-47,z)
+    return Part.makeCompound([Part.makeCylinder(5,120,p0,Y),Part.makeCylinder(9,7,p0-Y*7,Y),
+                              tube(V(x,50,z),Y,15,9,5)])
+fixed = {"Stub":(rail(40,222),silver),"RootAngle":(angle(),blue),
+         "CrownAngle":(shift(turn(angle(),X,180),0,0,1140),blue),
+         "SeatUpper":(shift(angle(),0,0,440),blue),
+         "SeatLower":(shift(turn(angle(),X,180),0,0,360),blue),
+         "RootBolt":(axle(245,20),gold)}
+def heel(s):
+    # Remove the inner top corner for a clear 90 degree rotation.
+    return s.cut(plate([(224,41),(224,28),(237,41)],-41,82))
+railbody = drill(heel(rail(225,590)),8,(245,-41,20),Y,82)
+leg = {"Rail":(railbody,silver),"OuterQM":(shift(wheel,radius),dark),
+       "CasterShoe":(shift(shoe,radius),blue),"RootBush":(tube(V(245,-40,20),Y,80),dark),
+       "ToeBolt":(axle(460,80),gold)}
+for suffix,side in [("L",-1),("R",1)]:
+    fixed["RootL"+suffix]=(cheek("Root",side),blue)
+    fixed["SeatT"+suffix]=(cheek("T",side),blue)
+    leg["ToeL"+suffix]=(cheek("Toe",side),blue)
+
+for x,z in [(100,367.5),(100,432.5),(185,20),(210,20),(460,20),(485,20),(520,20)]:
+    group = leg if x>400 else fixed
+    group["Mount%dZ%d"%(x,z)]=(hardware(x,z),dark)
+
 def trim(s):
     s = shift(turn(shift(s,0,0,-20),Y,-135),*toe)
-    return s.common(box(52,-41,40,460,82,570))
-brace = trim(rail(30,700))
-brace = drill(brace,10,(82,-41,498),Y,82)
-bush = sleeve(V(82,-40,498),Y,80,10,6.1)
-release = Part.makeCylinder(6,103,V(82,-52,498),Y).fuse(Part.makeCylinder(12,9,V(82,51,498),Y))
+    return s.common(box(120,-41,40,390,82,490))
+brace = trim(rail(-20,600))
+for i,j in [(140,400),(460,80)]:
+    brace = drill(brace,8,(i,-41,j),Y,82)
+bush = tube(V(140,-40,400),Y,80)
+lower = tube(V(460,-40,80),Y,80)
+release = Part.makeCylinder(5,100,V(140,-55.5,400),Y).fuse(Part.makeCylinder(7,2.5,V(140,44.5,400),Y))
+release = drill(release,1.6,(140,-51,393),Z,14)
+def guided(a):
+    return 12+123*a/90
+
 def pose(s,swing,lift):
     return turn(turn(s,Y,swing,toe),Y,-lift,root)
 
 def moving(swing,lift):
     out = {name:(turn(s,Y,-lift,root),c) for name,(s,c) in leg.items()}
-    out["Brace"] = (pose(brace,swing,lift),silver)
-    out["Bush"] = (pose(bush,swing,lift),dark)
-    pair(out,"Root",root,180,lift)
-    foot = root+App.Rotation(Y,-lift).multVec(toe-root)
-    pair(out,"Toe",foot,lift-90,lift+135-swing)
+    for name,s,c in [("Brace",brace,silver),("Bush",bush,dark),("ToeBush",lower,dark)]:
+        out[name]=(pose(s,swing,lift),c)
     return out
 def clash(a,b,same=False):
     hits = []
@@ -173,7 +201,9 @@ def test():
     base = {**fixed,"Seat":(seat(0),blue)}
     other = {k:(turn(s,Z,90),c) for k,(s,c) in {**fixed,"Seat":(seat(1),blue)}.items()}
     clash(core,core,True)
+    clash(base,base,True)
     clash(base,core)
+    clash(other,core)
     clash(base,other)
     for packed in [False,True]:
         a = moving(135,90) if packed else {**moving(0,0),"Pin":(release,gold)}
@@ -181,48 +211,47 @@ def test():
         clash(a,{**core,**base})
         clash(a,{k:(turn(s,Z,90),c) for k,(s,c) in a.items()})
         print("RESULT",packed,a["Brace"][0].optimalBoundingBox())
-    blank = trim(box(30,-40,0,670,80,40))
+    blank = trim(box(-20,-40,0,620,80,40))
     static = {"Mast":(box(-40,-40,0,80,80,1100),silver),"Plate":(doc.MountingPlate.Shape,silver),
-              "Stub":(box(40,-40,0,115,80,40),silver),"Angles":(angle(),blue),
-              "Crown":fixed["CrownAngle"],"Center":(Part.makeCylinder(54,71,V(0,0,-81)),dark),
+              "Center":(Part.makeCylinder(54,71,V(0,0,-81)),dark),
               "Seat":(seat(0),blue),"Hub":(box(-138,-138,-10,276,276,10),blue)}
-    travel = {"Rail":(box(215,-40,0,radius-175,80,40),silver),
+    static.update(base)
+    static.update({k:v for k,v in core.items() if k.startswith("Tie")})
+
+    travel = {"Rail":(drill(heel(box(225,-40,0,radius-185,80,40)),8,(245,-41,20),Y,82),silver),
               "QM":(Part.makeCylinder(54,71,V(radius,0,-81)),dark),
-              "Shoe":(box(radius-40,-40,-10,80,80,10),blue),"Pad":leg["TravelPad"]}
-    # The pin passes above the other lugs and laterally clear of the adjacent arm.
-    path = Part.makeCylinder(6,205,V(82,-52,498),Y).fuse(Part.makeCylinder(12,110,V(82,51,498),Y))
+              "Shoe":(box(radius-40,-40,-10,80,80,10),blue)}
+    # Check the release stroke with each adjacent arm pose.
+    path = Part.makeCylinder(5,210,V(140,-55.5,400),Y).fuse(Part.makeCylinder(7,110,V(140,44.5,400),Y))
     clash({"Withdrawal":(path,gold)},{**base,**other,**moving(0,0)})
     for angle_lift in (0,90):
         neighbor = moving(135,90) if angle_lift else {**moving(0,0),"Pin":(release,gold)}
         clash({"Withdrawal":(path,gold)},{k:(turn(s,Z,90),c) for k,(s,c) in neighbor.items()})
-    print("RESULT nominal contact mm2",sum(f.Area for f in brace.Faces if abs(f.BoundBox.XMax-52)<.0001))
+    print("RESULT nominal contact mm2",sum(f.Area for f in brace.Faces if abs(f.BoundBox.XMax-120)<.0001))
+    print("RESULT net bearing area",shift(brace,-.01).common(seat(0)).Volume/.01)
     for a in range(136):
         clash({"Swing":(pose(blank,a,0),silver)},{**travel,**static})
     for a in range(91):
         arm = {n:(turn(s,Y,-a,root),c) for n,(s,c) in travel.items()}
         arm["Brace"] = (pose(blank,135,a),silver)
+        for n in ("ToeLL","ToeLR","ToeBolt"):
+            arm[n]=(turn(leg[n][0],Y,-a,root),dark)
         clash(arm,static)
         # Outside the central hub, moving arms stay in separate radial sectors.
         for name,(s,_) in arm.items():
-            assert s.BoundBox.XMin>60, (name,a,s.BoundBox)
-    # 90 degree joint bend leaves 2 mm between opposing 8 mm back plates.
-    for a in range(91):
-        plate_a = box(-30,-20,-20,8,40,40)
-        plate_b = turn(box(22,-20,-20,8,40,40),Y,-a)
-        assert plate_a.distToShape(plate_b)[0]>1.99
+            assert s.BoundBox.XMin>74, (name,a,s.BoundBox)
     # Coordinated path for compact handling. The brace tip is hand-guided.
-    for ratio in (1.5,):
-        max_radius = 0
-        max_z = 0
-        min_x = 1e9
-        for a in range(91):
-            s = pose(blank,a*ratio,a)
-            clash({"Guided":(s,silver)},static)
-            clash({"Relative":(pose(blank,a*ratio,0),silver)},travel)
-            max_radius = max(max_radius,s.BoundBox.XMax)
-            max_z = max(max_z,s.BoundBox.ZMax)
-            min_x = min(min_x,s.BoundBox.XMin)
-        print("RESULT guided",max_radius,max_z,min_x)
+    max_radius = 0
+    max_z = 0
+    min_x = 1e9
+    for a in range(91):
+        s = pose(blank,guided(a),a)
+        clash({"Guided":(s,silver)},static)
+        clash({"Relative":(pose(blank,guided(a),0),silver)},travel)
+        max_radius = max(max_radius,s.BoundBox.XMax)
+        max_z = max(max_z,s.BoundBox.ZMax)
+        min_x = min(min_x,s.BoundBox.XMin)
+    print("RESULT guided",max_radius,max_z,min_x)
     print("RESULT sweep complete")
 
 def build():
@@ -243,7 +272,7 @@ def build():
                 ref.Visibility = False
         for packed in (False,True):
             parent = doc.addObject("App::Part","Packed" if packed else "Deployed")
-            parent.Label = "02   Transport | support externally" if packed else "01   550 mm radius | unqualified prototype"
+            parent.Label = "02   Transport | support externally" if packed else "01   550 mm stock hardware | unqualified prototype"
             def makegroup(name):
                 sub = doc.addObject("App::Part",name)
                 parent.addObject(sub)

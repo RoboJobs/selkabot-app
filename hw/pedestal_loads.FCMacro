@@ -160,18 +160,19 @@ for mass in (1,3):
         group = [r for r in rows if r['payload_kg']==mass and r['half_window_ms']==ms]
         print(mass,max(group,key=lambda r:r["required_radius_mm"]))
 
-# Quasi-static local screens at a single assumed pad load, in N and mm.
+# Revision 4. Lengths in mm. Full resultant through each toe pin.
 for R in (343,500):
-    L = 1000*radius-510
-    shear = R*(1000*radius-185)/375
-    brace = shear*math.sqrt(2)
-    print("Pad N, brace N, along-slot N, rail MPa, cantilever flex relative to tangent mm",
-          R,brace,shear,R*L*20/198000,R*L**3/(3*69000*198000))
-    print("Upper pin double shear MPa, bearing per 6 mm ear MPa, full diagonal force",
-          brace/(2*math.pi*36),brace/(2*12*6))
-    print("Pin bending MPa, 87 mm span, center point load sensitivity",brace*87*8/(math.pi*12**3))
+    L = 1000*radius-460
+    component = R*(1000*radius-245)/(460-245+80-20)
+    diagonal = component*math.sqrt(2)
+    print("RESULT pad, component, brace, rail MPa",R,component,diagonal,R*L*20/198000)
+    print("RESULT pin shear, ear bearing, point bending, nominal distributed bending MPa",
+          diagonal/(2*math.pi*25),diagonal/(2*10*4),
+          diagonal*85*8/(math.pi*10**3),diagonal*(2*85-80)*4/(math.pi*10**3))
+    # In-plane cantilever screen for a 35 x 4 stamped tab at a 40 arm.
+    print("RESULT tab bending MPa, 50% and 65% shares",
+          [k*component*40*6/(4*35**2) for k in (.5,.65)])
     for K in (.15,.20,.25):
-        f = 12/(K*.008)
-        print("K, initial preload, stress, slip ratio after losses, 65/35 loaded side ratio",
-              K,f,f/36.6,2*.2*.65*f/shear,.2*.65*f/(.65*shear))
-    print("M8 alternating stress, C=.2, per screw in equal pair for 0 to shear",.2*shear/4/36.6)
+        pre = 12/(K*.008)
+        print("RESULT K, initial N, remaining friction per bolt N",K,pre,.2*.65*pre)
+    print("RESULT torque on toe mounting group at 65% diagonal share Nm",.65*component*(60+85/3)/1000)
