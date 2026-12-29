@@ -1,0 +1,353 @@
+"""FreeCAD MCP. Open pedestal.FCStd. Outputs are separate from the design.
+N, mm, MPa. Use FreeCADCmd for the full solve. Interactive runs refresh
+the frame and viewer using the existing bolt transfer factors.
+"""
+from pathlib import Path
+from itertools import combinations
+import csv
+import json
+import numpy as np
+import FreeCAD as App
+
+doc = next(d for d in App.listDocuments().values() if Path(d.FileName).name == 'pedestal.FCStd')
+hw = Path(doc.FileName).parent
+out = hw.parent / 'docs/design/feature/pedestal-fem'
+out.mkdir(exist_ok=True)
+robot = dict(library_only=True)
+exec((hw/'pedestal_loads.FCMacro').read_text(), robot)
+arms = ['East','North','West','South']
+g = robot['g']
+mass = robot['base']
+E = 69000.
+G = E/2.66
+# x along member, y transverse in plan, z vertical (mast y and z horizontal).
+# A, Iy, Iz, assumed Saint-Venant J, half-width, half-depth.
+mast = (1691.,1291000.,1291000.,600000.,40.,40.)
+small = (1109.,198000.,719000.,100000.,40.,20.)
+azimuth = np.array([[1.,0,0],[0,1.,0],[-1.,0,0],[0,-1.,0]])
+up = np.array([0.,0.,1.])
+feet = np.vstack((azimuth*550,np.zeros(3))) - 81*up
+
+
+def write_table(name, rows):
+    with (out/name).open('w',newline='') as f:
+        w = csv.DictWriter(f,fieldnames=list(rows[0]),lineterminator='\n')
+        w.writeheader()
+        for row in rows:
+            w.writerow({k:round(float(v),6) if isinstance(v,(float,np.floating)) else v for k,v in row.items()})
+
+
+def geometry():
+    # Stop rather than run on another revision with different lever arms.
+    def center(name):
+        return np.array(tuple(doc.getObject(name).Shape.optimalBoundingBox(False).Center))
+    for name, x,z in [('RootBush',205,20),('ToeBush',424,80),('Bush',104,400),('CasterShoe',550,-5)]:
+        assert np.allclose(center(name),[x,0,z]),name
+    assert abs(doc.RobotPlate.Shape.optimalBoundingBox(False).ZMax-1110)<1e-4
+    for a,b,gap in [('Brace','Rail',11.715729),('Stub','Rail',3),('Brace','Seat',0)]:
+        actual = doc.getObject(a).Shape.distToShape(doc.getObject(b).Shape)[0]
+        assert abs(actual-gap)<1e-4
+        print('RESULT gap mm',a,b,actual)
+    print('RESULT disconnected profile solids',len(doc.Mast.Shape.Solids),len(doc.Stub.Shape.Solids))
+
+
+def motions():
+    # Preserve the previous nominal-DH and point-mass assumptions. Reverse
+    # the robot inverse-dynamics wrench for the force ON the stand.
+    seq, names, payloads, times = [], [], [], []
+    for path in sorted((hw.parent/'sw/robot/motions').glob('*/validated.json')):
+        data=json.loads(path.read_text())
+        dt=data['sample_period_ms']*.001
+        n=round(.020/dt)
+        assert abs(n*dt-.02)<1e-8 and data['tool_id']==1
+        xyz=np.array([[tuple(v) for v in robot['positions'](q)] for q in data['samples']['joints']])
+        assert np.max(np.linalg.norm(xyz[:,-1]*1000-np.array(data['samples']['pose'])[:,:3],axis=1))<10
+        mid=xyz[n:-n]
+        accel=(xyz[2*n:]+xyz[:-2*n]-2*mid)/.02**2
+        for kg in (1,3):
+            m=np.array([l[3] for l in robot['links']]+[kg])
+            f=-(accel+g*up)*m[None,:,None]
+            seq.append(np.column_stack((f.sum(1),1000*np.cross(mid,f).sum(1),np.ones(len(mid)))))
+            names.extend([path.parent.name]*len(mid))
+            payloads.extend([kg]*len(mid))
+            times.extend(np.arange(n,len(xyz)-n)*dt)
+    return np.vstack(seq),np.array(names),np.array(payloads),np.array(times)
+
+
+def offset(p):
+    x,y,z=p
+    t=np.eye(6)
+    t[:3,3:]=[[0,z,-y],[-z,0,x],[y,-x,0]]
+    return t
+
+
+def frame(support_k=1000., center=True, joint_k=None, j_factor=1.):
+    # Six DOF per node. Map rigid offsets and independent hinge rotations
+    # directly into each element. No penalty links or artificial ground clamps.
+    nd=6*(3+4*4)+4
+    eye=np.eye(nd)
+    K=np.zeros((nd,nd))
+    F=np.zeros((nd,7))
+    base,seat,top=(eye[j:j+6] for j in (0,6,12))
+    end=offset(10*up)@top
+    F[:,:6]=end.T
+    beams, diagonals, pads, ties = {}, [], [], []
+    def weight(T,kg):
+        F[:,6]-=T[2]*kg*g
+    def beam(key,a,b,x,y,L,section):
+        A,Iy,Iz,J,w,h=section
+        R=np.vstack((x,y,np.cross(x,y)))
+        T=np.kron(np.eye(4),R)@np.vstack((a,b))
+        k=np.zeros((12,12))
+        for i,j,rigidity in ((0,6,E*A),(3,9,G*J*j_factor)):
+            k[np.ix_([i,j],[i,j])]=rigidity/L*np.array([[1,-1],[-1,1]])
+        # Euler-Bernoulli cubic interpolation in each bending plane.
+        for indices,sign,I in [([1,5,7,11],1,Iz),([2,4,8,10],-1,Iy)]:
+            l=sign*L
+            k[np.ix_(indices,indices)] = E*I/L**3*np.array([
+                [12,6*l,-12,6*l],[6*l,4*l*l,-6*l,2*l*l],
+                [-12,-6*l,12,-6*l],[6*l,2*l*l,-6*l,4*l*l]])
+        K[:,:]+=T.T@k@T
+        beams[key]=(k@T,section)
+    beam('mast_low',base,seat,up,azimuth[0],380,mast)
+    beam('mast_high',seat,top,up,azimuth[0],700,mast)
+    # Symmetric dead mass allocation; accessory masses excluded.
+    weight(base,5.2)
+    weight(seat,6.)
+    weight(top,3.)
+    for i,x in enumerate(azimuth):
+        y=np.cross(up,x)
+        j=18+24*i
+        stub,rail,toe,wheel=(eye[k:k+6] for k in range(j,j+24,6))
+        beam('stub'+str(i),offset(40*x)@base,stub,x,y,117.5,small)
+        hinge=offset(47.5*x)@stub
+        # Release only rotation around the transverse axle.
+        hinge[3:]+=np.outer(y,eye[-4+i])
+        beam('inner'+str(i),rail,toe,x,y,219,small)
+        beam('outer'+str(i),toe,wheel,x,y,126,small)
+        foot=offset(-101*up)@wheel
+        pads.append(foot[:3])
+        lo=(offset(60*up)@toe)[:3]
+        hi=(offset(104*x)@seat)[:3]
+        # Two-force member between pin axes; positive N is tension.
+        stretch=((x-up)/np.sqrt(2))@(lo-hi)
+        axial=E*small[0]/(320*np.sqrt(2))
+        if joint_k is not None:
+            axial=1/(1/axial+2/joint_k)
+        K[:,:]+=axial*np.outer(stretch,stretch)
+        diagonals.append(axial*stretch)
+        weight(stub,.8)
+        weight(toe,1.5)
+        weight(wheel,1.2)
+        weight(hi,1.)
+        ties.extend(rail-hinge)
+    pads.append((offset(-101*up)@base)[:3])
+    P=np.array(pads)
+    # Exact constraint equations for a hinge. In the sensitivity case
+    # give the translations finite stiffness and keep the same rotation.
+    C=np.array(ties).reshape(4,6,nd)
+    if joint_k is not None:
+        tr=C[:,:3].reshape(-1,nd)
+        K+=joint_k*(tr.T@tr)
+        C=C[:,3:]
+    C=C.reshape(-1,nd)
+    from scipy.linalg import null_space
+    Q=null_space(C)
+    return K,F,Q,P,end,beams,np.array(diagonals),support_k,center
+
+
+def solve(model,loads):
+    K,F,Q,P,end,beams,D,k,center=model
+    # Horizontal origin at the central foot projection. Suppress rigid X,Y
+    # and yaw only. Applied friction balances those modes; check residuals.
+    from scipy.linalg import null_space
+    Q=Q@null_space(np.vstack((P[4,:2],np.eye(len(K))[5]))@Q)
+    normal=mass*g-loads[:,2]
+    cop=np.column_stack((floor[:,1],-floor[:,0]))/normal[:,None]
+    rel=feet[None,:,:2]-cop[:,None,:]
+    r2=np.sum(rel**2,axis=2)
+    total=-loads[:,:2]
+    spin=-loads[:,5]-cop[:,0]*total[:,1]+cop[:,1]*total[:,0]
+    def shear(p):
+        # Minimum sum |T_i|^2/N_i satisfying force and yaw equilibrium.
+        yaw=spin/np.maximum(np.sum(p*r2,axis=1),1.)
+        return p[:,:,None]*(total[:,None,:]/normal[:,None,None]+
+                            yaw[:,None,None]*rel[:,:,::-1]*[-1,1])
+    # Condense each admissible set of compressed vertical pad springs.
+    ids=range(5 if center else 4)
+    basis=[]
+    for n in range(len(ids),2,-1):
+        for active in combinations(ids,n):
+            if np.linalg.matrix_rank(feet[list(active),:2]-feet[active[0],:2])<2:
+                continue
+            kv=np.zeros(5)
+            kv[list(active)]=k
+            lhs=K+P[:,2].T@(kv[:,None]*P[:,2])
+            rhs=np.column_stack((F,P[:,:2].reshape(10,-1).T))
+            B=Q@np.linalg.solve(Q.T@lhs@Q,Q.T@rhs)
+            basis.append((kv,B,P[:,2]@B))
+    T=np.zeros((len(loads),5,2))
+    for iteration in range(30):
+        L=np.column_stack((loads,T.reshape(-1,10)))
+        p=np.zeros((len(L),5))
+        mask=np.full(len(L),-1)
+        for a,(kv,B,H) in enumerate(basis):
+            idx=np.flatnonzero((mask==-1)&~outside)
+            if not len(idx):
+                break
+            z=L[idx]@H.T
+            ok=np.all(np.where(kv[list(ids)]>0,z[:,:len(ids)]<=1.e-8,z[:,:len(ids)]>=-1.e-8),axis=1)
+            mask[idx[ok]]=a
+            p[idx[ok]]=-z[ok]*kv
+        updated=shear(p)
+        if np.max(abs(updated-T))<1e-6:
+            break
+        T=updated
+    else:
+        raise ValueError("Pad equilibrium failed")
+    valid=mask>=0
+    assert np.array_equal(valid,~outside)
+    U=np.full((len(L),len(K)),np.nan)
+    for a,(_,B,_) in enumerate(basis):
+        U[mask==a]=L[mask==a]@B.T
+    R=np.concatenate((T,p[:,:,None]),axis=2)
+    reaction=R.sum(axis=1)
+    residF=reaction+loads[:,:3]-mass*g*up
+    residM=np.cross(feet,R).sum(axis=1)+loads[:,3:6]+np.cross(1110*up,loads[:,:3])
+    err=[np.abs(d[valid]).max() for d in (residF,residM)]
+    assert err[0]<1e-3 and err[1]<.1,err
+    R[~valid]=np.nan
+    print('RESULT balance max N and Nmm',err,'no active set',int((~valid).sum()))
+    # Recover member end forces and combined axial + bending extreme-fiber
+    # normal stress. Keep torque separate from the normal stresses.
+    stress={}; torque={}; root=[]; moment=[]
+    for key,(B,section) in beams.items():
+        A,Iy,Iz,J,w,h=section
+        b=(U@B.T).reshape(-1,2,6)
+        stress[key]=(abs(b[:,:,0])/A+abs(b[:,:,4])*h/Iy+abs(b[:,:,5])*w/Iz).max(1)
+        torque[key]=abs(b[:,:,3]).max(1)/1000
+        if key.startswith('inner'):
+            root.append(b[:,0,:3])
+            moment.append(b[:,0,3:]/1000)
+            assert np.nanmax(abs(b[:,0,4]))<.01
+    disp=U@end.T
+    return dict(R=R,ok=valid,stress=stress,torque=torque,root=np.stack(root,1),
+                root_moment=np.stack(moment,1),brace=U@D.T,disp=disp)
+
+
+def group_stress(r,group):
+    if group=='brace':
+        return np.max(abs(r['brace']),axis=1)/small[0]
+    return np.maximum.reduce([s for k,s in r['stress'].items() if k.startswith(group)])
+
+
+def write_summary(results):
+    rows=[]
+    for config,r in results.items():
+        R=r['R']
+        for name in sorted(set(names)):
+            for kg in (1,3):
+                m=(names==name)&(payload==kg)
+                ids=np.flatnonzero(m & r['ok'])
+                def peak(a):
+                    return a[ids].max()
+                pad=R[:,:,2]
+                outer=pad[:,:4]
+                idx=ids[np.argmax(outer[ids].max(1))]
+                i=outer[idx].argmax()
+                b=r['brace']
+                u=r['disp']
+                row=dict(case=config,motion=name,kg=kg,samples=m.sum(),outside_polygon=int((m & outside).sum()),
+                         unsolved=int((m & ~r['ok']).sum()),pad_N=outer[idx,i],pad_arm=arms[i],pad_time_s=time[idx],
+                         center_N=peak(pad[:,4]),perimeter_lift_samples=int((outer[ids].min(1)<1e-5).sum()),
+                         brace_compression_N=peak(-b),brace_tension_N=peak(b),
+                         root_axle_transverse_N=peak(np.linalg.norm(r['root'][:,:,[0,2]],axis=2)),
+                         root_axial_N=peak(abs(r['root'][:,:,1])),
+                         root_moment_Nm=peak(np.linalg.norm(r['root_moment'],axis=2)),
+                         max_plate_xy_mm=peak(np.linalg.norm(u[:,:2],axis=1)),
+                         max_plate_tilt_deg=peak(np.linalg.norm(u[:,3:5],axis=1))*180/np.pi,
+                         max_plate_yaw_deg=peak(abs(u[:,5]))*180/np.pi,
+                         max_mast_torsion_Nm=peak(np.maximum(r['torque']['mast_high'],r['torque']['mast_low'])))
+                for key in ('mast_high','mast_low','stub','inner','outer','brace'):
+                    row[key+'_MPa']=peak(group_stress(r,key))
+                mu=np.linalg.norm(R[ids,:,:2],axis=2)/np.maximum(pad[ids],1e-6)
+                row['samples_needing_mu_above_0p5']=int((mu.max(axis=1)>.5).sum())
+                rows.append(row)
+    write_table('motions.csv',rows)
+
+
+geometry()
+loads,names,payload,time=motions()
+floor=loads[:,3:6]+np.cross(up*1191,loads[:,:3])
+radius=np.sum(abs(floor[:,:2]),axis=1)/(mass*g-loads[:,2])
+outside=radius>550
+print('RESULT samples',len(time),'outside',outside.sum())
+results={'five':solve(frame(),loads)}
+if globals().get('sensitivity',True):
+    for label,opt in [('four',dict(center=False)),('soft_feet',dict(support_k=250)),
+                      ('hard_feet',dict(support_k=4000)),('soft_pivots',dict(joint_k=10000)),
+                      ('low_torsion',dict(j_factor=.25))]:
+        results[label]=solve(frame(**opt),loads)
+write_summary(results)
+
+
+def explore(r):
+    # All 2 ms time steps. Preserve missing equilibria as JSON nulls.
+    records={}; peaks=[]
+    groups=['mast_high','mast_low','stub','inner','outer','brace']
+    totals=np.stack([group_stress(r,key) for key in groups],axis=1)
+    # Crown screen: distribute the top wrench to a rigid, symmetric group
+    # at the eight M8 axes. No preload or separate central bearing patch.
+    xy=np.array([64*a[:2]+t*np.cross(up,a)[:2] for a in azimuth for t in [-20,20]])
+    M=loads[:,3:6]+np.cross(10*up,loads[:,:3])
+    ring=loads[:,2,None]/8+(M[:,0,None]*xy[:,1]-M[:,1,None]*xy[:,0])/sum(xy[:,0]**2)
+    pad=r['R'][:,:,2]
+    b=-r['brace']
+    u=r['disp']
+    arr=np.column_stack((time,radius,pad,b,totals,np.linalg.norm(u[:,:2],axis=1),
+                         loads[:,:3],loads[:,3:6]/1000,ring.max(1)))
+    for name in sorted(set(names)):
+        for kg in (1,3):
+            m=(names==name)&(payload==kg)
+            valid=np.flatnonzero(m&r['ok'])
+            records.setdefault(name,{})[kg]=[[None if v!=v else v for v in row] for row in arr[m].round(3).tolist()]
+            for event,trace in [('brace',b.max(1)),('pad',pad.max(1)),('upper mast',totals[:,0]),
+                                ('crown uplift',ring.max(1)),('radius',radius)]:
+                candidates=np.flatnonzero(m) if event=='radius' else valid
+                idx=candidates[trace[candidates].argmax()]
+                row=dict(motion=name,kg=kg,event=event,t_s=time[idx],radius_mm=radius[idx],equilibrium=bool(r['ok'][idx]))
+                for j,k in enumerate(['Fx_N','Fy_N','Fz_N','Mx_Nm','My_Nm','Mz_Nm','crown_uplift_N']):
+                    row[k]=arr[idx,18+j]
+                for j,k in enumerate(arms+['Center']):
+                    for c,axis in enumerate('xyz'):
+                        row[k+'_'+axis+'_N']=r['R'][idx,j,c]
+                    if j<4:
+                        row[k+'_compression_N']=b[idx,j]
+                for j,k in enumerate(groups):
+                    row[k+'_MPa']=totals[idx,j]
+                peaks.append(row)
+    write_table('events.csv',peaks)
+    template=(hw/'pedestal_explorer.html.in').read_text()
+    # Normalize the fine-grid solutions to unit shank load for linear scaling.
+    with (out/'bolts.csv').open() as f:
+        transfer={a['part']:float(a['max_vm_MPa'])/float(a['applied_N']) for a in csv.DictReader(f)}
+    template=template.replace('__BOLT_FACTORS__',json.dumps([transfer[t] for t in ('Ends','Wide','Middle')]))
+    (out/'explorer.html').write_text(template.replace('__SAMPLES__',json.dumps(records,allow_nan=False,separators=(',',':'))))
+    # Check rail moment balance including the rigid shoe offset and dead masses.
+    radial=np.sum(r['R'][:,:4]*azimuth,axis=2)
+    predicted=((pad[:,:4]-1.2*g)*345+radial*101-1.5*g*219)*np.sqrt(2)/279
+    assert np.nanmax(abs(predicted-b))<.001
+    print('RESULT independent rail balance max N',np.nanmax(abs(predicted-b)))
+
+
+if globals().get('run_detail',not App.GuiUp):
+    exec((hw/'pedestal_solids.FCMacro').read_text(),globals())
+    with tempfile.TemporaryDirectory(prefix='pedestal-') as scratch:
+        work=Path(scratch)
+        cases,force=select_cases(results['five'])
+        plates(work,cases)
+        bolts(work,force)
+        stress_plot(work)
+        save_native(work)
+
+explore(results['five'])

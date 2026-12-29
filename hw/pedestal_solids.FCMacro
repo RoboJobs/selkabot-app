@@ -1,0 +1,328 @@
+"""Local elastic bearing cases called from pedestal_fem.FCMacro via FreeCAD MCP."""
+from pathlib import Path
+import os
+import shutil
+import subprocess
+import tempfile
+import numpy as np
+import FreeCAD as App
+from feminout import importCcxFrdResults as frd
+
+
+def run_tool(work,name,*args):
+    path=Path(App.getHomePath())/'bin'/name
+    executable=str(path) if path.is_file() else shutil.which(name)
+    r=subprocess.run([executable,*args],cwd=work,env=dict(os.environ,OMP_NUM_THREADS='3',
+                     OPENBLAS_NUM_THREADS='1',CCX_NPROC_STIFFNESS='3'),text=True,
+                     stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=300)
+    if r.returncode or '*ERROR' in r.stdout or 'Error   :' in r.stdout:
+        raise RuntimeError(repr(r.stdout[-1500:]))
+
+
+def solve_solid(work,tag,xyz,elems,kind,bc,forces):
+    # idx zero reserved. Stress units MPa. No built-in gravity on local parts.
+    with (work/(tag+'.inp')).open('w') as f:
+        f.write('*HEADING\n'+tag+'\n*NODE,NSET=ALL\n')
+        for i,(x,y,z) in enumerate(xyz[1:],1):
+            f.write(f'{i},{x:.10f},{y:.10f},{z:.10f}\n')
+        f.write('*ELEMENT,TYPE='+kind+',ELSET=BODY\n')
+        for i,el in enumerate(elems,1):
+            ids=list(map(str,[i,*el]))
+            f.write(','.join(ids[:16])+(',\n'+','.join(ids[16:]) if len(ids)>16 else '')+'\n')
+        f.write('*MATERIAL,NAME=STEEL\n*ELASTIC\n205000.,0.3\n*SOLID SECTION,ELSET=BODY,MATERIAL=STEEL\n')
+        f.write('*BOUNDARY\n')
+        for i,j,k in bc:
+            f.write(f'{i},{j},{k}\n')
+        f.write('*STEP\n*STATIC\n*CLOAD\n')
+        for i,j in zip(*np.where(abs(forces)>1.e-10)):
+            f.write(f'{i},{j+1},{forces[i,j]:.11g}\n')
+        f.write('*NODE FILE\nU,RF\n*EL FILE\nS\n*END STEP\n')
+    run_tool(work,'ccx',tag)
+    fp=work/(tag+'.frd')
+    raw=frd.read_frd_result(str(fp))['Results'][-1]
+    stress=np.array([raw['stress'][i] for i in range(1,len(xyz))])
+    u=np.array([tuple(raw['disp'][i]) for i in range(1,len(xyz))])
+    s=stress[:,:3]
+    vm=np.sqrt(.5*np.sum((s-np.roll(s,1,1))**2,axis=1)+3*np.sum(stress[:,3:]**2,axis=1))
+    assert np.all(np.isfinite(vm)) and vm.max()>0
+    return vm,u,fp
+
+
+def plate_mesh(work,obj,h):
+    obj.Shape.exportBrep(str(work/'body.brep'))
+    (work/'mesh.geo').write_text(f'''SetFactory("OpenCASCADE");
+Merge "body.brep";
+Mesh.MaxNumThreads3D = 1;
+Mesh.MeshSizeMin = {h*.6};
+Mesh.MeshSizeMax = {h};
+Mesh.ElementOrder = 2;
+Mesh.SecondOrderLinear = 0;
+Mesh.HighOrderOptimize = 1;
+''')
+    run_tool(work,'gmsh','mesh.geo','-3','-format','msh2','-o','body.msh','-nt','1','-v','2')
+    lines=(work/'body.msh').read_text().splitlines()
+    i=lines.index('$Nodes')+1
+    xyz=np.zeros((int(lines[i])+1,3))
+    for row in lines[i+1:lines.index('$EndNodes')]:
+        n,x,y,z=row.split()
+        xyz[int(n)]=[float(x),float(y),float(z)]
+    elems=[]; tris=[]
+    for row in lines[lines.index('$Elements')+2:lines.index('$EndElements')]:
+        item=list(map(int,row.split()))
+        nodes=item[3+item[2]:]
+        if item[1]==11:  # Gmsh and CalculiX differ on last two mid-edge nodes.
+            nodes[8],nodes[9]=nodes[9],nodes[8]
+            elems.append(nodes)
+        if item[1]==9:
+            tris.append(nodes)
+    assert len(elems) and len(tris)
+    return xyz,np.array(elems),np.array(tris)
+
+
+def plate_case(work,tag,obj,pivot,mounts,force,h):
+    xyz,els,tris=plate_mesh(work,obj,h)
+    def bore(center):
+        return abs(np.linalg.norm(xyz[:,[0,2]]-center,axis=1)-4.5)<.0001
+    fixed=bore(mounts[0])|bore(mounts[1])
+    bc=[(i,1,3) for i in np.flatnonzero(fixed)]
+    # Consistent constant-pressure nodal areas on quadratic triangles:
+    # corners zero, each mid-edge node gets one third. Project half-bearing
+    # pressure onto local radii and normalize the two force components.
+    faces=tris[np.all(bore(pivot)[tris],axis=1)]
+    p,q,r=xyz[faces[:,:3]].transpose(1,0,2)
+    area=.5*np.linalg.norm(np.cross(q-p,r-p),axis=1)
+    assert abs(area.sum()-np.pi*9*4)<2
+    weight=np.zeros(len(xyz))
+    np.add.at(weight,faces[:,3:],area[:,None]/3)
+    n=(xyz[:,[0,2]]-pivot)/4.5
+    active=weight>0
+    for _ in range(8):
+        axis=np.linalg.solve(n.T@((weight*active)[:,None]*n),force)
+        active=(weight>0)&(n@axis>0)
+    forces=np.zeros_like(xyz)
+    forces[:,[0,2]]=n*(weight*np.maximum(n@axis,0))[:,None]
+    assert np.allclose(forces.sum(0)[[0,2]],force)
+    vm,u,fp=solve_solid(work,tag,xyz,els,'C3D10',bc,forces)
+    dist=np.minimum(*[np.linalg.norm(xyz[1:,[0,2]]-c,axis=1) for c in mounts])
+    return record(tag,h,xyz,els,vm,u,dist>=7.5,np.linalg.norm(force)),fp
+
+
+def record(tag,h,xyz,els,vm,u,mask,load):
+    i=np.argmax(vm*mask)
+    row=dict(part=tag,mesh=h,nodes=len(vm),elements=len(els),applied_N=load,
+             max_vm_MPa=vm.max(),away_vm_MPa=vm[i],x_mm=xyz[i+1,0],y_mm=xyz[i+1,1],
+             z_mm=xyz[i+1,2],max_u_mm=np.linalg.norm(u,axis=1).max())
+    print('RESULT solid',row)
+    return row
+
+
+def select_cases(r):
+    # Frame local x is radially out, y transverse, z up. For each ideal
+    # hinge, split root bending/yaw couples via opposed cheek forces at
+    # y = +/-42.5 mm. Out-of-plane pull requires its own fixture check.
+    F=-r['root'][:,:,[0,2]]
+    couple=-r['root_moment'][:,:,[2,0]]*np.array([-1.,1.])*1000/85
+    root=np.stack((F*.5-couple,F*.5+couple),axis=2)
+    idx,arm,side=np.unravel_index(np.nanargmax(np.linalg.norm(root,axis=3)),root.shape[:-1])
+    j,b=np.unravel_index(np.nanargmin(r['brace']),r['brace'].shape)
+    toe=-r['brace'][j,b]/np.sqrt(2)*np.array([1.,-1.])
+    # Side-loading screen. 65% share on one toe and T plate. Upper vertical
+    # shear crosses the pin even when the horizontal seat is in compression.
+    cases=[
+        ('Root',doc.RootLR if side else doc.RootLL,[205,20],[[145,20],[170,20]],root[idx,arm,side]),
+        ('Toe',doc.ToeLL,[424,80],[[459,20],[484,20]],.65*toe),
+        ('Seat',doc.SeatTL,[104,400],[[64,367.5],[64,432.5]],.65*np.array([0.,-toe[1]])),
+        ('SeatGap',doc.SeatTL,[104,400],[[64,367.5],[64,432.5]],-.65*toe)]
+    print("RESULT root peak",idx,names[idx],time[idx],payload[idx],arms[arm],side,F[idx,arm],couple[idx,arm])
+    print("RESULT toe peak",j,names[j],time[j],payload[j],arms[b],toe)
+    for tag,_,_,_,v in cases:
+        print("RESULT case",tag,v)
+    return cases,float(np.linalg.norm(toe))
+
+
+def plates(work,cases):
+    rows=[]
+    for tag,obj,pivot,mounts,force in cases:
+        for h in (2.5,1.5):
+            row,fp=plate_case(work,tag,obj,pivot,mounts,force,h)
+            row.update(radial_N=force[0],up_N=force[1])
+            rows.append(row)
+            write_table('plates.csv',rows)
+
+
+def bolt_case(work,tag,n,load):
+    # C3D20R swept square-to-circle mesh. Map (i,j,k) to X,Y,Z with Y
+    # along the shank. Segment breaks are the plate faces and sleeve bands.
+    spans=[-44.5,-40.5,-40,-32,-4,0,4,32,40,40.5,44.5]
+    axial=[spans[0]]
+    for a,b in zip(spans,spans[1:]):
+        axial.extend(np.linspace(a,b,2*max(1,int(np.ceil((b-a)*n/12)))+1)[1:])
+    xyz=[[0.,0.,0.]]
+    ids={}
+    def node(i,j,k):
+        if (i,j,k) not in ids:
+            u,v=i/n-1,k/n-1
+            ids[i,j,k]=len(xyz)
+            xyz.append([4*u*np.sqrt(1-v*v/2),axial[j],4*v*np.sqrt(1-u*u/2)])
+        return ids[i,j,k]
+    corners=np.array([(0,0,0),(2,0,0),(2,2,0),(0,2,0),(0,0,2),(2,0,2),(2,2,2),(0,2,2)])
+    edge=[(0,1),(1,2),(2,3),(3,0),(4,5),(5,6),(6,7),(7,4),(0,4),(1,5),(2,6),(3,7)]
+    offsets=np.vstack((corners,[(corners[a]+corners[b])//2 for a,b in edge]))
+    els=[]; patches=[]
+    for i in range(0,2*n,2):
+        for j in range(0,len(axial)-1,2):
+            for k in range(0,2*n,2):
+                el=[node(*p) for p in offsets+[i,j,k]]
+                els.append(el)
+                for on,face in ((i==0,[0,3,7,4,11,19,15,16]),(i==2*n-2,[1,2,6,5,9,18,13,17]),
+                                (k==0,[0,1,2,3,8,9,10,11]),(k==2*n-2,[4,5,6,7,12,13,14,15])):
+                    if on:
+                        patches.append(([el[m] for m in face],axial[j+1]))
+    xyz=np.array(xyz)
+    # Self-equilibrating normal pressures. The sleeve pushes in +X, two
+    # plates oppose it. Consistent quadratic face weights per patch.
+    forces=np.zeros_like(xyz)
+    for face,y in patches:
+        width={'Wide':80,'Middle':8,'Ends':16}[tag]
+        a=abs(y)
+        sleeve=(a<40 if tag=='Wide' else a<4 if tag=='Middle' else 32<a<40)
+        if not sleeve and a<40.5:
+            continue
+        center=xyz[face[4:]].mean(0)
+        radial=center[[0,2]]/np.linalg.norm(center[[0,2]])
+        pressure=max(0,(-1 if sleeve else 1)*radial[0])
+        if pressure==0:
+            continue
+        # Arc length times axial length.
+        p=xyz[face[:4]]
+        arc=8*np.arcsin(np.linalg.norm(p[0,[0,2]]-p[2,[0,2]])/8)
+        area=arc*np.ptp(p[:,1])
+        density=load/(2*np.pi*(width if sleeve else 8))
+        forces[face]-=np.array([-1]*4+[4]*4)[:,None]/12*(area*pressure*density)*np.array([radial[0],0,radial[1]])
+    forces*=load/forces[abs(xyz[:,1])<=40,0].sum()
+    assert np.linalg.norm(forces.sum(0))<1e-6 and np.linalg.norm(np.cross(xyz,forces).sum(0))<1e-5
+    # Remove six rigid modes at center line ends and one rim point.
+    lo=node(n,0,n); hi=node(n,len(axial)-1,n)
+    bc=[(lo,1,3),(hi,1,1),(hi,3,3),(node(2*n,0,n),3,3)]
+    vm,u,fp=solve_solid(work,tag,xyz,els,'C3D20R',bc,forces)
+    row=record(tag,n,xyz,els,vm,u,abs(xyz[1:,1])<39,load)
+    row['midspan_vm_MPa']=max(vm[abs(xyz[1:,1])<.001])
+    return row,fp
+
+
+def bolts(work,load):
+    rows=[]
+    for tag in ['Wide','Middle','Ends']:
+        for n in [6,10]:
+            row,fp=bolt_case(work,tag,n,load)
+            rows.append(row)
+            write_table('bolts.csv',rows)
+
+
+def save_native(work):
+    import ObjectsFem
+    target=hw/'pedestal_fem.FCStd'
+    assert not any(d.FileName==str(target) for d in App.listDocuments().values())
+    model=App.newDocument('PedestalResults')
+    try:
+        for tag,title in [('Toe','Toe L'),('Seat','Seat T bearing'),('SeatGap','Seat T gap'),
+                          ('Root','Root L'),('Wide','M8 full sleeve'),('Middle','M8 center band'),
+                          ('Ends','M8 end bands')]:
+            analysis=ObjectsFem.makeAnalysis(model,'Analysis'+tag)
+            obj=frd.importFrd(str(work/(tag+'.frd')),analysis,tag+'_')
+            # The native result stores displacement, mesh and nodal stresses.
+            # Keep this file independent of VTK display and of the original CAD.
+            model.removeObject('Pipeline_'+obj.Name)
+            analysis.Label=f'{title}  |  {max(obj.vonMises):.1f} MPa'
+            obj.Mesh.Visibility=obj.Visibility=analysis.Visibility=(tag=='Toe')
+            print('RESULT imported',analysis.Label,obj.Mesh.FemMesh.VolumeCount)
+        model.recompute()
+        if App.GuiUp:
+            show_toe(model)
+        model.saveAs(str(target))
+    finally:
+        App.closeDocument(model.Name)
+    saved=App.openDocument(str(target))
+    try:
+        for tag in ('Toe','Root','Seat','SeatGap','Wide','Middle','Ends'):
+            res=saved.getObject(tag+'_Results')
+            assert max(res.vonMises)>0 and res.Mesh.FemMesh.VolumeCount>0
+        print('RESULT verified 7 FreeCAD FEM results')
+    finally:
+        App.closeDocument(saved.Name)
+
+
+def stress_plot(work):
+    from matplotlib.figure import Figure
+    from matplotlib.backends.backend_agg import FigureCanvasAgg
+    from matplotlib.colors import LinearSegmentedColormap
+    from matplotlib.collections import PolyCollection
+    colors=LinearSegmentedColormap.from_list('stress',['#172d50','#176899','#10a89a','#f8d35a','#ed7637','#bc253b'])
+    fig=Figure(figsize=(13,8.35),facecolor='#f6f8fa')
+    FigureCanvasAgg(fig)
+    def label(x,y,s,size=11,weight='normal',color='#172d50'):
+        fig.text(x,y,s,fontsize=size,weight=weight,color=color)
+    label(.04,.94,'Where the load concentrates',21,'bold')
+    label(.04,.90,'FreeCAD  /  CalculiX     •     Elastic von Mises stress in MPa     •     3 kg payload, full file speed     •     Separate local cases',11)
+    def read(tag):
+        raw=frd.read_frd_result(str(work/(tag+'.frd')))
+        stress=raw['Results'][-1]['stress']
+        vals=np.array([stress[i] for i in range(1,len(stress)+1)])
+        xyz=np.array([tuple(raw['Nodes'][i]) for i in range(1,len(stress)+1)])
+        s=vals[:,:3]
+        vm=np.sqrt(.5*np.sum((s-np.roll(s,1,1))**2,axis=1)+3*np.sum(vals[:,3:]**2,axis=1))
+        return xyz,vm
+    for ix,(tag,title) in enumerate([('Root','Root L'),('Toe','Toe L'),('Seat','T  /  seated'),('SeatGap','T  /  face gap')]):
+        xyz,vm=read(tag)
+        ax=fig.add_axes([.03+.24*ix,.535,.226,.275])
+        # Draw the exterior quadratic triangular faces in depth order.
+        data=(work/(tag+'.inp')).read_text().split('ELSET=BODY\n')[1].split('*MATERIAL')[0]
+        tet=np.fromstring(data.replace('\n',','),sep=',',dtype=int).reshape(-1,11)[:,1:]-1
+        faces=tet[:,[[0,1,2,4,5,6],[0,1,3,4,8,7],[0,2,3,6,9,7],[1,2,3,5,9,8]]].reshape(-1,6)
+        _,ind,num=np.unique(np.sort(faces[:,:3],axis=1),axis=0,return_index=True,return_counts=True)
+        f=faces[ind[num==1]]
+        tris=f[:,[[0,3,5],[1,4,3],[2,5,4],[3,4,5]]].reshape(-1,3)
+        depth=abs(xyz[tris,1]).mean(1)
+        tris=tris[np.argsort(depth)]
+        poly=PolyCollection(xyz[tris][:,:,[0,2]],facecolors=colors(vm[tris].mean(1)/60),edgecolor='none',antialiaseds=False)
+        ax.add_collection(poly)
+        ax.autoscale_view()
+        ax.axis('off')
+        ax.set_aspect('equal')
+        label(.055+ix*.24,.834,f'{title}   {vm.max():.1f}',12,'bold')
+    def bar(left,y,width,limit):
+        ax=fig.add_axes([left,y,width,.012])
+        ax.imshow(np.linspace(0,1,256)[None,:],aspect='auto',cmap=colors,extent=[0,limit,0,1])
+        ax.set_yticks([])
+        ax.set_xticks(np.linspace(0,limit,6))
+        ax.tick_params(axis='x',length=0,labelsize=9)
+        for spine in ax.spines.values():
+            spine.set_visible(False)
+    bar(.26,.51,.48,60)
+    label(.04,.419,'M8 toe bolt   /   Same 661 N load, three sleeve contact patterns',15,'bold')
+    for i,(tag,title) in enumerate([('Ends','Two 8 mm end bands'),('Wide','Full 80 mm sleeve'),('Middle','Center 8 mm only')]):
+        xyz,vm=read(tag)
+        mask=(abs(np.linalg.norm(xyz[:,[0,2]],axis=1)-4)<1e-4)&(xyz[:,2]>=-1e-5)
+        ax=fig.add_axes([.32,.316-i*.089,.6,.078])
+        ax.tripcolor(xyz[mask,1],xyz[mask,0],vm[mask],shading='gouraud',vmin=0,vmax=270,cmap=colors)
+        ax.axis('off')
+        label(.04,.345-i*.089,title,11,'bold')
+        label(.237,.345-i*.089,f'{vm.max():.1f}',12,'bold',color='#ab3444')
+    bar(.38,.105,.48,270)
+    label(.04,.025,'Peak values use all mesh nodes. Colors show the exposed face. Contact patterns are assumptions. Neither scale is a material limit.',10)
+    fig.savefig(out/'stress.png',dpi=150)
+
+
+def show_toe(model):
+    """Select a single local mesh when saving with a FreeCAD GUI."""
+    import FreeCADGui as Gui
+    for o in model.Objects:
+        if o.Name.startswith('Analysis'):
+            o.Visibility=o.Name=='AnalysisToe'
+        if '_Results' in o.Name:
+            o.Visibility=o.Name.startswith('Toe_')
+    v=Gui.getDocument(model.Name).activeView()
+    v.setCameraOrientation(App.Rotation(App.Vector(1,0,0),90))
+    Gui.updateGui()
+    v.fitAll()
+    Gui.updateGui()

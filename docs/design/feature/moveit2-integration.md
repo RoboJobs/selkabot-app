@@ -106,7 +106,7 @@ angle and flat brackets, partial-thread bolts, tubes and locknuts. This is a **c
 The extrusions and caster plates still need machining. No cast-to-order or welded parts.
 No supplier has rated this assembly for robot service.
 
-[Purchasing worksheet](pedestal-bom.csv) · [motion analysis](pedestal-loads.csv)
+[Purchasing worksheet](pedestal-bom.csv) · [motion analysis](pedestal-loads.csv) · [FEM and load paths](#motion-driven-fem--29-december-2026)
 
 | Cost for one conversion | KRW |
 | --- | ---: |
@@ -494,6 +494,192 @@ tool envelopes extending 140 mm outside each cheek clear both adjacent
 arms at their deployed and folded endpoints. Check socket depth, handle
 swing, hand access, loose hardware and actual removal time on a prototype.
 
+## Motion-driven FEM · 29 December 2026
+
+**Inspect the brace toe, its M8 axle and the support feet first.**
+The frame can transfer the calculated loads through the modeled joints
+when the feet remain in equilibrium. The hardware still needs verification.
+The lower brace end clears the rail by **11.72 mm** and the stub clears
+the rail by **3 mm**. These joints rely on their axles, sleeves, side
+plates and slot fixings. Only the upper brace end has nominal face contact
+with the seat. That face can transmit compression. Separation, backlash
+and slip on reversal remain open issues.
+
+[Motion viewer](pedestal-fem/explorer.html) ·
+[FreeCAD FEM results](../../../hw/pedestal_fem.FCStd) ·
+[Frame and support sweep](pedestal-fem/motions.csv) ·
+[Simultaneous forces and moments](pedestal-fem/events.csv) ·
+[Plate results](pedestal-fem/plates.csv) · [Bolt results](pedestal-fem/bolts.csv)
+
+Open the local HTML file in a browser. Choose a motion and payload, then
+use the slider or select a peak. The viewer scales the three shank
+solutions linearly with axial brace force. The native FreeCAD file has
+seven independent local FEM analyses. Expand a group and double-click
+its Results object in the FEM workbench to inspect von Mises stress
+or displacement. Show only one case at a time. They use local coordinates
+and are not positioned as a combined assembly.
+
+### Where the load goes
+
+The largest support demand occurs in `updownup_br2tl_port`. At **3.126 s**
+and 3 kg payload the north brace carries 661 N compression. Its horizontal
+and vertical components are 467 N each. The upper seat can bear the
+horizontal component when flush. The vertical component still loads
+the release and seat hardware. At the bottom, the toe assembly carries
+the entire brace resultant in this model. The 126 mm outboard rail
+section bends between the toe and the foot. The root hinge carries the
+remaining force and the out-of-plane moments.
+
+| Simultaneous reaction at 3.126 s | East | North | West | South | Center |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Upward force, N | 126.5 | 425.3 | 0 | 0 | 2.8 |
+| Brace compression, N | 174.4 | 661.0 | −36.9 | −36.9 | — |
+
+Negative compression means tension from the unloaded leg's weight.
+At **3.164 s**, the resultant needs 589.4 mm of radius. **34 samples
+(68 ms) have no static equilibrium** at the actual 550 mm footprint.
+The viewer leaves structural results blank there. No tensile floor
+reactions were permitted. This flags potential rocking. The model cannot
+predict whether a short excursion causes overturning, recontact impact
+or visible movement. Even at 1 kg, the 357 N peak pad reaction exceeds
+the photograph's 343 N single-wheel reference. Confirm the exact
+levelling-foot ratings, actual contact positions and which feet carry load.
+
+| Largest value across solved samples | 1 kg | 3 kg |
+| --- | ---: | ---: |
+| Perimeter reaction, N | 357 | 425 |
+| Brace compression / toe axle load, N | 552 | 661 |
+| Root axle transverse force, N | 329 | 384 |
+| Root out-of-plane moment, N·m | 14.4 | 21.6 |
+| Upper mast normal stress, MPa | 6.23 | 7.30 |
+| Lower mast normal stress, MPa | 4.37 | 5.28 |
+| Outer rail normal stress, MPa | 3.79 | 4.46 |
+| Fixed stub normal stress, MPa | 1.95 | 2.64 |
+| Inner rail normal stress, MPa | 1.66 | 1.93 |
+| Brace axial stress, MPa | 0.50 | 0.60 |
+| Plate XY displacement relative to hub reference, mm | 1.13 | 1.50 |
+| Plate tilt, degrees | 0.092 | 0.115 |
+
+The upper mast peak is in `br2tl_port` at 1.192 s for 3 kg. Upper mast
+bending governs among the extrusions. The thin plates and bolts see
+higher local stress. Compare each with its own material and fatigue
+data. Different peaks in these tables need not occur simultaneously.
+
+### Local stress and joint sensitivity
+
+![Von Mises stress on the supplier plates and under three M8 sleeve contact patterns](pedestal-fem/stress.png)
+
+| CalculiX case | Applied force | Coarse / fine peak von Mises, MPa | Location |
+| --- | ---: | ---: | --- |
+| Root L, largest cheek force | 356 N | 15.1 / 15.2 | Added pivot bore |
+| Toe L, 65% of brace force | 430 N | 59.8 / 59.3 | Inside elbow fillet |
+| Seat T, seated, 65% of vertical force | 304 N | 21.9 / 22.7 | Upper tab fillet |
+| Seat T, no face bearing, 65% of resultant | 430 N | 30.7 / 31.4 | Upper tab fillet |
+| Ø8 shank, two 8 mm end bands | 661 N | 43.2 / 43.1 | Between bands |
+| Ø8 shank, uniform across 80 mm | 661 N | 148.6 / 148.1 | Midspan |
+| Ø8 shank, middle 8 mm only | 661 N | 266.6 / 265.6 | Midspan |
+
+The 3 kg toe and T cases use the north brace at 3.126 s. The root
+case uses the east hinge at 3.196 s. Its two cheeks resolve radial and
+vertical shear plus a couple across 85 mm. The in-plane load on the
+more heavily loaded cheek is 344 N out and 91 N down. This selects
+the largest force magnitude. A different direction can also govern
+local stress. Out-of-plane prying is excluded.
+
+A seat gap raises the selected T plate peak by about 39%. For the toe
+bolt, the bearing distribution changes bending much more than mesh
+refinement. The 1 kg peak brace force gives approximately 36, 124 and
+222 MPa for the same three bearing patterns. The 3 kg uniform result
+agrees within 1% with the simple beam estimate of 148 MPa. The short
+middle contact case approaches the 279 MPa point-load estimate. These
+are prescribed contact patterns, not measurements or guaranteed limits.
+An upper release carrying the full diagonal force could see similar
+bending. The root axle also sees a moment and needs its own contact test.
+
+**Other joints worth checking.** A rigid eight-fixing crown calculation
+at the CAD axes (±64, ±20) and (±20, ±64) mm gives up to 469 N uplift
+on one fixing at 3.252 s in `br2tl_land` with 3 kg payload. It assumes
+equal stiffness, distributes vertical force and both bending moments
+and omits direct mast bearing. This separate estimate does not establish
+DC40 capacity. At the peak toe event, 65% of a 467 N component gives
+304 N. The simple two-bolt toe model below gives about 340 N peak per
+fixing for axial brace loading. Clearance, side load and preload loss
+could change that distribution.
+
+### Model, checks and limits
+
+- **Full stand.** A 3D frame finite-element solver runs inside FreeCAD
+  via [pedestal_fem.FCMacro](../../../hw/pedestal_fem.FCMacro). It uses
+  14 two-node Euler–Bernoulli beam elements, four axial trusses, rigid
+  offsets to the pivot, foot and plate axes, and transverse hinge releases.
+  Member end forces give maximum absolute axial plus bending normal stress.
+  Torsion is reported separately. Stepped joints, fasteners, hub, seat and
+  crown compliance are idealized. The model omits local hole weakening,
+  slot lips and torsional warping. Each current CAD profile has five
+  disconnected solids. Meshing those as one continuum would misrepresent
+  the webs. Use [HFS8-8080](https://us.misumi-ec.com/pdf/fa/2019/2019_US_2770.pdf)
+  and [HFS8-4080](https://us.misumi-ec.com/pdf/fa/2019/2019_US_2768.pdf)
+  proxies with areas 1,691 and 1,109 mm², bending inertias 1,291,000
+  and 198,000 / 719,000 mm⁴. Assumed torsion constants are 600,000
+  and 100,000 mm⁴. E = 69 GPa, ν = 0.33. Verify against real stock.
+- **Excitation.** For each 2 ms sample with a complete ±20 ms window,
+  apply the simultaneous six components of the robot-on-stand wrench
+  using the same nominal DH geometry, masses and acceleration model
+  as the earlier motion screen. This yields 29,354 quasi-static cases
+  across both payloads. Link spin inertia, control transients, resonance,
+  stop loads and impacts are outside the model. CAD axes assume zero
+  mounting yaw. The 32.2 kg stand estimate is lumped as 5.2 kg at the
+  hub, 6 at seat height, 3 at the top and 4.5 per arm (0.8 stub,
+  1.5 toe, 1.2 wheel, 1 seat). Weigh the equipped assembly.
+- **Supports.** Enumerate non-collinear sets of compressed vertical
+  springs at Z−81, with zero reaction at lifted feet. Default stiffness
+  is an assumed 1,000 N/mm each. Iterate horizontal reactions to
+  balance shear and yaw while minimizing the sum of shear squared
+  divided by pad normal load. This is a load-sharing assumption.
+  Friction and lateral compliance are unmeasured. Resolve motion
+  relative to the center foot XY and hub yaw reference. The four-foot
+  case deliberately clears the center. Other sensitivity runs use
+  250 or 4,000 N/mm feet, 10,000 N/mm joint springs, or ¼ torsion
+  stiffness. For the combined 3 kg shot, foot stiffness alone changes
+  peak plate movement from 0.78 to 4.35 mm. Reducing torsional stiffness
+  raises estimated yaw from 0.14° to 0.56°. Measure motion before
+  relying on camera stability predictions.
+- **Local FEM.** [pedestal_solids.FCMacro](../../../hw/pedestal_solids.FCMacro)
+  uses Gmsh 4.13.1 and CalculiX 2.22. The finished STEP-derived plates
+  use quadratic C3D10 tetrahedra at 2.5 and 1.5 mm maximum size.
+  Fix the two mounting bore surfaces and apply a normalized half-cosine
+  bearing traction at the pivot. The Ø8 smooth grip uses
+  [C3D20R quadratic bricks](https://www.feacluster.com/CalculiX/ccx_2.18/doc/ccx/node32.html)
+  with 6 and 10 elements across the diameter. Apply self-balanced radial
+  pressures on two 4 mm cheek bands and the selected sleeve bands.
+  Six constraints suppress rigid motion. Assume elastic steel at
+  E = 205 GPa, ν = 0.30. Material grades, threads, interference, friction,
+  preload, plasticity and actual sleeve contact have not been verified.
+  Report extrapolated nodal von Mises peaks. The two mesh levels differ
+  by less than 4% on these cases. Boundary-condition uncertainty is larger.
+- **Checks.** Total force and moment residuals across solved cases
+  were below 0.001 N and 0.1 N·mm. A separate rail moment balance
+  including foot shear, shoe offset and dead weight reproduced the
+  nominal frame brace forces within 0.001 N. These are numerical checks.
+  No physical test or safe working load follows from them.
+- **Repeat.** Use FreeCAD MCP headless with FreeCADCmd 1.0.2, NumPy,
+  SciPy, Matplotlib, FEM, Gmsh and CalculiX. Open `hw/pedestal.FCStd`
+  and execute `exec((Path(doc.FileName).parent/'pedestal_fem.FCMacro').read_text(), {})`
+  with `doc` bound to the assembly and `Path` imported from pathlib.
+  Close the separate results document before regenerating. The full run
+  writes the tables, viewer, image and native results. Interactive macro
+  runs use the existing bolt CSV and refresh only the frame study and
+  viewer. The native file contains results and meshes. The macros retain
+  the load and constraint definitions.
+
+**Before powered testing**, check the seat face contact with marking
+blue, measure axle play and sleeve bearing along the width, inspect
+the toe fillet and slot fixings, and check all five pad reactions in a
+restrained fixture under known loads. Compare measured tilt, rotation
+and load sharing to the model. Resolve the manufacturer's
+[installation requirements](https://fairino-doc-en.readthedocs.io/3.9.9/CobotsManual/installation.html)
+and the release gates below with a qualified engineer.
+
 ## Engineering assumptions and repeatability
 
 Keep `PBL40_3d.STEP`, `PBT40_3d.STEP` and `QM4050F.STEP` beside
@@ -578,4 +764,4 @@ base wrench and mast displacement under a qualified test plan including
 stops. Compare pad limits, slip, lift and yaw against the actual floor.
 Resolve restraint and [FAIRINO installation requirements](https://fairino-doc-en.readthedocs.io/3.9.9/CobotsManual/installation.html)
 including five times robot weight and ten times axis-one torque before
-approval. No physical, fatigue-life or FEM validation has been completed.
+approval. The FEM study is preliminary. Physical validation and fatigue-life qualification remain open.
