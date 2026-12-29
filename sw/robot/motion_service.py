@@ -282,7 +282,7 @@ class MotionService:
         people: SubjectSnapshot,
         policy: FramingPolicy | None = None,
         *,
-        max_position_deviation: float = 0.1,
+        max_position_deviation: float = 0.25,
         joint_jerk: np.ndarray | None = None,
         deadline: float = 30.0,
     ) -> PreparedPlan:
