@@ -1,0 +1,174 @@
+"""Read-only root hinge check. Open pedestal.FCStd in FreeCAD first."""
+import FreeCAD as App
+import Part
+from itertools import combinations, product
+from math import atan2, degrees, radians, sqrt
+from pathlib import Path
+
+doc = next(d for d in App.listDocuments().values() if Path(d.FileName).name == "pedestal.FCStd")
+V = App.Vector
+Y, Z = V(0, 1, 0), V(0, 0, 1)
+root, toe = V(205, 0, 20), V(424, 0, 80)
+
+
+def world(group, prefix):
+    item, = (o for o in group.Group if o.Name.startswith(prefix))
+    shape = item.Shape.copy()
+    shape.Placement = group.getGlobalPlacement().multiply(shape.Placement)
+    return shape
+
+
+def local(group, prefix, index):
+    s = world(group, prefix)
+    s.rotate(V(), Z, -90*index)
+    return s
+
+
+def bounds(s):
+    b = s.optimalBoundingBox()
+    return (b.XMin, b.XMax, b.YMin, b.YMax, b.ZMin, b.ZMax)
+
+
+def arms(pose):
+    return [g for g in pose.Group if g.Name.startswith(("East", "North", "West", "South"))]
+
+
+# Finished STEP plates. Local (radial position, height, bore radius) in mm.
+patterns = {
+    "RootL": {(145,20,4.5), (170,20,4.5), (205,20,4.5),
+              (205,-15,4.5), (205,-40,4.5)},
+    "ToeL": {(459,20,4.5), (484,20,4.5),
+             (424,55,4.5), (424,80,4.5)},
+    "SeatT": {(64,367.5,4.5), (64,432.5,4.5), (104,400,4.5)},
+}
+
+
+def check_patterns(group, index, packed):
+    def deployed(name):
+        s = local(group, name, index)
+        if packed and name.startswith(("Toe", "Mount4")):
+            s.rotate(root, Y, 90)
+        return s
+
+    for prefix, expected in patterns.items():
+        for side in ("L","R"):
+            plate = deployed(prefix+side)
+            assert plate.isValid() and len(plate.Solids) == 1
+            b = plate.optimalBoundingBox()
+            assert abs(b.YLength-4) < 1e-5
+            if prefix == "RootL":
+                assert b.ZMin+81 >= 28.5-1e-6
+            if prefix == "SeatT":
+                assert abs(b.XMin-46.5) < 1e-5
+            actual = set()
+            for face in plate.Faces:
+                c = face.Surface
+                if isinstance(c, Part.Cylinder) and abs(c.Axis.y) > .99999 and c.Radius > 4:
+                    actual.add(tuple(round(v,4) for v in (c.Center.x, c.Center.z, c.Radius)))
+            assert actual == expected, (group.Name, prefix, side, actual)
+    for name, x, z in (("Mount145",145,20), ("Mount170",170,20), ("RootBolt",205,20),
+                       ("Mount459",459,20), ("Mount484",484,20),
+                       ("ToeBolt",424,80), ("Mount64Low",64,367.5), ("Mount64High",64,432.5)):
+        center = deployed(name).optimalBoundingBox().Center
+        assert abs(center.x-x) < 1e-5 and abs(center.z-z) < 1e-5, (group.Name, name)
+
+
+def check_roots(pose):
+    plates = []
+    for i, group in enumerate(arms(pose)):
+        check_patterns(group, i, pose == doc.Packed)
+        rail = world(group, "Rail")
+        for name in ("RootLL", "RootLR"):
+            plate = world(group, name)
+            plates.append((i, plate))
+            assert plate.distToShape(rail)[0] >= .49999
+    gaps = [[], [], []]
+    for (i, a), (j, b) in combinations(plates, 2):
+        gaps[min(j-i, 4-(j-i))].append(a.distToShape(b)[0])
+    assert list(map(len, gaps)) == [4, 16, 8]
+    for label, values in zip(("same", "adjacent", "opposite"), gaps):
+        print("RESULT", pose.Name, label, len(values), "pairs, minimum mm", min(values))
+        assert min(values) > 0
+    return plates
+
+
+for (_, a), (_, b) in zip(check_roots(doc.Deployed), check_roots(doc.Packed)):
+    assert a.Placement.isSame(b.Placement, 1e-7)
+    assert max(abs(x-y) for x, y in zip(bounds(a), bounds(b))) < 1e-6
+
+# Rotation around Y preserves rail width. The two endpoints of the straight
+# heel chamfer set its maximum inward reach over the quarter turn.
+for i, deployed in enumerate(arms(doc.Deployed)):
+    rail = local(deployed, "Rail", i)
+    stub = local(deployed, "Stub", i)
+    left = bounds(local(deployed, "RootLL", i))
+    right = bounds(local(deployed, "RootLR", i))
+    x0, _, y0, y1, _, z1 = bounds(rail)
+    assert min(left[0], right[0]) >= 132.5 - 1e-6
+    assert min(y0-left[3], right[2]-y1) >= .5 - 1e-6
+    # Confirm all three support planes x >= 185, z <= 40, x-z >= 156.
+    diagonal = rail.copy()
+    diagonal.rotate(V(), Y, -45)
+    assert x0 >= 185-1e-6 and z1 <= 40+1e-6
+    assert bounds(diagonal)[0]*sqrt(2) >= 156-1e-6
+    assert bounds(stub)[1] <= 182+1e-6
+    for angle in (degrees(atan2(9, 20)), degrees(atan2(20, 9)), 90):
+        lifted = rail.copy()
+        lifted.rotate(root, Y, -angle)
+        gap = lifted.distToShape(stub)[0]
+        assert gap >= 1.068, (deployed.Name, angle, gap)
+        if i == 0:
+            print("RESULT heel at", angle, "deg, mm", gap)
+
+# Each sector stays in x > |y| in its own coordinates. Bound all relative
+# arm timings by projecting each moving envelope onto the sector boundaries.
+def sweep():
+    moving = ("Rail", "RootBush", "CasterShoe", "ToeLL", "ToeLR", "ToeBolt",
+              "Mount459", "Mount484", "Brace", "Bush", "ToeBush")
+    limits = []
+    for i, (start, end) in enumerate(zip(arms(doc.Deployed), arms(doc.Packed))):
+        for name in moving + ("OuterQM",):
+            a, b = local(start, name, i), local(end, name, i)
+            swings = name in ("Brace", "Bush", "ToeBush")
+            if swings:
+                a.rotate(toe, Y, 135)  # box the brace along its length
+            folded = a.copy()
+            folded.rotate(root, Y, -90)
+            assert folded.Placement.isSame(b.Placement, 1e-6), (start.Name, name)
+            if name == "OuterQM":
+                # Replace STEP detail with the existing 54 mm swivel envelope.
+                assert a.Placement.isSame(doc.OuterQM.Placement, 1e-6)
+                continue
+            x0, x1, y0, y1, z0, z1 = bounds(a)
+            limits.append((name, swings, x0, x1, max(abs(y0), abs(y1)), z0, z1))
+    # Swivel envelope used in folding_pedestal.FCMacro.
+    limits.append(("QM", False, 496, 604, 54, -81, -10))
+    step = .25
+    lifts = [i*step for i in range(int(90/step)+1)]
+    poses = [(i*step, 0) for i in range(int(135/step)+1)]
+    poses += [(135, a) for a in lifts] + [(12+123*a/90, a) for a in lifts]
+    margin, radial = float("inf"), float("inf")
+    for name, swings, x0, x1, half, z0, z1 in set(limits):
+        corners = [V(x, 0, z) for x, z in product((x0, x1), (z0, z1))]
+        # Between samples allow half a lift step plus half the maximum
+        # brace swing increment. Sum arc lengths to bound any point's travel.
+        reach = max((p-(toe if swings else root)).Length for p in corners)
+        travel = radians(step/2)*reach
+        if swings:
+            travel += radians(step/2)*((toe-root).Length + reach*123/90)
+        for swing, lift in poses:
+            rotation = App.Rotation(Y, -lift)
+            relative = App.Rotation(Y, swing-135)
+            points = [toe + relative.multVec(p-toe) for p in corners] if swings else corners
+            x = min(root.x + rotation.multVec(p-root).x for p in points) - travel
+            margin = min(margin, x-half)
+            radial = min(radial, x)
+            assert x > half, (name, swing, lift, x, half)
+    sideways = max(row[4] for row in limits)
+    assert sideways < 132.5
+    print("RESULT root plate to other arm lower bounds mm, adjacent", 132.5-sideways,
+          "opposite", 132.5+radial)
+    print("RESULT moving arms lower bounds mm, adjacent", sqrt(2)*margin, "opposite", 2*radial)
+
+
+sweep()

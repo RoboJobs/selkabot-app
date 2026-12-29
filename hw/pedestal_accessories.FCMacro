@@ -1,0 +1,125 @@
+"""Read-only FreeCAD fit check for the removable components, dimensions in mm."""
+import FreeCAD as App
+import Part
+from pathlib import Path
+from itertools import combinations
+from math import sqrt, radians, hypot
+
+doc = next(d for d in App.listDocuments().values() if Path(d.FileName).name == "pedestal.FCStd")
+V = App.Vector
+frame = {}
+accessories = {}
+for group in doc.Deployed.Group:
+    dest = accessories if group == doc.Removable else frame
+    for item in group.Group:
+        s = item.Shape.copy()
+        if "QM" in item.Name:
+            # Existing 54 mm swivel envelope, local to the arm.
+            x = 0 if item.Name=="CenterQM" else 550
+            s = Part.makeCylinder(54,71,V(x,0,-81))
+        s.Placement = group.getGlobalPlacement().multiply(s.Placement)
+        dest[item.Name] = s
+
+controller = accessories.pop("Controller")
+assert len(accessories) == 4
+assert all(abs(s.Volume-doc.Body009.Shape.Volume)<.01 for s in accessories.values())
+assert abs(controller.Volume-doc.Body010.Shape.Volume)<.01
+assert doc.Removable not in doc.Packed.Group
+
+
+def nearest(part, others):
+    gap, name = float("inf"), None
+    a = part.BoundBox
+    for n, s in others.items():
+        b = s.BoundBox
+        if max(b.XMin-a.XMax, a.XMin-b.XMax, b.YMin-a.YMax,
+               a.YMin-b.YMax, b.ZMin-a.ZMax, a.ZMin-b.ZMax) >= gap:
+            continue
+        d = part.distToShape(s)[0]
+        if d < gap:
+            gap, name = d, n
+    assert name is not None
+    return gap, name
+
+
+rails = {n:s for n,s in frame.items() if n.startswith("Rail")}
+assert len(rails) == 4
+obstacles = {n:s for n,s in frame.items() if n not in rails and n != "Mast"}
+for name, panel in accessories.items():
+    # Distances alone cannot distinguish seating from penetration.
+    assert abs(panel.BoundBox.ZMin-40) < 1e-5
+    contacts = []
+    for n, rail in rails.items():
+        assert panel.common(rail).Volume < .001
+        edge = panel.section(rail)
+        if edge.Length > 0:
+            assert edge.Length > 3.42 and abs(edge.BoundBox.ZMax-40) < 1e-5
+            contacts.append(n)
+    assert len(contacts) == 2, (name, contacts)
+    mast = frame["Mast"]
+    assert panel.common(mast).Volume < .001
+    point, = panel.section(mast).Vertexes
+    assert abs(point.Z-979.3093) < .001
+    gap, other = nearest(panel, obstacles)
+    print("RESULT", name, contacts, "mast Z", point.Z, "nearest hardware", other, gap)
+    assert gap > 18
+gap, other = nearest(controller, frame)
+print("RESULT controller to", other, gap)
+assert gap > 9
+gap = min(a.distToShape(b)[0] for a,b in combinations(accessories.values(),2))
+print("RESULT panel seam", gap)
+assert gap > .09
+gap, other = nearest(controller, accessories)
+print("RESULT controller to", other, gap)
+assert gap > 5.45
+
+# Covers removed first. Bound the controller withdrawal with solid prisms.
+# Coordinates are distance southwest and elevation of the inboard lower edge.
+
+def envelope(r, z, tilt, depth, extra=0):
+    s = Part.makeBox(350, depth+2*extra, 100+2*extra, V(-175,-depth-extra,-extra))
+    s.rotate(V(),V(1,0,0),tilt)
+    s.translate(V(0,-r,z))
+    s.rotate(V(),V(0,0,1),-45)
+    return s
+
+
+def clear(s):
+    assert s.BoundBox.ZMin > -81
+    for name, obstacle in frame.items():
+        if s.BoundBox.intersect(obstacle.BoundBox):
+            assert s.common(obstacle).Volume < .001, name
+
+
+
+# Each panel translates outward within its own quadrant. Bound the
+# sweep at full width, stopping the inward slope at the mast contact.
+for name, panel in accessories.items():
+    b = panel.BoundBox
+    outward = V(b.Center.x,b.Center.y,0)
+    outward.normalize()
+    across = V(-outward.y,outward.x,0)
+    assert b.XMin*b.XMax > 0 and b.YMin*b.YMax > 0
+    vertices = [q.Point for q in panel.Vertexes]
+    inner = min(p.dot(outward) for p in vertices if abs(p.z-b.ZMin)<1e-5)
+    tip = min(vertices, key=lambda p: p.dot(outward))
+    assert all(abs(q.Point.dot(across)) < 347 for q in panel.Vertexes)
+    bottom = outward*inner - across*347 + V(0,0,b.ZMin)
+    contact = outward*tip.dot(outward) - across*347 + V(0,0,tip.z)
+    top = contact + V(0,0,b.ZMax-tip.z)
+    path = [bottom, contact, top, top+outward*800, bottom+outward*800, bottom]
+    sweep = Part.Face(Part.makePolygon(path)).extrude(across*694)
+    clear(sweep)
+    assert sweep.common(controller).Volume < .001
+print("RESULT panel removal clear")
+
+assert abs(envelope(67,150,30,300).common(controller).Volume-controller.Volume)<.01
+# Slide 103 mm horizontally down the 30 degree slope, then level and slide out.
+clear(envelope(67,150,30,300+206/sqrt(3)))
+height = 150-103/sqrt(3)
+for i in range(15):
+    # Add the maximum corner arc and translation over +/-1 degree.
+    padding = hypot(300,100)*radians(1)+(height-67)/30
+    clear(envelope(170,height-(height-67)*(i+.5)/15,29-2*i,300,padding))
+clear(envelope(170,67,0,300+500))
+print("RESULT controller removal clear")

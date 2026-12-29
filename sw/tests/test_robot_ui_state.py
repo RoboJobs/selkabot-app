@@ -37,6 +37,10 @@ EXPECTED = {
     (S.POST_ROLL, Ev.POST_ROLL_ELAPSED): (S.STOPPING, [Act.STOP_RECORDING]),
     (S.STOPPING, Ev.RECORDING_STOPPED): (S.IDLE, []),
     (S.FAULT, Ev.FAULT_CLEARED): (S.IDLE, [Act.CLEAR_FAULT, Act.STATUS]),
+    (S.IDLE, Ev.AIM_PRESSED): (S.AIMING, [Act.AIM, Act.STATUS]),
+    (S.AIMING, Ev.AIMED): (S.IDLE, [Act.SHOW_AIM]),
+    (S.AIMING, Ev.AIM_FAILED): (S.IDLE, [Act.STATUS]),
+    (S.AIMING, Ev.STOP_PRESSED): (S.AIMING, [Act.STOP_ROBOT]),
     (S.IDLE, Ev.TEST_PRESSED): (S.TESTING, [Act.TEST_RUN, Act.STATUS]),
     (S.TESTING, Ev.MOTION_DONE): (S.IDLE, [Act.STATUS]),
     (S.TESTING, Ev.MOTION_FAILED): (S.IDLE, [Act.STOP_ROBOT, Act.STATUS]),
@@ -154,3 +158,17 @@ def test_stop_robot_comes_before_stop_recording():
     _, actions = transition(S.RUNNING, Event(Ev.STOP_PRESSED), CTX)
     kinds = [a.kind for a in actions]
     assert kinds.index(Act.STOP_ROBOT) < kinds.index(Act.STOP_RECORDING)
+
+
+def test_aiming_asks_before_the_shot_is_used_and_never_moves():
+    new, actions = transition(S.IDLE, Event(Ev.AIM_PRESSED), CTX)
+    assert new is S.AIMING and actions[0] == Action(Act.AIM, "m")
+    assert transition(S.AIMING, Event(Ev.AIMED, "plan"), CTX) == (
+        S.IDLE,
+        [Action(Act.SHOW_AIM, "plan")],
+    )
+    new, actions = transition(S.AIMING, Event(Ev.AIM_FAILED, "nobody"), CTX)
+    assert new is S.IDLE and "nobody" in actions[0].arg
+    new, actions = transition(S.AIMING, Event(Ev.STOP_PRESSED), CTX)
+    assert new is S.AIMING and actions == [Action(Act.STOP_ROBOT)]
+    assert transition(S.AIMING, Event(Ev.RECORD_PRESSED), CTX) == (S.AIMING, [])

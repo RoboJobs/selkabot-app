@@ -144,6 +144,8 @@ class Take:
     status: Status = Status.DOWNLOADING
     motion: str | None = None
     motion_offset_s: float | None = None  # robot motion start within the FPV clip
+    # What the robot played and how it ended (ROS backend; has its own "version").
+    execution: dict[str, Any] | None = None
     # A refined TPV offset (e.g. from audio) replaces the shutter-time estimate.
     sync_method: str = SYNC_SHUTTER_TIMES
     sync_offset_s: float | None = None
@@ -258,6 +260,7 @@ class Take:
             "reference": self.reference,
             "motion": self.motion,
             "motion_offset_s": _round(self.motion_offset_s),
+            **({} if self.execution is None else {"execution": self.execution}),
             "preroll_keep_s": self.preroll_keep_s,
             "cameras": {
                 role: _camera_to_dict(cam, origin, self.clip_dir)
@@ -315,6 +318,7 @@ class Take:
                 status=Status(data["status"]),
                 motion=data.get("motion"),
                 motion_offset_s=data.get("motion_offset_s"),
+                execution=data.get("execution"),
                 sync_method=method,
                 sync_offset_s=(
                     None if method == SYNC_SHUTTER_TIMES else sync.get("tpv_offset_s")

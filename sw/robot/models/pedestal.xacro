@@ -1,0 +1,71 @@
+<?xml version="1.0"?>
+<!-- The pedestal and the floor. Source: hw/pedestal.FCStd in the photobot repository.
+     Each link has one mesh exported from it (pedestal_*.stl: mm, the CAD's own frame)
+     and boxes around everything in that mesh; the covers have a convex mesh instead.
+     Change the CAD: export the meshes again, correct the boxes and run
+     sw/robot/convex_hull.py; test_robot_description.py compares them. -->
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+  <xacro:macro name="cad_visual" params="part rgba">
+    <visual>
+      <geometry><mesh filename="$(arg meshes)/pedestal_${part}.stl" scale="0.001 0.001 0.001"/></geometry>
+      <material name="${part}"><color rgba="${rgba}"/></material>
+    </visual>
+  </xacro:macro>
+
+  <!-- A 45 degree brace, 550 x 40 x 80 mm, leaning against the column. (x, y): the
+       middle of its outer face; ``yaw``: the side of the column it is on. -->
+  <xacro:macro name="brace" params="name x y z yaw grow">
+    <xacro:collision_box name="${name}" size="0.55 0.08 0.04" grow="${grow}"
+      xyz="${x - 0.02*sqrt(0.5)*cos(yaw)} ${y - 0.02*sqrt(0.5)*sin(yaw)} ${z - 0.02*sqrt(0.5)}" rpy="0 ${pi/4} ${yaw}"/>
+  </xacro:macro>
+
+  <xacro:macro name="pedestal" params="parent grow plate_grow">
+    <!-- Origin as in the CAD: the middle of the column's lower end. The robot stands
+         on the plate, 1110 mm above it. -->
+    <link name="pedestal_frame">
+      <xacro:cad_visual part="frame" rgba="0.75 0.77 0.80 1"/>
+      <xacro:collision_box name="column" size="0.08 0.08 1.1" xyz="0 0 0.55" grow="${grow}"/>
+      <!-- The legs reach down to the floor: the wheels are not in the CAD. -->
+      <xacro:collision_box name="leg_x" size="0.6 0.08 0.11" xyz="0.34 0 -0.015" grow="${grow}"/>
+      <xacro:collision_box name="leg_minus_x" size="0.6 0.08 0.112" xyz="-0.337 0.002 -0.014" grow="${grow}"/>
+      <xacro:collision_box name="leg_y" size="0.08 0.6 0.11" xyz="0 0.34 -0.015" grow="${grow}"/>
+      <xacro:collision_box name="leg_minus_y" size="0.08 0.6 0.112" xyz="-0.005 -0.339 -0.014" grow="${grow}"/>
+      <xacro:brace name="brace_x" x="0.2386" y="-0.001" z="0.2380" yaw="0" grow="${grow}"/>
+      <xacro:brace name="brace_minus_x" x="-0.2326" y="0.006" z="0.2346" yaw="${pi}" grow="${grow}"/>
+      <xacro:brace name="brace_y" x="0.004" y="0.2365" z="0.2354" yaw="${pi/2}" grow="${grow}"/>
+      <xacro:brace name="brace_minus_y" x="0" y="-0.2333" z="0.2357" yaw="${-pi/2}" grow="${grow}"/>
+    </link>
+    <xacro:fixed parent="${parent}" child="pedestal_frame" xyz="0 0 -1.11"/>
+
+    <link name="pedestal_covers">
+      <xacro:cad_visual part="covers" rgba="0.95 0.95 0.95 1"/>
+      <!-- One convex mesh: the hull of the CAD mesh, solid, so the inside is blocked.
+           Larger by ``grow``: a file of its own, written by sw/robot/convex_hull.py. -->
+      <collision name="covers">
+        <origin xyz="0 0 0" rpy="0 0 0"/>
+        <geometry><mesh filename="$(arg meshes)/pedestal_covers_hull${'' if grow == 0 else '_%dmm' % (grow * 1000 + 0.5)}.obj"/></geometry>
+      </collision>
+    </link>
+    <xacro:fixed parent="pedestal_frame" child="pedestal_covers"/>
+
+    <link name="pedestal_control_box">
+      <xacro:cad_visual part="control_box" rgba="0.25 0.27 0.30 1"/>
+      <xacro:collision_box name="control_box" size="0.35 0.3 0.1" xyz="-0.15493 -0.15365 0.09746" rpy="0 0 ${radians(135)}" grow="${grow}"/>
+    </link>
+    <xacro:fixed parent="pedestal_frame" child="pedestal_control_box"/>
+
+    <!-- The upper arm passes its edge closely in the low position of most motions, so
+         it has its own, smaller clearance. -->
+    <link name="pedestal_plate">
+      <xacro:cad_visual part="plate" rgba="0.45 0.47 0.50 1"/>
+      <xacro:rounded_box name="plate" x="0.18" y="0.17" z="0.01" xyz="0 0 1.105" grow="${plate_grow}"/>
+    </link>
+    <xacro:fixed parent="pedestal_frame" child="pedestal_plate"/>
+
+    <!-- 70 mm below the CAD's origin: about the height of the wheels. -->
+    <link name="floor">
+      <xacro:collision_box name="floor" size="6 6 0.1" xyz="0 0 -0.05" grow="${grow}"/>
+    </link>
+    <xacro:fixed parent="pedestal_frame" child="floor" xyz="0 0 -0.07"/>
+  </xacro:macro>
+</robot>

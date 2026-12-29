@@ -1,0 +1,80 @@
+<?xml version="1.0"?>
+<!-- The whole robot: FR5 arm, the pedestal and floor it stands on, the camera mount.
+     MoveIt, Drake, ros2_control and RViz all load this file (sw/robot/robot_model.py).
+     By hand, in this folder:  xacro photobot.urdf.xacro meshes:=file://$PWD
+     Metres and radians. base_link is the robot's own base frame, z up. -->
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro" name="photobot">
+  <xacro:arg name="arm" default="fr5_v5.yaml"/>  <!-- dimensions and limits -->
+  <xacro:arg name="tool" default="1"/>  <!-- tool in that file used as camera frame -->
+  <xacro:arg name="meshes" default="file://."/>  <!-- folder of the pedestal's meshes -->
+  <!-- Safety distances. MoveIt keeps none between two links of one robot, so the
+       collision check asks for boxes that are larger by these. 0: the true size. -->
+  <xacro:arg name="clearance" default="0"/>
+  <xacro:arg name="plate_clearance" default="0"/>
+  <xacro:arg name="mount_clearance" default="0"/>
+
+  <xacro:include filename="fr5_arm.xacro"/>
+  <xacro:include filename="pedestal.xacro"/>
+  <xacro:include filename="camera_mount.xacro"/>
+
+  <xacro:macro name="collision_box" params="name size xyz rpy:='0 0 0' grow:=0">
+    <xacro:property name="s" value="${[float(v) + 2 * grow for v in size.split()]}"/>
+    <collision name="${name}">
+      <origin xyz="${xyz}" rpy="${rpy}"/>
+      <geometry><box size="${s[0]} ${s[1]} ${s[2]}"/></geometry>
+    </collision>
+  </xacro:macro>
+
+  <!-- Exactly everything within ``grow`` of an upright box. The corners of a larger box
+       are up to 1.7 times as far away, which matters where the arm passes one closely. -->
+  <xacro:macro name="rounded_box" params="name x y z xyz grow">
+    <xacro:if value="${grow == 0}">
+      <xacro:collision_box name="${name}" size="${x} ${y} ${z}" xyz="${xyz}"/>
+    </xacro:if>
+    <xacro:if value="${grow > 0}">
+      <xacro:property name="c" value="${[float(v) for v in xyz.split()]}"/>
+      <xacro:collision_box name="${name}_x" size="${x + 2*grow} ${y} ${z}" xyz="${xyz}"/>
+      <xacro:collision_box name="${name}_y" size="${x} ${y + 2*grow} ${z}" xyz="${xyz}"/>
+      <xacro:collision_box name="${name}_z" size="${x} ${y} ${z + 2*grow}" xyz="${xyz}"/>
+      <xacro:rounded_edges name="${name}_1" sx="1" sy="1"/>
+      <xacro:rounded_edges name="${name}_2" sx="1" sy="-1"/>
+      <xacro:rounded_edges name="${name}_3" sx="-1" sy="1"/>
+      <xacro:rounded_edges name="${name}_4" sx="-1" sy="-1"/>
+    </xacro:if>
+  </xacro:macro>
+  <!-- A quarter of them: three edges and two corners. Uses the values of rounded_box. -->
+  <xacro:macro name="rounded_edges" params="name sx sy x:=^ y:=^ z:=^ c:=^ grow:=^">
+    <collision name="${name}_edge_x">
+      <origin xyz="${c[0]} ${c[1] + sy*y/2} ${c[2] + sx*sy*z/2}" rpy="0 ${pi/2} 0"/>
+      <geometry><cylinder radius="${grow}" length="${x}"/></geometry>
+    </collision>
+    <collision name="${name}_edge_y">
+      <origin xyz="${c[0] + sx*x/2} ${c[1]} ${c[2] + sy*z/2}" rpy="${pi/2} 0 0"/>
+      <geometry><cylinder radius="${grow}" length="${y}"/></geometry>
+    </collision>
+    <collision name="${name}_edge_z">
+      <origin xyz="${c[0] + sx*x/2} ${c[1] + sy*y/2} ${c[2]}"/>
+      <geometry><cylinder radius="${grow}" length="${z}"/></geometry>
+    </collision>
+    <collision name="${name}_top">
+      <origin xyz="${c[0] + sx*x/2} ${c[1] + sy*y/2} ${c[2] + z/2}"/>
+      <geometry><sphere radius="${grow}"/></geometry>
+    </collision>
+    <collision name="${name}_bottom">
+      <origin xyz="${c[0] + sx*x/2} ${c[1] + sy*y/2} ${c[2] - z/2}"/>
+      <geometry><sphere radius="${grow}"/></geometry>
+    </collision>
+  </xacro:macro>
+
+  <xacro:macro name="fixed" params="parent child xyz:='0 0 0' rpy:='0 0 0'">
+    <joint name="${child}_fixed" type="fixed">
+      <parent link="${parent}"/>
+      <child link="${child}"/>
+      <origin xyz="${xyz}" rpy="${rpy}"/>
+    </joint>
+  </xacro:macro>
+
+  <xacro:fr5_arm arm="${xacro.load_yaml('$(arg arm)')}" tool="$(arg tool)"/>
+  <xacro:pedestal parent="base_link" grow="$(arg clearance)" plate_grow="$(arg plate_clearance)"/>
+  <xacro:camera_mount parent="flange" grow="$(arg mount_clearance)"/>
+</robot>

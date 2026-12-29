@@ -1,0 +1,191 @@
+"""Run in FreeCAD MCP with pedestal.FCStd open. SI units except where indicated."""
+import FreeCAD as App
+import math
+import json
+import csv
+from pathlib import Path
+
+doc = next(d for d in App.listDocuments().values() if Path(d.FileName).name == "pedestal.FCStd")
+repo = Path(doc.FileName).parents[1]
+V = App.Vector
+g = 9.81
+# FAIRINO manual 3.9.9 table 2.4-5 link data. Nominal V5 geometry from fr5_v5.yaml.
+links = [
+    (0,152,90,4.64,(-0.19,-18.28,2.26)),
+    (-425,0,0,10.08,(212.47,0,121.2)),
+    (-395,0,0,2.71,(122.62,0.17,12.59)),
+    (0,130,90,1.56,(0.05,-2.33,14.68)),
+    (0,102,-90,1.56,(-0.05,2.33,14.68)),
+    (0,100,0,0.36,(0.93,0.81,-20.05)),
+]
+tcp = V(-282,-282,-40)
+height = 1.191
+radius = 0.550
+base = 32.2  # bracket-only stand estimate, replace with measured kg (no robot)
+def positions(q):
+    frame = App.Placement()
+    out = []
+    for angle,(a,d,twist,_,com) in zip(q,links):
+        rz = App.Rotation(V(0,0,1),angle)
+        frame = frame.multiply(App.Placement(rz.multVec(V(a,0,d)),rz.multiply(App.Rotation(V(1,0,0),twist))))
+        out.append(frame.multVec(V(*com))*.001)
+    return out+[frame.multVec(tcp)*.001]
+
+def fatigue(s):
+    # Turning-point stack. Count residual open ranges as half cycles.
+    rev = []
+    for v in s:
+        if rev and v == rev[-1]:
+            continue
+        if len(rev)>1 and (v-rev[-1])*(rev[-1]-rev[-2])>0:
+            rev[-1] = v
+        else:
+            rev.append(v)
+    stack, cycles = [], []
+    for v in rev:
+        stack.append(v)
+        while len(stack)>=3:
+            old = abs(stack[-2]-stack[-3])
+            if old>abs(stack[-1]-stack[-2]):
+                break
+            if len(stack)==3:
+                cycles.append((old,.5))
+                del stack[0]
+            else:
+                cycles.append((old,1))
+                del stack[-3:-1]
+    cycles.extend((abs(b-a),.5) for a,b in zip(stack,stack[1:]))
+    return sum(n*(r/10)**3 for r,n in cycles)
+
+assert fatigue([0,10,0])==1 and fatigue([0,10,0,10,0])==2
+assert abs(fatigue([0,10,5,10,0])-1.125)<1e-9
+
+def analyze(path):
+    data = json.loads(path.read_text())
+    samples = data['samples']
+    dt = data['sample_period_ms']*.001
+    p = [positions(q) for q in samples['joints']]
+    err = max((r[-1]*1000-V(*pose[:3])).Length for r,pose in zip(p,samples['pose']))
+    assert len(p)==data['num_points'] and err<10, (path,err)
+    for payload in (1,3):
+        masses = [link[3] for link in links]+[payload]
+        for ms in (0,20,40):
+            n = round(ms/(dt*1000))
+            worst = {}
+            exceed = run = longest = 0
+            corners = [[],[],[],[]]
+            def peak(key,x):
+                if key not in worst or x>worst[key]:
+                    worst[key]=x
+                    if key=='required_radius_mm':
+                        worst['critical_s']=i*dt
+            for i in range(n,len(p)-n):
+                force,moment,gravity = V(),V(),V()
+                for j,(r,m) in enumerate(zip(p[i],masses)):
+                    acc = (p[i+n][j]+p[i-n][j]-r*2)*(1/(n*dt)**2) if n else V()
+                    f = (acc+V(0,0,g))*m
+                    force += f
+                    moment += r.cross(f)
+                    gravity += r.cross(V(0,0,m*g))
+                normal = force.z+base*g
+                assert normal>0
+                floor = moment+V(0,0,height).cross(force)
+                b = moment+V(0,0,1.1).cross(force)
+                demand = (abs(floor.x)+abs(floor.y))/normal
+                twice = 2*floor-gravity
+                n2 = 2*normal-(base+sum(masses))*g
+                assert n2>0
+                peak("twice_dynamic_mm",1000*(abs(twice.x)+abs(twice.y))/n2)
+                peak('required_radius_mm',demand*1000)
+                peak('bare28_mm',1000*demand*normal/(normal+(28-base)*g))
+                peak('extra5_mm',1000*demand*normal/(normal+5*g))
+                peak('mass_needed_kg',base+(demand/radius-1)*normal/g)
+                if n:
+                    peak('tcp_m_s',(p[i+n][-1]-p[i-n][-1]).Length/(2*n*dt))
+                    peak('tcp_m_s2',acc.Length)
+                    peak('joint_deg_s',max(abs(a-b) for a,b in zip(samples['joints'][i+n],samples['joints'][i-n]))/(2*n*dt))
+                else:
+                    peak('tcp_m_s',0)
+                    peak('tcp_m_s2',0)
+                    peak('joint_deg_s',0)
+                if demand > radius:
+                    exceed += 1
+                    run += 1
+                    longest = max(longest,run)
+                else:
+                    run = 0
+                if worst['critical_s']==i*dt:
+                    worst['at_peak_N']=normal
+                    worst['at_peak_gravity_Nm']=abs(gravity.x)+abs(gravity.y)
+                    worst['at_peak_inertia_Nm']=abs(floor.x-gravity.x)+abs(floor.y-gravity.y)
+                for pct in (50,75,90):
+                    f2 = (pct/100)**2
+                    scaled = gravity+(floor-gravity)*f2
+                    den = normal*f2+(1-f2)*(base+sum(masses))*g
+                    peak('radius_%d_mm'%pct,1000*(abs(scaled.x)+abs(scaled.y))/den)
+                    peak('pad_lower_%d_N'%pct,max(abs(scaled.x),abs(scaled.y))/radius)
+                for stress,x,y in zip(corners,(-1,-1,1,1),(-1,1,-1,1)):
+                    stress.append((x*b.x+y*b.y)*.04/1.291e-6/1e6)
+                peak('combined_mu_index', (math.hypot(force.x,force.y)+abs(moment.z)/radius)/normal)
+                peak('one_pad_upper_N',(normal+max(abs(floor.x),abs(floor.y))/radius)/2)
+                peak('center20_negative_low_N',max(abs(floor.x),abs(floor.y))/(2*radius)-normal*.2)
+                peak('horizontal_N',math.hypot(force.x,force.y))
+                peak('plate_Nm',math.hypot(moment.x,moment.y))
+                peak('mast_Nm',math.hypot(b.x,b.y))
+                peak('yaw_Nm',abs(moment.z))
+                peak('normal_N',normal)
+                peak('min_mu',math.hypot(force.x,force.y)/normal)
+                # At least one pad must carry this much from the couple alone.
+                peak('pad_lower_N',max(abs(floor.x),abs(floor.y))/radius)
+                # Equal-spring perimeter supports with center unloaded, before lift-off.
+                delta = max(abs(floor.x),abs(floor.y))/(2*radius)
+                peak('linear_high_N',normal/4+delta)
+                peak('negative_low_N',delta-normal/4)
+                peak('mast_deflection_mm',1000*(math.hypot(force.x,force.y)*1.1**3/3+math.hypot(moment.x,moment.y)*1.1**2/2)/(69e9*1.291e-6))
+            worst['outside_s'] = dt*exceed
+            worst['longest_s'] = dt*longest
+            worst['mast_range_MPa']=max(max(s)-min(s) for s in corners)
+            worst['equiv_10MPa_m3']=max(map(fatigue,corners))
+            yield dict(motion=path.parent.name,samples=len(p),payload_kg=payload,half_window_ms=ms,
+                       tcp_error_mm=round(err,3),**{k:round(v,4) for k,v in worst.items()})
+
+def report():
+    rows = [r for path in sorted((repo/'sw/robot/motions').glob('*/validated.json')) for r in analyze(path)]
+    with (repo/'docs/design/feature/pedestal-loads.csv').open('w',newline='') as f:
+        writer = csv.DictWriter(f,fieldnames=rows[0],lineterminator='\n')
+        writer.writeheader()
+        writer.writerows(rows)
+    print("Base mass",base)
+    for mass in (1,3):
+        for ms in (20,):
+            group = [r for r in rows if r['payload_kg']==mass and r['half_window_ms']==ms]
+            print(mass,max(group,key=lambda r:r["required_radius_mm"]))
+
+    # Revision 7. Lengths in mm. Full resultant through each toe pin.
+    for R in (343,500):
+        L = 1000*radius-424
+        component = R*(1000*radius-205)/(424-205+80-20)
+        # Vertical demand on the active seat angle pair, before prying or impact.
+        print("RESULT seat pair N, equal and 65% shares N",component,.5*component,.65*component)
+        diagonal = component*math.sqrt(2)
+        print("RESULT pad, component, brace, rail MPa",R,component,diagonal,R*L*20/198000)
+        print("RESULT pin shear, ear bearing, point bending, nominal distributed bending MPa",
+              diagonal/(2*math.pi*16),diagonal/(2*8*4),
+              diagonal*85*8/(math.pi*8**3),diagonal*(2*85-80)*4/(math.pi*8**3))
+        # In-plane cantilever screen for a 35 x 4 stamped tab at a 40 arm.
+        print("RESULT tab bending MPa, 50% and 65% shares",
+              [k*component*40*6/(4*35**2) for k in (.5,.65)])
+        for K in (.15,.20,.25):
+            pre = 12/(K*.008)
+            print("RESULT K, initial N, remaining friction per bolt N",K,pre,.2*.65*pre)
+        # Two factory holes 25 mm apart. Pin 47.5 inboard, 60 above centroid.
+        # A compressed diagonal pushes out and down. Tension reverses both.
+        share = .65*component
+        for case,lever in (("axial brace",60-47.5),("independent components bound",60+47.5)):
+            moment = share*lever
+            peak = math.hypot(share/2, share/2 + moment/25)
+            print("RESULT toe", case, "Nm and peak N per fixing",moment/1000,peak)
+
+
+if not globals().get("library_only", False):
+    report()

@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FR5 pedestal | Motion loads</title>
+<style>
+*{box-sizing:border-box}body{background:#f2f5f7;color:#192f45;max-width:1120px;margin:24px auto;padding:0 18px;font:16px/1.4 system-ui,sans-serif;font-variant-numeric:tabular-nums}h1{font-size:31px;letter-spacing:-1px;margin:0}h2{font-size:17px;margin:0 0 12px}p{margin:.45em 0 1em}select,button{font:inherit;border:1px solid #9fb2c2;padding:7px;color:inherit;background:white;border-radius:6px;cursor:pointer}button:hover{background:#ddf4f1}.controls{display:flex;flex-wrap:wrap;gap:9px;margin-bottom:16px;align-items:center}section{border:1px solid #dbe4eb;background:#fff;padding:16px;border-radius:12px}canvas{width:100%;height:165px;cursor:crosshair}input{width:100%;accent-color:#126765}#status{font-weight:650}main{display:grid;gap:12px;grid-template-columns:1fr 1fr 1fr;margin:12px 0}small,footer{color:#50667b;font-size:14px}footer{margin-top:16px}table{width:100%;border-collapse:collapse}td,th{text-align:right;border-bottom:1px solid #e3eaf1;padding:6px 0}td:first-child,th:first-child{text-align:left}th{font-size:13px;color:#50667b}b{color:#086d66}.warn{color:#ae2e28}#loads{font-size:14px}#status{margin:8px 0 0} @media(max-width:820px){main{grid-template-columns:1fr}body{padding:0 10px}}
+</style>
+<h1>FR5 pedestal · Load history</h1>
+<p>Seven planned motions at full file speed. Select a shot and scrub through its 2 ms samples.</p>
+<div class="controls"><select id="motion" aria-label="Shot"></select><select id="kg" aria-label="Payload"><option value="1">1 kg payload</option><option value="3" selected>3 kg payload</option></select>
+<button id="peak">Peak brace force</button><button id="limit">Peak support demand</button></div>
+<section>
+<h2><b>Required support radius</b> &nbsp; <span style="color:#b54936">550 mm available</span> &nbsp; <span id="stamp"></span></h2>
+<canvas id="chart" width="1500" height="250" aria-label="Required wheel support radius versus time"></canvas>
+<input type="range" aria-label="Sample" id="idx" min="0" step="1">
+<small id="span"></small><div id="status" role="status"></div></section>
+<main><section><h2>Load through each arm</h2><table id="arm"></table>
+<small>Positive brace force means compression. Zero pad force indicates loss of support. Arm names follow CAD axes.</small></section>
+<section><h2>Profile stress · MPa</h2><table id="stress"></table><small>Largest absolute normal stress at either end, across the four arms where applicable. Each rail splits at the toe.</small></section>
+<section><h2>Toe bolt · MPa</h2><table id="bolt"></table>
+<small>Estimated peak von Mises on the most loaded bolt from the three elastic sleeve cases. Bearing pattern is unknown.</small>
+<p id="shift"></p></section></main>
+<section id="loads"></section>
+<footer>FreeCAD frame FEM and CalculiX local stresses. Five compression-only supports, 32.2 kg symmetric stand, 20 ms differentiation half-window. The model omits contact transients, actual clearances, link spin inertia and stops. Verify reactions and retention before operation. <a href="../moveit2-integration.md">Model notes</a></footer>
+<script>
+const data=__SAMPLES__;
+const el=id=>document.getElementById(id), menu=el('motion'),slide=el('idx'),chart=el('chart'),c=chart.getContext('2d');
+let rows;
+for(const key of Object.keys(data))menu.add(new Option(key,key));
+menu.value='updownup_br2tl_port';
+function num(x,n=1){return x==null?'—':x.toFixed(n)}
+function table(id,header,body){el(id).innerHTML='<tr>'+header.map(x=>'<th>'+x+'</th>').join('')+'</tr>'+body.map(a=>'<tr>'+a.map(x=>'<td>'+x+'</td>').join('')+'</tr>').join('')}
+function show(){
+ const i=+slide.value,r=rows[i],ok=r[2]!=null,top=Math.max(...r.slice(7,11).map(Math.abs));
+ const x=j=>60+1420*j/(rows.length-1), y=v=>235-215*v/650;
+ c.clearRect(0,0,1500,250);c.font='20px system-ui';
+ for(let j=0;j<=600;j+=200){c.fillStyle='#637889';c.fillText(j,5,y(j)+5);c.fillStyle='#dee6ed';c.fillRect(60,y(j),1420,1)}
+ c.fillStyle='#b54936';c.fillRect(60,y(550),1420,3);c.strokeStyle='#086d66';c.lineWidth=3;c.beginPath();
+ rows.forEach((v,j)=>c.lineTo(x(j),y(v[1])));c.stroke();c.fillStyle='#192f45';c.fillRect(x(i)-1,5,2,232);c.beginPath();c.arc(x(i),y(r[1]),7,0,2*Math.PI);c.fill();
+ el('stamp').textContent=num(r[0],3)+' s   /   '+num(r[1])+' mm';
+ el('status').className=ok?'':'warn';
+ el('status').textContent=ok?r.slice(2,7).filter(v=>v>0).length+' of 5 pads loaded in the model':'Outside the support polygon. No static solution. Frame and bolt outputs withheld.';
+ table('arm',['Arm','Pad N','Brace N'],['East','North','West','South','Center'].map((a,j)=>[a,num(r[2+j]),j===4?'—':num(r[7+j])]));
+ table('stress',['Member','MPa'],['Upper mast','Lower mast','Fixed stub','Inner rail','Outer rail','Brace'].map((a,j)=>[a,num(r[11+j],2)]));
+ table('bolt',['Contact','MPa'],['End bands','Full sleeve','Center band'].map((a,j)=>[a,ok?num(__BOLT_FACTORS__[j]*top):'—']));
+ el('shift').textContent='Plate XY movement relative to hub reference   '+num(r[17],2)+' mm';
+ el('loads').textContent='Robot on plate in XYZ  ·  Force (N)   '+r.slice(18,21).map(v=>num(v)).join(' / ')+'     ·     Moment (N·m)   '+r.slice(21,24).map(v=>num(v)).join(' / ');
+}
+function jump(fn){slide.value=rows.reduce((best,r,i)=>fn(r)>fn(rows[best])?i:best,0);show()}
+function peak(){jump(r=>Math.max(...r.slice(7,11)))}
+function load(){rows=data[menu.value][el('kg').value];slide.max=rows.length-1;el('span').textContent='From '+num(rows[0][0],3)+' s to '+num(rows.at(-1)[0],3)+' s   ·   '+(2*rows.filter(r=>r[2]==null).length)+' ms without static equilibrium';peak()}
+el('peak').onclick=peak;el('limit').onclick=()=>jump(r=>r[1]);menu.onchange=el('kg').onchange=load;slide.oninput=show;
+chart.onclick=e=>{slide.value=Math.round((1500*e.offsetX/chart.clientWidth-60)/1420*(rows.length-1));show()};
+load();
+</script></html>

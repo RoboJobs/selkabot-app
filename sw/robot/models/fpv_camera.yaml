@@ -1,0 +1,35 @@
+# The robot camera's picture and the place where people stand.
+# NOT MEASURED: the focal lengths follow from an assumed 87 deg horizontal field of
+# view (16:9, linear lens) and the region from the existing shots' aim point.
+# `measured: false` on any part blocks people-aimed shots on the real robot.
+# Calibrate every mode with OpenCV; another lens, zoom or stabilization is another mode.
+preview:
+  mode: preview-1080
+  width: 1920
+  height: 1080
+  fx: 1011.6
+  fy: 1011.6
+  cx: 960.0
+  cy: 540.0
+  distortion: [0, 0, 0, 0, 0]
+  measured: false
+recording:
+  mode: recording-4k
+  width: 3840
+  height: 2160
+  fx: 2023.2
+  fy: 2023.2
+  cx: 1920.0
+  cy: 1080.0
+  distortion: [0, 0, 0, 0, 0]
+  crop: [0, 0, 1, 1]  # what the finished video keeps of the recorded picture
+  measured: false
+# A vertical plane facing the robot, in metres in the robot base frame.
+region:
+  center: [0.0, -3.163, 0.0]  # on the plane; its height is not used
+  normal: [0.0, 1.0, 0.0]
+  half_depth: 0.15  # people stand within this much in front of or behind the plane
+  half_width: 1.0
+  floor_z: -1.1
+  keep_out_radius: 1.5  # from the robot's axis: arm reach plus camera, plus room
+  measured: false

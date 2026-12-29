@@ -22,6 +22,7 @@ class UiState(enum.Enum):
     IDLE = "idle"
     LOADING = "loading"
     MOVING_TO_START = "moving_to_start"
+    AIMING = "aiming"  # finds the people and plans the shot for them; nothing moves
     TESTING = "testing"  # Test motion: the motion plays with no recording
     PREPARING = "preparing"  # auto mode + program load, before the camera starts
     STARTING_RECORDING = "starting_recording"
@@ -42,6 +43,9 @@ class Ev(enum.Enum):
     MOVE_TO_START = "move_to_start"
     MOVE_DONE = "move_done"
     MOVE_FAILED = "move_failed"  # arg: error
+    AIM_PRESSED = "aim_pressed"
+    AIMED = "aimed"  # arg: the plan, not approved yet
+    AIM_FAILED = "aim_failed"  # arg: error
     TEST_PRESSED = "test_pressed"
     RECORD_PRESSED = "record_pressed"
     PREPARED = "prepared"
@@ -61,6 +65,8 @@ class Ev(enum.Enum):
 class Act(enum.Enum):
     LOAD = "load"  # arg: motion name
     MOVE_TO_START = "move_to_start"  # arg: motion name
+    AIM = "aim"  # arg: motion name
+    SHOW_AIM = "show_aim"  # arg: the plan; ask the operator to approve it
     PREPARE = "prepare"  # arg: motion name
     START_RECORDING = "start_recording"
     SCHEDULE_PRE_ROLL = "schedule_pre_roll"
@@ -149,6 +155,11 @@ def transition(
                 Action(Act.MOVE_TO_START, m),
                 _status(f"Moving to start of '{m}' ({ctx.move_speed_pct}%)…"),
             ]
+        if kind is Ev.AIM_PRESSED and m is not None:
+            return S.AIMING, [
+                Action(Act.AIM, m),
+                _status(f"Finding the people and planning '{m}'… Please stand still."),
+            ]
         if kind is Ev.TEST_PRESSED and m is not None:
             if ctx.at_start:
                 return S.TESTING, [Action(Act.TEST_RUN, m), _status(f"Testing '{m}'…")]
@@ -180,6 +191,17 @@ def transition(
         if kind is Ev.STOP_PRESSED:
             # Stay until the runner reports the move ended (MotionStopped).
             return S.MOVING_TO_START, [Action(Act.STOP_ROBOT)]
+
+    elif state is S.AIMING:
+        if kind is Ev.AIMED:
+            return S.IDLE, [Action(Act.SHOW_AIM, arg)]
+        if kind is Ev.AIM_FAILED:
+            return _after_failure(ctx), [
+                _status(f"No shot for these people: {arg}. '{m}' is unchanged.")
+            ]
+        if kind is Ev.STOP_PRESSED:
+            # Stay until the runner reports that planning ended.
+            return S.AIMING, [Action(Act.STOP_ROBOT)]
 
     elif state is S.TESTING:
         # No camera, take or customer screen: only the robot is involved.

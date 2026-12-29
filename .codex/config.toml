@@ -1,0 +1,4 @@
+[mcp_servers.freecad]
+command = "uvx"
+args = ["freecad-mcp@0.1.34"]
+startup_timeout_sec = 60

@@ -153,6 +153,13 @@ def test_round_trip_keeps_source_data_and_recomputes_sync(tmp_path):
     ]
 
 
+def test_execution_is_kept_and_absent_without_the_ros_backend(tmp_path):
+    assert "execution" not in _take(tmp_path).to_dict()
+    played = {"version": 1, "plan_id": "x-1", "outcome": "completed"}
+    path = _take(tmp_path, execution=played).write()
+    assert read_take(path).execution == played
+
+
 def test_reader_ignores_unknown_fields_and_recomputes_a_stale_trim(tmp_path):
     take = _take(tmp_path)
     take.write()

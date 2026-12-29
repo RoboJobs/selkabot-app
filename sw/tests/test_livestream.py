@@ -103,6 +103,32 @@ def test_preview_reader_latest_frame(monkeypatch):
     assert reader.latest_frame() is None
 
 
+def test_preview_frames_reach_the_display_and_other_readers(monkeypatch):
+    from sw.robot.pose_observer import FrameHub
+
+    reader = l.PreviewReader(8554)
+    reader.hub = FrameHub("fpv", "preview", 0.0)
+
+    class Capture:
+        def __init__(self, *args):
+            self.left = ["old", "new"]
+
+        def read(self):
+            if not self.left:
+                reader.stop()
+                return False, None
+            return True, self.left.pop(0)
+
+        def release(self):
+            pass
+
+    monkeypatch.setattr(l.cv2, "VideoCapture", Capture)
+    reader._run()
+    assert reader.latest_frame() == "new"
+    assert reader.hub.wait_newer(0, 0).image == "new"
+    assert reader.hub.wait_newer(0, 0).image == "new"  # not taken away
+
+
 @pytest.mark.parametrize(
     ("width", "height", "expected"),
     [

@@ -28,6 +28,8 @@ dependencies = [
     "fairino",
     "scipy>=1.11",
     "pyyaml>=6.0",
+    "drake>=1.60.0",
+    "xacro>=2.2.0",
 ]
 
 [dependency-groups]
